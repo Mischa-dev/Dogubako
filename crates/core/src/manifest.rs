@@ -997,15 +997,19 @@ impl ExternalTool {
     ) -> ToolResult<Self> {
         let mut fixed = BTreeMap::new();
         for (name, v) in values {
-            if is_cleared(v) {
-                continue;
-            }
             let p = self
                 .spec
                 .settings
                 .iter()
                 .find(|p| &p.name == name)
                 .ok_or_else(|| ToolError::invalid(name, "is not a setting of this tool"))?;
+            if is_multi(p) && is_empty_choice(v) {
+                fixed.insert(name.clone(), Value::Array(vec![]));
+                continue;
+            }
+            if is_cleared(v) {
+                continue;
+            }
             fixed.insert(
                 name.clone(),
                 crate::params::coerce(p, v.clone(), &FsPolicy::unrestricted())?,
@@ -1049,11 +1053,7 @@ impl ExternalTool {
         self.spec
             .settings
             .iter()
-            .filter_map(|p| {
-                effective_setting(p, stored.get(&p.name))
-                    .filter(|v| !is_empty_choice(v))
-                    .map(|v| (p.name.clone(), v))
-            })
+            .filter_map(|p| effective_setting(p, stored.get(&p.name)).map(|v| (p.name.clone(), v)))
             .collect()
     }
 
@@ -1239,7 +1239,7 @@ impl Tool for ExternalTool {
         self.spec
             .settings
             .iter()
-            .filter(|p| p.required && !values.contains_key(&p.name))
+            .filter(|p| p.required && !values.get(&p.name).is_some_and(|v| !is_empty_choice(v)))
             .map(|p| p.name.clone())
             .collect()
     }
@@ -1415,24 +1415,11 @@ impl SettingsStore {
         }
     }
 
-    /// Copy `from`'s values for `id` over this store's (for promotion).
+    /// Replace this store's values for `id` with `from`'s (for promotion):
+    /// values left by an earlier tool with this id do not come back.
     pub fn adopt(&self, from: &SettingsStore, id: &str) -> ToolResult<()> {
-        let (fp, fs) = (from.read(id, false), from.read(id, true));
-        if fp.is_empty() && fs.is_empty() {
-            return Ok(());
-        }
-        let mut plain = self.read(id, false);
-        let mut secret = self.read(id, true);
-        for (k, v) in fp {
-            secret.remove(&k);
-            plain.insert(k, v);
-        }
-        for (k, v) in fs {
-            plain.remove(&k);
-            secret.insert(k, v);
-        }
-        self.write(id, true, &secret)?;
-        self.write(id, false, &plain)
+        self.write(id, true, &from.read(id, true))?;
+        self.write(id, false, &from.read(id, false))
     }
 
     /// Delete every stored value, plain and secret, for `id`.

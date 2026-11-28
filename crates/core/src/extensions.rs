@@ -872,18 +872,17 @@ fn test_roots(
     t: &ManifestTest,
     work: &Path,
 ) -> Vec<PathBuf> {
-    let stored = SettingsStore::for_spec(src.dir, spec).values(&spec.id);
+    // A test's own `settings` replace the saved ones, as in the run.
+    let stored = match &t.settings {
+        Some(s) => s.clone().into_iter().collect(),
+        None => SettingsStore::for_spec(src.dir, spec).values(&spec.id),
+    };
     let mut roots = vec![work.to_path_buf()];
     for p in &spec.settings {
         if !matches!(p.kind, crate::spec::ParamKind::Path { .. }) {
             continue;
         }
-        let v = t
-            .settings
-            .as_ref()
-            .and_then(|s| s.get(&p.name))
-            .or_else(|| stored.get(&p.name))
-            .or(p.default.as_ref());
+        let v = stored.get(&p.name).or(p.default.as_ref());
         if let Some(s) = v.and_then(|v| v.as_str()) {
             if let Ok(path) = engine.config.fs.check(&p.name, Path::new(s)) {
                 roots.push(path);
@@ -1644,6 +1643,10 @@ http = { json = {} }
         let found = crate::manifest::extension_settings(dir);
         assert!(found[0].dev && !found[0].settings[0].set);
         assert_eq!(found[0].settings[0].value, None);
+        // Promoting it keeps the draft's (empty) configuration.
+        promote(&e, dir, "text.ext_echo").await.unwrap();
+        let found = crate::manifest::extension_settings(dir);
+        assert!(!found[0].dev && !found[0].settings[0].set);
     }
 
     #[test]
