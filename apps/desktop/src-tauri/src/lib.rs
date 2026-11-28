@@ -70,6 +70,27 @@ fn watch_extensions(app: tauri::AppHandle, engine: Arc<Engine>, dir: PathBuf) {
     });
 }
 
+/// Apply pack changes another process (the CLI) saves to `file` while the
+/// app runs, and tell the UI.
+fn watch_packs(app: tauri::AppHandle, engine: Arc<Engine>, file: PathBuf) {
+    tauri::async_runtime::spawn(async move {
+        let stamp = |f: &PathBuf| std::fs::metadata(f).ok().map(|m| (m.modified().ok(), m.len()));
+        let mut last = stamp(&file);
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            let now = stamp(&file);
+            if now == last {
+                continue;
+            }
+            last = now;
+            let (e, f) = (engine.clone(), file.clone());
+            if let Ok(Some(report)) = tauri::async_runtime::spawn_blocking(move || e.sync_packs_from(&f)).await {
+                let _ = app.emit(TOOLS_CHANGED, &report);
+            }
+        }
+    });
+}
+
 #[tauri::command]
 fn app_info(state: State<'_, Desktop>) -> Value {
     json!({
@@ -642,6 +663,10 @@ pub fn run() {
     let ext_dir = dirs.extensions.clone();
     let engine = Arc::new(Engine::from_loader(cfg, deps, Arc::new(move || dogubako_tools::build_registry(Some(&ext_dir)))));
     let watched = (engine.clone(), dirs.extensions.clone());
+    // DOGUBAKO_PACKS pins the selection for this run; otherwise follow the file.
+    let packs_watched = std::env::var(dogubako_core::packs::PACKS_ENV)
+        .map_or(true, |v| v.trim().is_empty())
+        .then(|| dogubako_core::packs::packs_file(&dirs.config));
     let output_dir = dirs.data.join("outputs");
     let staging_dir = std::env::temp_dir().join("dogubako-staging");
     let _ = std::fs::create_dir_all(&output_dir);
@@ -657,6 +682,9 @@ pub fn run() {
             let _ = scope.allow_directory(&output_dir, true);
             let _ = scope.allow_directory(&staging_dir, true);
             watch_extensions(app.handle().clone(), watched.0.clone(), watched.1.clone());
+            if let Some(file) = packs_watched.clone() {
+                watch_packs(app.handle().clone(), watched.0.clone(), file);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

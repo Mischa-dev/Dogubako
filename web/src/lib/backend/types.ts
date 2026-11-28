@@ -115,6 +115,8 @@ export interface PackInfo {
   models: string[];
   download_bytes: number;
   disk_bytes: number;
+  /** The engines and models behind the sizes; one shared by several packs appears in each. */
+  downloads: { kind: 'engine' | 'model'; id: string; download_bytes: number; disk_bytes: number }[];
 }
 
 /** A downloaded engine or model no turned-on tool uses. */

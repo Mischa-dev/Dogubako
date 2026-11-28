@@ -9,7 +9,7 @@ use crate::deps::{DepRegistry, Unmet};
 use crate::engines::ManagedEngines;
 use crate::error::{ToolError, ToolResult};
 use crate::models::ModelRegistry;
-use crate::packs::{PackEngine, PackInfo, PackSelection, UnusedDownload};
+use crate::packs::{PackDownload, PackEngine, PackInfo, PackSelection, UnusedDownload};
 use crate::params::{validate, FileResolver, Params};
 use crate::policy::{ExecLimits, FsPolicy, NetPolicy, PermissionSet};
 use crate::registry::{fingerprint, Registry};
@@ -548,6 +548,17 @@ impl Engine {
         Ok(self.set_packs(next))
     }
 
+    /// Apply the selection saved at `path` when another process (the CLI)
+    /// changed it; `None` when it matches the current one.
+    pub fn sync_packs_from(&self, path: &std::path::Path) -> Option<ReloadReport> {
+        let _edit = self.pack_edit.lock().unwrap();
+        let saved = PackSelection::load(path);
+        if saved == self.pack_selection() {
+            return None;
+        }
+        Some(self.set_packs(saved))
+    }
+
     /// Engines and model groups a tool uses, including the ones it uses
     /// only in some cases.
     fn uses(spec: &ToolSpec) -> (BTreeSet<String>, BTreeSet<String>) {
@@ -590,22 +601,29 @@ impl Engine {
                     deps.extend(d);
                     models.extend(m);
                 }
-                let mut download_bytes = 0;
-                let mut disk_bytes = 0;
-                for e in managed
+                let mut downloads: Vec<PackDownload> = managed
                     .iter()
                     .filter(|e| e.tier == "on_demand" && e.deps.iter().any(|d| deps.contains(d)))
-                {
-                    download_bytes += e.download_bytes.unwrap_or(0);
-                    disk_bytes += e.installed_bytes.unwrap_or(0);
-                }
-                for m in models
-                    .iter()
-                    .filter_map(|g| crate::models::recommended_model(g))
-                {
-                    download_bytes += m.size_bytes;
-                    disk_bytes += m.size_bytes;
-                }
+                    .map(|e| PackDownload {
+                        kind: "engine",
+                        id: e.id.clone(),
+                        download_bytes: e.download_bytes.unwrap_or(0),
+                        disk_bytes: e.installed_bytes.unwrap_or(0),
+                    })
+                    .collect();
+                downloads.extend(
+                    models
+                        .iter()
+                        .filter_map(|g| crate::models::recommended_model(g))
+                        .map(|m| PackDownload {
+                            kind: "model",
+                            id: m.id.to_string(),
+                            download_bytes: m.size_bytes,
+                            disk_bytes: m.size_bytes,
+                        }),
+                );
+                let download_bytes = downloads.iter().map(|d| d.download_bytes).sum();
+                let disk_bytes = downloads.iter().map(|d| d.disk_bytes).sum();
                 PackInfo {
                     id: p.id.to_string(),
                     name: p.name.to_string(),
@@ -622,6 +640,7 @@ impl Engine {
                     models: models.into_iter().collect(),
                     download_bytes,
                     disk_bytes,
+                    downloads,
                 }
             })
             .collect()
@@ -1660,6 +1679,58 @@ mod tests {
             ),
         ]);
         Engine::new(reg, EngineConfig::local(Environment::Cli), vec![])
+    }
+
+    #[test]
+    fn packs_list_each_download_for_shared_counting() {
+        let e = speech_engine();
+        let packs = e.packs();
+        let model = crate::models::recommended_model("whisper").unwrap();
+        let using: Vec<_> = packs
+            .iter()
+            .filter(|p| {
+                p.downloads
+                    .iter()
+                    .any(|d| d.kind == "model" && d.id == model.id)
+            })
+            .collect();
+        assert!(!using.is_empty());
+        for p in &packs {
+            assert_eq!(
+                p.download_bytes,
+                p.downloads.iter().map(|d| d.download_bytes).sum::<u64>()
+            );
+        }
+        let d = using[0]
+            .downloads
+            .iter()
+            .find(|d| d.id == model.id)
+            .unwrap();
+        assert_eq!(
+            (d.download_bytes, d.disk_bytes),
+            (model.size_bytes, model.size_bytes)
+        );
+    }
+
+    #[test]
+    fn sync_packs_from_applies_a_selection_saved_elsewhere() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("packs.json");
+        let e = packs_engine(PackSelection::all());
+        assert!(
+            e.sync_packs_from(&file).is_none(),
+            "missing file = every pack"
+        );
+        PackSelection::only(["image"]).save(&file).unwrap();
+        let r = e.sync_packs_from(&file).unwrap();
+        assert_eq!(r.removed, vec!["text.upper"]);
+        assert_eq!(
+            e.not_installed("text.upper").unwrap().code(),
+            "not_installed"
+        );
+        assert!(e.sync_packs_from(&file).is_none(), "already applied");
+        PackSelection::all().save(&file).unwrap();
+        assert_eq!(e.sync_packs_from(&file).unwrap().added, vec!["text.upper"]);
     }
 
     #[test]

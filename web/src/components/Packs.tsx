@@ -49,6 +49,12 @@ export function ToolsSettings({ backend, canManage }: { backend: Backend; canMan
     try { setData(await backend.packs()); setErr(null); } catch (e) { setErr(errorText(e)); }
   }, [backend, canManage]);
   useEffect(() => { void load(); }, [load]);
+  // Packs can change elsewhere too (the CLI, on desktop).
+  useEffect(() => {
+    const h = () => { void load(); };
+    window.addEventListener('dgb:tools-changed', h);
+    return () => window.removeEventListener('dgb:tools-changed', h);
+  }, [load]);
 
   const cleanup = async (unused: UnusedDownload[], why: string) => {
     if (!unused.length || !backend.packsCleanup) return;
@@ -108,7 +114,11 @@ export function InstallChoice({ backend, initial, onDone }: { backend: Backend; 
   const packs = initial.packs;
   const chosen = packs.filter((p) => on.has(p.id));
   const tools = (ps: PackInfo[]) => ps.reduce((a, p) => a + p.tools, 0);
-  const bytes = (ps: PackInfo[]) => ps.reduce((a, p) => a + p.download_bytes, 0);
+  const bytes = (ps: PackInfo[]) => {
+    const each = new Map<string, number>();
+    for (const p of ps) for (const d of p.downloads ?? []) each.set(`${d.kind}:${d.id}`, d.download_bytes);
+    return [...each.values()].reduce((a, b) => a + b, 0);
+  };
   return (
     <div className="install-choice" role="dialog" aria-labelledby="install-h">
       <LogoMark size={36} />
