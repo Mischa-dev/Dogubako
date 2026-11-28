@@ -90,8 +90,9 @@ That check covers the connections Dogubako's network tools open (HTTP and
 HTTPS requests, Port Checker). The CUPS print tools (`system.print`,
 `system.print_status`) are exempt: `lp` and `lpstat` talk to the host's CUPS
 server (`ServerName` in `/etc/cups/client.conf`, else the local cupsd socket
-or `localhost:631`;
-`CUPS_SERVER` and a per-user `~/.cups/client.conf` are not passed to tools),
+or `localhost:631`; with `sandbox = "bwrap"` the socket under `/run` is not
+mounted, so they use `localhost:631`; `CUPS_SERVER` and a per-user
+`~/.cups/client.conf` are not passed to tools),
 and which queues and servers a print job may reach is CUPS's own
 configuration. Turn the tools off
 with a policy to keep a role from printing.
