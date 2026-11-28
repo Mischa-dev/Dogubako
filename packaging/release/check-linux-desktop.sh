@@ -3,12 +3,15 @@
 # and GTK dependencies), start it on a virtual display and require a
 # "Dogubako" window that is still there 10 s later and shows more than a blank
 # page. Runs in Docker; set SCREENSHOT_DIR to keep a screenshot per distro.
+# For a pre-release, also check that apt upgrades it to the stable version
+# (the same package with Version 0.1.0) without --allow-downgrades.
 #
 #   packaging/release/check-linux-desktop.sh Dogubako_<v>_amd64.deb
 set -eu
 
 deb="$(realpath "${1:?usage: $0 <.deb>}")"
 images="${DEB_IMAGES:-debian:12 debian:13 ubuntu:22.04 ubuntu:24.04}"
+upgrade_image="${UPGRADE_IMAGE:-debian:13}"
 shots="${SCREENSHOT_DIR:-}"
 [ -z "$shots" ] || { mkdir -p "$shots"; shots="$(realpath "$shots")"; }
 
@@ -45,3 +48,20 @@ for image in $images; do
     ' >&2
 done
 echo "the desktop app starts on: $images" >&2
+
+echo "== $upgrade_image: upgrade to stable" >&2
+docker run --rm -v "$deb:/app.deb:ro" -e DEBIAN_FRONTEND=noninteractive "mirror.gcr.io/library/$upgrade_image" sh -euc '
+  v="$(dpkg-deb -f /app.deb Version)"
+  stable="${v%%~*}"
+  case "$v" in *-*) echo "Version $v has a Debian revision, so it sorts above $stable" >&2; exit 1 ;; esac
+  [ "$v" != "$stable" ] || { echo "$v is not a pre-release, nothing to upgrade"; exit 0; }
+  dpkg --compare-versions "$v" lt "$stable" || { echo "$v does not sort below $stable" >&2; exit 1; }
+  dpkg-deb -R /app.deb /tmp/stable
+  sed -i "s/^Version: .*/Version: $stable/" /tmp/stable/DEBIAN/control
+  dpkg-deb --root-owner-group -b /tmp/stable /tmp/stable.deb >/dev/null
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends /app.deb >/dev/null
+  apt-get install -y -qq --no-install-recommends /tmp/stable.deb >/dev/null
+  [ "$(dpkg-query -W -f "\${Version}" "$(dpkg-deb -f /app.deb Package)")" = "$stable" ]
+  echo "ok: $v -> $stable"
+' >&2

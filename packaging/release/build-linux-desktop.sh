@@ -10,6 +10,8 @@
 # The .deb uses the distro's WebKitGTK and GTK. No AppImage yet: it would ship
 # Ubuntu's LGPL WebKitGTK inside, which the release's notices and engine
 # sources don't cover. No RPM: rpm refuses the "-" in 0.1.0-alpha.3.
+# Tauri writes the app version as the package Version; it is rewritten to
+# `release.py deb-version` (0.1.0~alpha.3) so the stable 0.1.0 upgrades it.
 set -eu
 
 target=x86_64-unknown-linux-gnu
@@ -28,6 +30,7 @@ image="${DOGUBAKO_LINUX_DESKTOP_IMAGE:-mirror.gcr.io/library/ubuntu:22.04}"
 toolchain="${RUST_TOOLCHAIN:-stable}"
 node="${NODE_VERSION:-22.12.0}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+debv="$(python3 -I "$root/packaging/release/release.py" deb-version)"
 # Its own target dir: a host build's build scripts may need a newer glibc.
 out="target/linux-desktop"
 
@@ -46,6 +49,11 @@ docker run --rm -v "$root:/src" -w /src -e HOME=/tmp/home -e CARGO_TERM_COLOR \
     . /tmp/home/.cargo/env
     cd apps/desktop/src-tauri
     npx --yes @tauri-apps/cli@2 build --ci $debug --target $target --bundles deb
+    for deb in /src/$out/$target/$profile/bundle/deb/*.deb; do
+      rm -rf /tmp/deb && dpkg-deb -R \"\$deb\" /tmp/deb
+      sed -i 's/^Version: .*/Version: $debv/' /tmp/deb/DEBIAN/control
+      dpkg-deb --root-owner-group -Zxz -b /tmp/deb \"\$deb\" >/dev/null
+    done
     chown -R $(id -u):$(id -g) /src/$out /src/web/dist
   " >&2
 
