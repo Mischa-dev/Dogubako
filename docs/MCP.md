@@ -58,7 +58,7 @@ installed tools and the store to a tested dev-slot tool.
 | `dogubako_extension_install` | Install manifest TOML text into **your dev slot**: validated, loaded untrusted and visible only to you, its `[[tests]]` run. `replace: true` overwrites your earlier copy |
 | `dogubako_extension_test` | Run an installed extension's tests again (your dev tools, or trusted extensions you can use) |
 | `dogubako_extension_status` | Load status of your dev tools and the trusted extensions you can use: loaded or load error, dev/trusted, MCP name, availability |
-| `dogubako_store_install` | Install a tool from the configured tool store by id (the official index unless an admin set `store_url`); the manifest must match the index's SHA-256 |
+| `dogubako_store_install` | Install a tool from the configured tool store by id (the official index unless an admin set `store_url`); the manifest must match the index's SHA-256; optional `version` / `sha256` refuse the install if the entry changed since it was reviewed |
 
 Install and test return the extension report in `structuredContent`: `mcp_name`,
 `dev`, `trusted`, `tests` (`name`, `status` passed/failed/skipped, `error`),

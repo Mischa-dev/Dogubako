@@ -292,6 +292,8 @@ export interface AvailableTool {
   /** The pack that turns it on (`source: 'pack'`). */
   pack?: string;
   version: string; permissions: string[]; requires: string[]; platforms: string[];
+  /** The store entry's SHA-256 (`source: 'store'`), sent back to pin the install. */
+  sha256?: string;
   /** False when only an admin may install it. */
   can_install: boolean;
 }
@@ -308,6 +310,8 @@ export interface StoreTool {
   /** Why this app can't install or update to the entry (it needs a newer Dogubako). */
   unsupported?: string;
 }
+/** The store entry a person reviewed: install refuses if the index no longer matches it. */
+export interface StorePin { version?: string; sha256?: string }
 /** The store index in use: `offline` means the cached copy (fetching failed). */
 export interface StoreIndexInfo { url: string; offline: boolean; fetched_at: number; error?: string }
 export interface StoreResult { index: StoreIndexInfo; tools: StoreTool[] }

@@ -1591,9 +1591,13 @@ async fn store_installed(State(s): State<AppState>, Admin(_): Admin) -> ApiResul
 #[derive(Deserialize)]
 struct StoreInstallBody {
     id: String,
+    /// The version / SHA-256 the admin reviewed; refused once the index differs.
+    #[serde(flatten)]
+    pin: dogubako_core::store::Pin,
 }
 
-/// Install a store tool after checking its SHA-256 against the index.
+/// Install a store tool after checking its SHA-256 against the index (and
+/// the version / SHA-256 the admin reviewed, when sent).
 async fn store_install(
     State(s): State<AppState>,
     Admin(p): Admin,
@@ -1602,9 +1606,15 @@ async fn store_install(
 ) -> ApiResult<Json<Value>> {
     install_allowed(&s)?;
     let index = store_index(&s).await?;
-    let r =
-        dogubako_core::store::install(&s.engine, &s.cfg.extensions_dir(), &index, &body.id, false)
-            .await;
+    let r = dogubako_core::store::install_pinned(
+        &s.engine,
+        &s.cfg.extensions_dir(),
+        &index,
+        &body.id,
+        false,
+        &body.pin,
+    )
+    .await;
     let outcome = match &r {
         Ok(r) if r.passed => "ok",
         Ok(_) => "tests_failed",

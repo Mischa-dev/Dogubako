@@ -1,4 +1,4 @@
-import type { Artifact, AvailableTool, Category, DepInfo, ExtensionReport, ExtensionSettings, StoreResult, JobView, Me, ModelDownload, ModelInfo, Status, ToolErrorView, ToolInfo } from '../types';
+import type { Artifact, AvailableTool, Category, DepInfo, ExtensionReport, ExtensionSettings, StorePin, StoreResult, JobView, Me, ModelDownload, ModelInfo, Status, ToolErrorView, ToolInfo } from '../types';
 import { readJson, writeJson } from '../storage';
 import { ApiError, type AssistantInfo, type AssistantTarget, type Backend, type FileRef, type PacksState, type PickOptions, type ReloadResult, type RunHandle, type RunOptions } from './types';
 
@@ -206,8 +206,8 @@ export class TauriBackend implements Backend {
 
   async downloadArtifact(a: Artifact) {
     if (!a.path) return;
-    const { save } = await import('@tauri-apps/plugin-dialog');
-    const dest = await save({ defaultPath: a.name });
+    // Not the dialog plugin's `save`: on Linux it leaks an X11 connection per call.
+    const dest = await invoke<string | null>('pick_save_path', { defaultName: a.name });
     if (dest) await invoke('save_artifact', { src: a.path, dest });
   }
 
@@ -281,7 +281,7 @@ export class TauriBackend implements Backend {
   availableTools() { return invoke<{ tools: AvailableTool[] }>('available_tools'); }
   storeSearch(query = '') { return invoke<StoreResult>('store_search', { query }); }
   storeInstalled() { return invoke<StoreResult>('store_installed'); }
-  storeInstall(id: string) { return invoke<ExtensionReport>('store_install', { id }); }
+  storeInstall(id: string, pin?: StorePin) { return invoke<ExtensionReport>('store_install', { id, version: pin?.version ?? null, sha256: pin?.sha256 ?? null }); }
   storeUpdate(id?: string) { return invoke<{ updated: ExtensionReport[] }>('store_update', { id: id ?? null }); }
   async modelDownload(id: string) { await invoke('model_download', { id }); }
   async modelRemove(id: string) { await invoke('model_remove', { id }); }

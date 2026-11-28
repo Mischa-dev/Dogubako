@@ -396,7 +396,7 @@ export function ToolStore() {
   const act = async (t: StoreTool, update: boolean) => {
     setBusy(t.id);
     try {
-      const reports = update && backend.storeUpdate ? (await backend.storeUpdate(t.id)).updated : backend.storeInstall ? [await backend.storeInstall(t.id)] : [];
+      const reports = update && backend.storeUpdate ? (await backend.storeUpdate(t.id)).updated : backend.storeInstall ? [await backend.storeInstall(t.id, { version: t.version, sha256: t.sha256 })] : [];
       const bad = reports.map(reportError).find(Boolean);
       if (bad) toast.error(`${t.name}: ${bad}`); else toast.success(`${update ? 'Updated' : 'Installed'} ${t.name} ${t.version}`);
       notifyToolsChanged();
