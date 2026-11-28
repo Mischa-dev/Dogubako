@@ -26,6 +26,8 @@ export function useToolShortcuts(form: ToolForm, enabled = true, onRun?: () => v
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        // Already handled, or meant for a dialog over the tool (e.g. the command palette).
+        if (e.defaultPrevented || (e.target as Element | null)?.closest?.('[aria-modal="true"]')) return;
         e.preventDefault();
         const { job, tool } = formRef.current;
         if ((job.running && !job.live) || !tool.availability.available) return;

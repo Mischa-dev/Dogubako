@@ -140,6 +140,15 @@ describe('live tools and History', () => {
     expect(cancelled).toEqual(['j_1']);
   });
 
+  it('Ctrl+Enter inside a dialog over the tool does not run it', async () => {
+    render(<><Regex tool={regexTool} /><div role="dialog" aria-modal="true"><input aria-label="Search" /></div></>);
+    await flush();
+    const before = runs.length;
+    fireEvent.keyDown(screen.getByLabelText('Search'), { key: 'Enter', ctrlKey: true });
+    await flush();
+    expect(runs).toHaveLength(before);
+  });
+
   it('says so when desktop History is turned off', () => {
     backend.mode = 'desktop';
     prefs.set((p) => ({ ...p, history: false }));
