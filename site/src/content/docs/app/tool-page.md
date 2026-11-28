@@ -59,7 +59,12 @@ settings next time. Files and secrets are never remembered.
 
 Fast text and developer tools, such as the JSON formatter, case converter or
 Base64 encoder, are **live**: they re-run as you type, with the output beside
-the input. Live runs are not added to your history. **Run now** forces a run.
+the input. These automatic re-runs are not added to your history, so a live
+tool says so under its controls. **Run now** (or Ctrl/Cmd+Enter) runs it with
+the current settings and saves that run to History. This covers every live
+tool: text tools, the CSV Viewer, the special editors (QR Code, Regex Tester,
+colour tools, text diff) and the system dashboards, whose polling refreshes
+are not recorded either.
 
 ![The JSON formatter re-running as you type](../../../assets/screenshots/tool-live-json-light.png)
 

@@ -6,8 +6,9 @@ import { useToolForm } from '../useToolForm';
 import { DataTable, KeyValue, fmtNum } from '../../results/DataViews';
 import { ErrorView } from '../../results/ErrorView';
 import { Warnings } from '../../results/Warnings';
-import { Button, Meter, Segmented, Spinner, cx } from '../../components/ui';
-import { ResetButton } from '../RunBar';
+import { Button, Meter, Segmented, Spinner, cx, modKey } from '../../components/ui';
+import { LiveNote, ResetButton } from '../RunBar';
+import { useToolShortcuts } from '../GenericTool';
 import { StaleNotice } from '../../results/Stale';
 import { humanizeKey, formatRelative } from '../../lib/format';
 import { isTable } from '../../lib/renderers';
@@ -158,6 +159,16 @@ export default function SystemDash({ tool, jobId }: { tool: ToolInfo; jobId?: st
     };
   }, [paused, interval, form.values, accept]);
 
+  // Polls are not recorded; Run now (or Ctrl+Enter) refreshes and saves this reading to History.
+  // It takes the in-flight slot so the next poll waits for it instead of cancelling it.
+  const runNow = useCallback(() => {
+    const run = formRef.current.run();
+    inflight.current = run;
+    void run.finally(() => { if (inflight.current === run) inflight.current = null; });
+    void run.then((j) => { if (j?.status === 'succeeded' && j.result) accept((j.result.data as any) ?? {}); });
+  }, [accept]);
+  useToolShortcuts(form, true, runNow);
+
   const job = form.job.job;
   const text = job?.result?.text;
   const invalid = !form.valid;
@@ -178,12 +189,13 @@ export default function SystemDash({ tool, jobId }: { tool: ToolInfo; jobId?: st
         <Button size="sm" variant="secondary" icon={paused ? Play : Pause} onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
           {paused ? 'Resume' : 'Pause'}
         </Button>
-        <Button size="sm" variant="ghost" icon={RefreshCw} onClick={() => void form.run({ live: true }).then((j) => { if (j?.status === 'succeeded' && j.result) accept((j.result.data as any) ?? {}); })}>Refresh</Button>
+        <Button size="sm" variant="ghost" icon={RefreshCw} onClick={runNow} disabled={invalid || !tool.availability.available} title={`Refresh now and save this reading to History (${modKey}+Enter)`} aria-keyshortcuts="Control+Enter Meta+Enter">Run now</Button>
         <Segmented size="sm" label="Refresh interval" value={interval} onChange={setIntervalS} options={POLL_INTERVALS.map((v) => ({ value: v, label: `${v} s` }))} />
         <span className={cx('muted small dash-updated', invalid && 'is-invalid')} aria-live="off">
           {form.job.running && !lastGood && !invalid && <Spinner size={11} />} {status}
         </span>
         <ResetButton form={form} />
+        <LiveNote />
       </div>
       <div className={cx('dash-output', stale && 'is-stale')}>
         <StaleNotice stale={stale} />

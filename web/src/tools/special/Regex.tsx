@@ -9,7 +9,7 @@ import { DataTable, KeyValue } from '../../results/DataViews';
 import { ErrorView } from '../../results/ErrorView';
 import { Warnings } from '../../results/Warnings';
 import { CopyButton, Spinner, cx } from '../../components/ui';
-import { ResetButton } from '../RunBar';
+import { RunBar } from '../RunBar';
 import { StaleNotice } from '../../results/Stale';
 
 
@@ -117,7 +117,7 @@ export default function Regex({ tool, jobId }: { tool: ToolInfo; jobId?: string 
             {textError && <p className="field-error" id="regex-text-err" role="alert">{textError}</p>}
           </div>
         )}
-        <ResetButton form={form} />
+        <RunBar form={form} label="Run now" live disabled={!tool.availability.available} />
       </div>
       <div className={cx('tool-output', stale && 'is-stale')}>
         <StaleNotice stale={stale} />

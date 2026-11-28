@@ -16,11 +16,12 @@ Search before writing anything:
 - MCP: `dogubako_search_tools` with `{"query": "<what X is>", "include_available": true}`.
 - CLI: `dogubako tools search <words>`, then `dogubako store search <words>`.
 
-Read the `tools` array, not `total` (which counts installed matches only).
-MCP sees store tools only once the store index is cached, so on a fresh
-install an empty MCP result proves nothing. On this machine run
-`dogubako store search <words>` (it fetches the index); for a server, ask the
-owner whether its store has the tool before you write a new one.
+Read the `tools` array; `total` counts every match, including any past `limit`.
+An empty MCP result doesn't prove the store lacks the tool: a scoped server
+token never sees store tools, and an unreachable store leaves only local
+matches. Before you write a new one, check: for a local install run
+`dogubako store search <words>`; for a server (which may use its own store),
+ask its owner.
 
 What you find decides the next step:
 

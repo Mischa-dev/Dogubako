@@ -34,6 +34,17 @@ describe('Segmented wrap', () => {
 describe('FileField drop zone vs a dropdown over it', () => {
   const param = { name: 'icc', label: 'ICC profile', type: 'file' as const };
 
+  it('leaves Ctrl/Cmd+Enter to the run shortcut; plain Enter still opens the picker', () => {
+    pickFiles.mockClear();
+    const { container } = render(<FileField param={param} items={[]} onChange={() => undefined} labelledBy="x" />);
+    const zone = container.querySelector('.dropzone')!;
+    expect(fireEvent.keyDown(zone, { key: 'Enter', ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(zone, { key: 'Enter', metaKey: true })).toBe(true);
+    expect(pickFiles).not.toHaveBeenCalled();
+    fireEvent.keyDown(zone, { key: 'Enter' });
+    expect(pickFiles).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores a click whose press began elsewhere (a native dropdown list released over the zone)', () => {
     pickFiles.mockClear();
     const { container } = render(<FileField param={param} items={[]} onChange={() => undefined} labelledBy="x" />);

@@ -232,7 +232,10 @@ export const FileField = memo(function FileField({ param, items, onChange, label
             if (e.detail > 0 && !fromPress) return;
             void browse();
           }}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void browse(); } }}
+          onKeyDown={(e) => {
+            // Ctrl/Cmd+Enter is the run shortcut, not a click.
+            if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === ' ') { e.preventDefault(); void browse(); }
+          }}
           onDragEnter={(e) => { e.preventDefault(); setOver(true); }}
           onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }}
