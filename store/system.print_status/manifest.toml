@@ -14,12 +14,14 @@ timeout_secs = 30
 
 [command]
 program = "lpstat"
-# With job_id: printers, then finished jobs (one line each), then pending jobs
-# with -l (each followed by tab-indented detail lines). With queue: every job
-# the queue still lists, oldest first.
+# With queue: every job the queue still lists, oldest first, one line each
+# (first, before -l). "-o{queue}" keeps a dash-led queue from reading as an
+# option and "all" from meaning every queue. With job_id: printers, then
+# finished jobs (one line each), then pending jobs with -l (each followed by
+# tab-indented detail lines).
 args = [
+  { when = "queue", args = ["-W", "all", "-o{queue}"] },
   { when = "job_id", args = ["-p", "-W", "completed", "-o", "-W", "not-completed", "-l", "-o"] },
-  { when = "queue", args = ["-W", "all", "-o", "{queue}"] },
 ]
 
 [output]
@@ -40,9 +42,9 @@ state = [
   { when = "job_id", regex = '(?mi)^{job_id}\s', value = "completed" },
   { when = "job_id", value = "not found" },
 ]
-# The last ten jobs.
+# The queue's last ten jobs: the end of the leading block of its job lines.
 jobs = [
-  { when = "queue", regex = '(?m)((?:^\S+-\d+\s.*(?:\n|\z)){1,10})\s*\z' },
+  { when = "queue", regex = '(?mi)((?:^{queue}-\d+ .*(?:\n|\z)){1,10})(?:^printer |\z)' },
   { when = "queue", value = "none" },
 ]
 
@@ -55,7 +57,7 @@ description = "Job ID from print, e.g. Office-12"
 [[params]]
 name = "queue"
 type = "text"
-description = "Queue to list the latest jobs of, e.g. Office, when print gave no job ID"
+description = "Queue to list the latest jobs of, e.g. Office (without a /instance), when print gave no job ID"
 
 [[tests]]
 name = "printing"
@@ -80,6 +82,12 @@ name = "lists a queue's latest jobs"
 params = { queue = "Office" }
 command = { stdout = "Office-1                mischa            1024   Sat Nov 28 09:00:00 2026\nOffice-2                mischa            1024   Sat Nov 28 09:01:00 2026\nOffice-3                mischa            1024   Sat Nov 28 09:02:00 2026\nOffice-4                mischa            1024   Sat Nov 28 09:03:00 2026\nOffice-5                mischa            1024   Sat Nov 28 09:04:00 2026\nOffice-6                mischa            1024   Sat Nov 28 09:05:00 2026\nOffice-7                mischa            1024   Sat Nov 28 09:06:00 2026\nOffice-8                mischa            1024   Sat Nov 28 09:07:00 2026\nOffice-9                mischa            1024   Sat Nov 28 09:08:00 2026\nOffice-10               mischa            1024   Sat Nov 28 09:09:00 2026\nOffice-11               mischa            1024   Sat Nov 28 09:10:00 2026\nOffice-12               mischa            2048   Sat Nov 28 10:00:00 2026\n" }
 expect = { contains = ["Latest jobs on Office:\nOffice-3 ", "Office-12               mischa            2048"], json = { "$.jobs" = "Office-3                mischa            1024   Sat Nov 28 09:02:00 2026\nOffice-4                mischa            1024   Sat Nov 28 09:03:00 2026\nOffice-5                mischa            1024   Sat Nov 28 09:04:00 2026\nOffice-6                mischa            1024   Sat Nov 28 09:05:00 2026\nOffice-7                mischa            1024   Sat Nov 28 09:06:00 2026\nOffice-8                mischa            1024   Sat Nov 28 09:07:00 2026\nOffice-9                mischa            1024   Sat Nov 28 09:08:00 2026\nOffice-10               mischa            1024   Sat Nov 28 09:09:00 2026\nOffice-11               mischa            1024   Sat Nov 28 09:10:00 2026\nOffice-12               mischa            2048   Sat Nov 28 10:00:00 2026\n" } }
+
+[[tests]]
+name = "lists the queue when a job ID is given too"
+params = { job_id = "Office-2", queue = "Office" }
+command = { stdout = "Office-1                mischa            1024   Sat Nov 28 09:00:00 2026\nOffice-2                mischa            1024   Sat Nov 28 09:01:00 2026\nprinter Office is idle.  enabled since Sat Nov 28 09:00:00 2026\nOffice-1                mischa            1024   Sat Nov 28 09:00:00 2026\nOffice-2                mischa            1024   Sat Nov 28 09:01:00 2026\n\tAlerts: none\n\tqueued for Office\n" }
+expect = { text = "Job Office-2: queued", json = { "$.jobs" = "Office-1                mischa            1024   Sat Nov 28 09:00:00 2026\nOffice-2                mischa            1024   Sat Nov 28 09:01:00 2026\n" } }
 
 [[tests]]
 name = "an empty queue"

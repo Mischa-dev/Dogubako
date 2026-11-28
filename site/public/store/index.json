@@ -65,7 +65,7 @@
       ],
       "category": "system",
       "version": "1.0.1",
-      "sha256": "86404eb0b4d45a9954e20dea117e256e4e072c511cf914f0910040967d0ea40c",
+      "sha256": "b02c05a76b28f96bbe4cdcc60a616cc58f749f1521bb280d1e34f7d31f88188d",
       "permissions": [
         "network"
       ],
@@ -76,7 +76,8 @@
         "linux",
         "macos"
       ],
-      "url": "system.print/manifest.toml"
+      "url": "system.print/manifest.toml",
+      "min_dogubako": "0.1.0-alpha.3"
     },
     {
       "id": "system.print_status",
@@ -93,7 +94,7 @@
       ],
       "category": "system",
       "version": "1.1.0",
-      "sha256": "68357cb85ec1782bcc222d537542f1546682ecd6a03b75f6fd6206820dba584c",
+      "sha256": "212927727cfe92e0612ea9dbdaeaeb0e0553a44e7ecdecb5738691f307b7737f",
       "permissions": [
         "network"
       ],
