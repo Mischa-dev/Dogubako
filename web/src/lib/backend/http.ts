@@ -1,4 +1,4 @@
-import type { AvailableTool, ExtensionReport, ExtensionSettings, StoreResult } from '../types';
+import type { AvailableTool, ExtensionReport, ExtensionSettings, StorePin, StoreResult } from '../types';
 import type {
   AdminConfig, Artifact, AuditRow, Category, DepInfo, FileView, JobView, Me, ModelDownload, ModelInfo,
   NewToken, Policy, Role, Status, ToolErrorView, ToolInfo, TokenRow, UserRow,
@@ -336,7 +336,7 @@ export class HttpBackend implements Backend {
   availableTools() { return this.get<{ tools: AvailableTool[] }>('/tools/available'); }
   storeSearch(query = '') { return this.get<StoreResult>(`/store?q=${encodeURIComponent(query)}`); }
   storeInstalled() { return this.get<StoreResult>('/store/installed'); }
-  storeInstall(id: string) { return this.post<ExtensionReport>('/store/install', { id }); }
+  storeInstall(id: string, pin?: StorePin) { return this.post<ExtensionReport>('/store/install', { id, ...pin }); }
   storeUpdate(id?: string) { return this.post<{ updated: ExtensionReport[] }>('/store/update', id ? { id } : {}); }
   async openapi() {
     const res = await fetch(this.url('/openapi.json'), { credentials: 'same-origin' });

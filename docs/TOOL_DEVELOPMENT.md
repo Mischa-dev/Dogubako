@@ -397,7 +397,7 @@ dogubako store update [id]          # install newer versions
 
 The same is in Settings → Tool store (desktop and server), over HTTP
 (`GET /api/v1/store?q=`, `GET /api/v1/store/installed`,
-`POST /api/v1/store/install {id}`, `POST /api/v1/store/update {id?}`; admin,
+`POST /api/v1/store/install {id, version?, sha256?}` (refused when the entry changed since that version / hash was reviewed), `POST /api/v1/store/update {id?}`; admin,
 installs need `allow_extension_install`) and as desktop commands
 (`store_search`, `store_installed`, `store_install`, `store_update`). The index
 is fetched through the network policy and cached in

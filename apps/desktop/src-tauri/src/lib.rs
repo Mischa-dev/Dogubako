@@ -373,11 +373,13 @@ async fn store_installed(state: State<'_, Desktop>) -> Result<Value, String> {
     Ok(json!({ "index": index, "tools": tools }))
 }
 
-/// Install a store tool after checking its SHA-256 against the index.
+/// Install a store tool after checking its SHA-256 against the index and the
+/// version / SHA-256 the user reviewed.
 #[tauri::command]
-async fn store_install(app: tauri::AppHandle, state: State<'_, Desktop>, id: String) -> Result<dogubako_core::extensions::ExtensionReport, String> {
+async fn store_install(app: tauri::AppHandle, state: State<'_, Desktop>, id: String, version: Option<String>, sha256: Option<String>) -> Result<dogubako_core::extensions::ExtensionReport, String> {
     let index = store_index(&state).await?;
-    let report = dogubako_core::store::install(&state.engine, &state.dirs.extensions, &index, &id, false).await.map_err(|e| e.to_string())?;
+    let pin = dogubako_core::store::Pin { version, sha256 };
+    let report = dogubako_core::store::install_pinned(&state.engine, &state.dirs.extensions, &index, &id, false, &pin).await.map_err(|e| e.to_string())?;
     let _ = app.emit(TOOLS_CHANGED, json!({ "added": [report.id.clone()] }));
     Ok(report)
 }

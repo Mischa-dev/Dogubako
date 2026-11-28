@@ -396,7 +396,7 @@ pub fn spec(engine: &Engine) -> Value {
         "/api/v1/store/install",
         "post",
         op(
-            "Install a store tool by id: refuses a manifest whose SHA-256 differs from the index, then validates, trusts, reloads and tests it. Body {id} (admin; needs allow_extension_install)",
+            "Install a store tool by id: refuses a manifest whose SHA-256 differs from the index, then validates, trusts, reloads and tests it. Body {id, version?, sha256?}: version and sha256 pin the entry the admin reviewed and refuse (400) when the index has changed since (admin; needs allow_extension_install)",
             "admin",
             json!({}),
         ),
