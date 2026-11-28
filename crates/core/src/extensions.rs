@@ -957,13 +957,20 @@ async fn run_test(
         params.insert(param.clone(), Value::String(path.to_string_lossy().into()));
     }
     let folders = work.path().join("folders");
-    for (param, entries) in &t.dirs {
+    for (i, (param, entries)) in t.dirs.iter().enumerate() {
         let name = params
             .get(param)
             .and_then(Value::as_str)
             .unwrap_or(param.as_str())
             .to_string();
-        let path = folders.join(name);
+        if !crate::manifest::plain_name(&name) {
+            return result(
+                TestStatus::Failed,
+                Some(format!("'{name}' is not a plain folder name")),
+            );
+        }
+        // One parent per fixture, so two folders with the same name stay apart.
+        let path = folders.join(i.to_string()).join(name);
         if let Err(e) = write_sample_dir(&path, entries) {
             return result(
                 TestStatus::Failed,
@@ -998,7 +1005,9 @@ async fn run_test(
         }
     }
     let urls = recorded.map(|r| r.requests()).unwrap_or_default();
-    match check_url(&t.expect, &urls).and_then(|()| check(t, run.map(|(o, _)| o))) {
+    let run_error = run.as_ref().err().map(ToString::to_string);
+    let url_check = check_request_url(&t.expect, &urls, run_error.as_deref());
+    match url_check.and_then(|()| check(t, run.map(|(o, _)| o))) {
         Ok(()) => result(TestStatus::Passed, None),
         Err(e) => result(TestStatus::Failed, Some(e)),
     }
@@ -1019,13 +1028,21 @@ fn write_sample_dir(dir: &Path, entries: &BTreeMap<String, DirEntry>) -> std::io
 }
 
 /// Compare the last request URL of a recorded-response test with
-/// `expect.url` / `expect.url_contains`.
-pub fn check_url(e: &TestExpect, requests: &[String]) -> Result<(), String> {
+/// `expect.url` / `expect.url_contains`. `run_error` explains a run that
+/// failed before making its request.
+pub fn check_request_url(
+    e: &TestExpect,
+    requests: &[String],
+    run_error: Option<&str>,
+) -> Result<(), String> {
     if e.url.is_none() && e.url_contains.is_empty() {
         return Ok(());
     }
     let Some(url) = requests.last() else {
-        return Err("expected a request, but none was made".into());
+        return Err(match run_error {
+            Some(err) => format!("expected a request, but the run failed first: {err}"),
+            None => "expected a request, but none was made".into(),
+        });
     };
     if let Some(want) = &e.url {
         if url != want {
@@ -1394,14 +1411,23 @@ http = { json = {} }
     fn url_checks_need_a_matching_last_request() {
         let expect = |toml: &str| -> TestExpect { toml::from_str(toml).unwrap() };
         let urls = ["https://a.test/?q=1".to_string()];
-        assert!(check_url(&expect(""), &[]).is_ok());
-        assert!(check_url(&expect("url = \"https://a.test/?q=1\""), &urls).is_ok());
-        assert!(check_url(&expect("url = \"https://a.test/?q=2\""), &urls).is_err());
-        assert!(check_url(&expect("url_contains = [\"q=1\"]"), &urls).is_ok());
-        assert!(check_url(&expect("url_contains = [\"q=1\", \"z\"]"), &urls).is_err());
-        assert!(check_url(&expect("url_contains = [\"q\"]"), &[])
-            .unwrap_err()
-            .contains("no"));
+        assert!(check_request_url(&expect(""), &[], None).is_ok());
+        assert!(check_request_url(&expect("url = \"https://a.test/?q=1\""), &urls, None).is_ok());
+        assert!(check_request_url(&expect("url = \"https://a.test/?q=2\""), &urls, None).is_err());
+        assert!(check_request_url(&expect("url_contains = [\"q=1\"]"), &urls, None).is_ok());
+        assert!(
+            check_request_url(&expect("url_contains = [\"q=1\", \"z\"]"), &urls, None).is_err()
+        );
+        assert!(
+            check_request_url(&expect("url_contains = [\"q\"]"), &[], None)
+                .unwrap_err()
+                .contains("none was made")
+        );
+        assert!(
+            check_request_url(&expect("url = \"x\""), &[], Some("bad city"))
+                .unwrap_err()
+                .contains("the run failed first: bad city")
+        );
     }
 
     const DIR_M: &str = r#"
@@ -1447,6 +1473,22 @@ required = true
             "{:?}",
             r.tests
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn same_named_sample_folders_stay_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = engine(dir.path());
+        let m = DIR_M.replace("\"{root}\"]", "\"{root}\", \"{other}\"]")
+            + "[[params]]\nname = \"other\"\ntype = \"path\"\nkind = \"dir\"\n\
+               [[tests]]\nparams = { root = \"photos\", other = \"photos\" }\n\
+               dirs = { root = { \"a.txt\" = \"\" }, other = { \"b.txt\" = \"\" } }\n\
+               expect = { contains = [\"0/photos:\\nb.txt\\n\\n\", \"1/photos:\\na.txt\"] }\n";
+        let r = install(&e, dir.path(), &m, InstallOptions::default())
+            .await
+            .unwrap();
+        assert!(r.passed, "{:?}", r.tests);
     }
 
     #[test]

@@ -262,7 +262,7 @@ pub enum DirEntry {
 
 /// A plain file or folder name: one path component, never `.`, `..`, a
 /// separator or a drive.
-fn plain_name(name: &str) -> bool {
+pub(crate) fn plain_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0'])
 }
 
@@ -703,13 +703,12 @@ fn validate_tests(tests: &mut [ManifestTest], spec: &ToolSpec, http: bool) -> Re
                 ));
             }
             check_dir_names(entries).map_err(|e| format!("{}: dirs.{k}: {e}", t.name))?;
-            if let Some(v) = t.params.get(k) {
-                if !v.as_str().is_some_and(plain_name) {
-                    return Err(format!(
-                        "{}: params.{k} names the sample folder and must be a plain folder name",
-                        t.name
-                    ));
-                }
+            let named = t.params.get(k).map_or(Some(k.as_str()), Value::as_str);
+            if !named.is_some_and(plain_name) {
+                return Err(format!(
+                    "{}: the sample folder for '{k}' needs a plain folder name (from params.{k} or the parameter name)",
+                    t.name
+                ));
             }
         }
         for k in t.settings.iter().flat_map(|m| m.keys()) {
