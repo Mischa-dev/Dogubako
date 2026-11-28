@@ -7,13 +7,17 @@ window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListe
 
 // Every run, and whether it was recorded in History (not ephemeral).
 const runs: { toolId: string; recorded: boolean }[] = [];
+const cancelled: string[] = [];
+let hold: Promise<void> | null = null;
 const backend = {
   mode: 'server',
   run: (toolId: string, params: Record<string, unknown>, opts: { ephemeral?: boolean } = {}) => {
     runs.push({ toolId, recorded: !opts.ephemeral });
+    const id = `j_${runs.length}`;
+    const wait = !opts.ephemeral ? hold : null;
     const data = toolId === 'system.cpu' ? { cpu: { usage_percent: 12.5 } } : toolId === 'dev.regex' ? { matches: [], group_names: [] } : { ratio: 4.5 };
-    const job = { id: `j_${runs.length}`, tool_id: toolId, status: 'succeeded', created_at: 0, params, result: { text: null, data, artifacts: [], warnings: [], duration_ms: 1 } } as unknown as JobView;
-    return { done: Promise.resolve(job), cancel: async () => undefined };
+    const job = { id, tool_id: toolId, status: 'succeeded', created_at: 0, params, result: { text: null, data, artifacts: [], warnings: [], duration_ms: 1 } } as unknown as JobView;
+    return { done: wait ? wait.then(() => job) : Promise.resolve(job), cancel: async () => { cancelled.push(id); } };
   },
   fileUrl: () => 'about:blank',
   artifactUrl: () => 'about:blank',
@@ -32,6 +36,9 @@ const { prefs } = await import('../lib/store');
 afterEach(() => {
   cleanup();
   runs.length = 0;
+  cancelled.length = 0;
+  hold = null;
+  vi.useRealTimers();
   prefs.set((p) => ({ ...p, history: true }));
 });
 
@@ -88,6 +95,24 @@ describe('live tools and History', () => {
     await flush();
     expect(runs.filter((r) => r.recorded)).toHaveLength(2);
     expect(screen.getByText(/aren't saved to History/)).toBeTruthy();
+  });
+
+  it('a scheduled poll waits for a slow Run now instead of cancelling it', async () => {
+    vi.useFakeTimers();
+    let release!: () => void;
+    render(<SystemDash tool={cpuTool} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(runs).toHaveLength(1);
+    hold = new Promise<void>((r) => { release = r; });
+    fireEvent.click(screen.getByRole('button', { name: 'Run now' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(runs).toHaveLength(2);
+    expect(cancelled).toEqual([]);
+    await act(async () => { release(); await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(runs).toHaveLength(3);
+    expect(runs[2].recorded).toBe(false);
+    expect(cancelled).toEqual([]);
   });
 
   it('says so when desktop History is turned off', () => {

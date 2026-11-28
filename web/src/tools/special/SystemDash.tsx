@@ -160,8 +160,12 @@ export default function SystemDash({ tool, jobId }: { tool: ToolInfo; jobId?: st
   }, [paused, interval, form.values, accept]);
 
   // Polls are not recorded; Run now (or Ctrl+Enter) refreshes and saves this reading to History.
+  // It takes the in-flight slot so the next poll waits for it instead of cancelling it.
   const runNow = useCallback(() => {
-    void formRef.current.run().then((j) => { if (j?.status === 'succeeded' && j.result) accept((j.result.data as any) ?? {}); });
+    const run = formRef.current.run();
+    inflight.current = run;
+    void run.finally(() => { if (inflight.current === run) inflight.current = null; });
+    void run.then((j) => { if (j?.status === 'succeeded' && j.result) accept((j.result.data as any) ?? {}); });
   }, [accept]);
   useToolShortcuts(form, true, runNow);
 
