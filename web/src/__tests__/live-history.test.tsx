@@ -18,7 +18,10 @@ const backend = {
     const wait = opts.ephemeral ? holdLive : hold;
     const data = toolId === 'system.cpu' ? { cpu: { usage_percent: 12.5 } } : toolId === 'dev.regex' ? { matches: [], group_names: [] } : { ratio: 4.5 };
     const job = { id, tool_id: toolId, status: 'succeeded', created_at: 0, params, result: { text: null, data, artifacts: [], warnings: [], duration_ms: 1 } } as unknown as JobView;
-    return { done: wait ? wait.then(() => job) : Promise.resolve(job), cancel: async () => { cancelled.push(id); } };
+    let stop!: () => void;
+    const stopped = new Promise<JobView>((r) => { stop = () => r({ ...job, status: 'cancelled' } as JobView); });
+    const done = wait ? Promise.race([wait.then(() => job), stopped]) : Promise.resolve(job);
+    return { done, cancel: async () => { cancelled.push(id); stop(); } };
   },
   fileUrl: () => 'about:blank',
   artifactUrl: () => 'about:blank',
@@ -117,16 +120,22 @@ describe('live tools and History', () => {
     expect(cancelled).toEqual([]);
   });
 
-  it('Ctrl+Enter during an in-flight poll replaces it with a recorded run', async () => {
+  it('Ctrl+Enter during an in-flight poll replaces it with a recorded run, then polling resumes', async () => {
+    vi.useFakeTimers();
+    const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
     holdLive = new Promise<void>(() => undefined);
     render(<SystemDash tool={cpuTool} />);
-    await flush();
+    await tick(0);
     expect(runs).toEqual([{ toolId: 'system.cpu', recorded: false }]);
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
-    await flush();
+    await tick(0);
     expect(runs.at(-1)).toEqual({ toolId: 'system.cpu', recorded: true });
     expect(cancelled).toEqual(['j_1']);
     expect(screen.getByText(/Live · updated/)).toBeTruthy();
+    holdLive = null;
+    await tick(3000);
+    expect(runs).toHaveLength(3);
+    expect(runs[2].recorded).toBe(false);
   });
 
   it('a live tool keeps Run now during an auto-run, which it replaces', async () => {
