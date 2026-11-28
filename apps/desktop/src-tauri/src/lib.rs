@@ -439,6 +439,30 @@ fn save_artifact(state: State<'_, Desktop>, src: String, dest: String) -> Result
     std::fs::copy(&src, &dest).map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Ask where to save one result. On Linux the dialog is left without a
+/// parent window: reading a tao window's X11 display handle opens a new X
+/// connection that is never closed, so the dialog plugin's own `save` (which
+/// parents the dialog that way) leaked one connection per Save.
+#[tauri::command]
+async fn pick_save_path(app: AppHandle, #[allow(unused_variables)] window: tauri::Window, default_name: Option<String>) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut builder = app.dialog().file();
+    #[cfg(not(target_os = "linux"))]
+    {
+        builder = builder.set_parent(&window);
+    }
+    if let Some(name) = default_name.filter(|n| !n.is_empty()) {
+        builder = builder.set_file_name(name);
+    }
+    let picked = tauri::async_runtime::spawn_blocking(move || builder.blocking_save_file())
+        .await
+        .map_err(|e| e.to_string())?;
+    match picked {
+        Some(p) => p.into_path().map(|p| Some(p.to_string_lossy().into_owned())).map_err(|e| e.to_string()),
+        None => Ok(None),
+    }
+}
+
 #[derive(serde::Deserialize)]
 struct SaveItem {
     path: String,
@@ -651,6 +675,7 @@ pub fn run() {
             stage_file,
             file_info,
             save_artifact,
+            pick_save_path,
             save_artifacts,
             reveal_path,
             deps_status,

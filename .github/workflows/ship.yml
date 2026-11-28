@@ -68,7 +68,8 @@ jobs:
         run: |
           mkdir assets && cd assets
           gh release download "$TAG" --pattern '*'
-          for f in "Dogubako_${VERSION}_aarch64.dmg" dogubako-x86_64-unknown-linux-gnu dogubako-aarch64-apple-darwin \
+          for f in "Dogubako_${VERSION}_aarch64.dmg" "Dogubako_${VERSION}_amd64.deb" \
+                   dogubako-x86_64-unknown-linux-gnu dogubako-aarch64-apple-darwin \
                    dogubako-x86_64-pc-windows-msvc.exe "engine-sources-${VERSION}.tar" packs.json SHA256SUMS.txt; do
             [ -s "$f" ] || { echo "::error::Missing release asset $f"; exit 1; }
           done

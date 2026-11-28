@@ -29,7 +29,7 @@ The React app in `web/` runs in two hosts with one codebase:
 - `cancel_run({runId})`
 - `stage_file({name, bytes: number[]})` → `{path, name, size}` — for browser `File` objects (paste, in-page drag) that have no path.
 - `file_info({path})` → `{path, name, size, mime}`
-- `save_artifact({src, dest})` — copy an output to a user-chosen destination (dest from `@tauri-apps/plugin-dialog` `save()`).
+- `save_artifact({src, dest})` — copy an output to a user-chosen destination (dest from `pick_save_path({defaultName})` → path or null; not the dialog plugin's `save()`, which leaks an X11 connection per call on Linux and is not permitted).
 - `reveal_path({path})` — show in file manager.
 - `assistant_chat({baseUrl, apiKey?, body})` / `assistant_models({baseUrl, apiKey?})` — same relay as the server routes (loopback/LAN allowed); errors are `{kind, status, message}`.
 - `deps_status()` → same shape as server `dependencies`; `models_list()` → same as server `models`; `model_download({id})` (progress event `dogubako://model-progress` `{id, done, total}`), `model_remove({id})`.

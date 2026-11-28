@@ -206,15 +206,30 @@ def roll_changelog(old: str, new: str) -> None:
 
 # What the Release workflow builds, per Rust target. A new target in
 # release.yml fails `check` until it is described here, so the notes and the
-# websites can offer it.
+# websites can offer it. A bundle with `after` is first built for the release
+# after that version, so the notes and pages of releases already out stay as
+# they shipped.
+LINUX_APP = "Debian 12+, Ubuntu 22.04+ and other distros with WebKitGTK 4.1; uses engines installed on the system"
 APP_BUNDLES = {
-    "aarch64-apple-darwin": ("macOS, Apple silicon", "Dogubako_{v}_aarch64.dmg", "macOS 15 (Sequoia) or newer"),
+    "aarch64-apple-darwin": [
+        ("macOS, Apple silicon", "Dogubako_{v}_aarch64.dmg", "macOS 15 (Sequoia) or newer", None),
+    ],
+    "x86_64-unknown-linux-gnu": [
+        ("Linux x86-64", "Dogubako_{v}_amd64.deb", f"{LINUX_APP} (`sudo apt install ./<file>`)", "0.1.0-alpha.2"),
+    ],
 }
 CLI_TARGETS = {
     "x86_64-unknown-linux-gnu": ("Linux x86-64", "glibc 2.28 or newer (Debian 10+, Ubuntu 20.04+, RHEL 8+); uses engines installed on the system"),
     "aarch64-apple-darwin": ("macOS Apple silicon", "Uses engines installed on the system"),
     "x86_64-pc-windows-msvc": ("Windows x86-64", "Uses engines installed on the system"),
 }
+
+
+def version_key(v: str) -> tuple:
+    """Sort key with SemVer precedence: 0.1.0-alpha.2 < 0.1.0-alpha.10 < 0.1.0."""
+    core, _, pre = v.partition("-")
+    ids = [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in pre.split(".")] if pre else []
+    return (tuple(int(n) for n in core.split(".")), not pre, ids)
 
 
 class Asset:
@@ -247,7 +262,7 @@ def release_assets(v: str) -> tuple[list[Asset], list[str]]:
     errors: list[str] = []
     jobs = workflow_jobs(RELEASE_WORKFLOW.read_text(encoding="utf-8"))
     for name, job in jobs.items():
-        if "tauri-apps/tauri-action" in job:
+        if "tauri-apps/tauri-action" in job or "build-linux-desktop.sh" in job:
             targets = re.findall(r"--target\s+([\w-]+)", job)
             if not targets:
                 errors.append(f"{rel}: job {name} builds an app bundle without --target")
@@ -255,8 +270,9 @@ def release_assets(v: str) -> tuple[list[Asset], list[str]]:
                 if t not in APP_BUNDLES:
                     errors.append(f"{rel}: job {name} builds an app for {t}; describe it in APP_BUNDLES in release.py")
                     continue
-                label, file, note = APP_BUNDLES[t]
-                assets.append(Asset(label, file.format(v=v), note, label.replace(",", ""), download=True))
+                for label, file, note, after in APP_BUNDLES[t]:
+                    if after is None or version_key(v) > version_key(after):
+                        assets.append(Asset(label, file.format(v=v), note, label.replace(",", ""), download=True))
         if "-p dogubako-cli" in job and "gh release upload" in job:
             for fields in matrix_include(job):
                 t = fields.get("target")
