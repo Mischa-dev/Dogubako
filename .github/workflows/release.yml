@@ -120,8 +120,8 @@ jobs:
           python3 -I packaging/release/website_links.py _site --check
           grep -rl "releases/download/${{ needs.gate.outputs.tag }}/" _site >/dev/null
 
-  # The alpha is macOS only: Linux and Windows desktop bundles come back once
-  # their installers accept the pre-release version (Tauri's MSI does not).
+  # Windows desktop bundles come back once its installer accepts the
+  # pre-release version (Tauri's MSI does not).
   desktop:
     name: macOS app (Apple silicon)
     needs: [gate, generated-docs, website]
@@ -198,6 +198,27 @@ jobs:
           gh release upload "${{ needs.gate.outputs.tag }}" build/engines/packs/*.tar.gz build/engines/packs/packs.json --clobber
           python3 -I packaging/release/release.py notes-body "${{ needs.gate.outputs.version }}" > notes.md
           gh release edit "${{ needs.gate.outputs.tag }}" --notes-file notes.md
+
+  desktop-linux:
+    name: Linux app (x86-64 .deb, AppImage)
+    needs: [gate, desktop]   # uploads into the draft release the desktop job created
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: web
+      - name: Build (Ubuntu 22.04) and start it on each supported distro
+        run: |
+          packaging/release/build-linux-desktop.sh --target x86_64-unknown-linux-gnu | tee bundles.txt
+          packaging/release/check-linux-desktop.sh $(cat bundles.txt)
+      - name: Upload
+        run: gh release upload "${{ needs.gate.outputs.tag }}" $(cat bundles.txt) --clobber
 
   cli:
     name: CLI/server binary (${{ matrix.target }})
@@ -305,7 +326,7 @@ jobs:
 
   checksums:
     name: SHA256SUMS.txt
-    needs: [gate, desktop, cli, engine-sources, homelab-image]
+    needs: [gate, desktop, desktop-linux, cli, engine-sources, homelab-image]
     runs-on: ubuntu-latest
     permissions:
       contents: write

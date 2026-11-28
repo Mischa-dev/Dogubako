@@ -107,6 +107,13 @@ tests.
   (`packaging/release/check-linux-cli.sh`).
 - **Desktop app** and **Docker** builds.
 
+The release builds the Linux app in an Ubuntu 22.04 container
+(`packaging/release/build-linux-desktop.sh`), so it runs on that and every
+newer distro, then installs the `.deb` on Debian 12 and 13 and Ubuntu 22.04
+and 24.04, runs the AppImage on Debian 13, Ubuntu 24.04 and Fedora 41, and
+requires a Dogubako window on each (`packaging/release/check-linux-desktop.sh`).
+The **Alpha test builds** workflow does the same and keeps the files.
+
 Tagging `v*` runs `.github/workflows/release.yml`, which builds draft desktop
 releases for all three platforms and CLI binaries.
 

@@ -1,8 +1,8 @@
 name: Alpha test builds
 
 # Unsigned test builds for trying the alpha before a release: an Apple-silicon
-# DMG with every engine inside (no downloads needed), and the homelab Docker
-# image. Both are smoke-tested and kept as workflow artifacts. Nothing is
+# DMG with every engine inside (no downloads needed), the Linux .deb and
+# AppImage, and the homelab Docker image. All are smoke-tested and kept as workflow artifacts. Nothing is
 # published, tagged or pushed to a registry.
 on:
   workflow_dispatch:
@@ -82,6 +82,28 @@ jobs:
         with:
           name: Dogubako-alpha-macos-arm64-dmg
           path: ${{ env.DMG }}
+          retention-days: 14
+          compression-level: 0
+
+  linux-desktop:
+    name: Test .deb and AppImage (Linux x86-64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: web
+      - name: Build (Ubuntu 22.04) and start it on each supported distro
+        env: { SCREENSHOT_DIR: screenshots }
+        run: |
+          packaging/release/build-linux-desktop.sh --target x86_64-unknown-linux-gnu | tee bundles.txt
+          packaging/release/check-linux-desktop.sh $(cat bundles.txt)
+          { echo "BUNDLES<<EOF"; cat bundles.txt; echo screenshots; echo EOF; } >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dogubako-alpha-linux-x86_64
+          path: ${{ env.BUNDLES }}
           retention-days: 14
           compression-level: 0
 

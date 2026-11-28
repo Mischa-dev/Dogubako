@@ -21,7 +21,8 @@ release = load("release", "packaging/release/release.py")
 
 V = "1.2.3"
 DL = f"https://github.com/Mischa-dev/Dogubako/releases/download/v{V}"
-DOWNLOADS = [f"Dogubako_{V}_aarch64.dmg", "dogubako-x86_64-unknown-linux-gnu",
+DOWNLOADS = [f"Dogubako_{V}_aarch64.dmg", f"Dogubako_{V}_amd64.deb", f"Dogubako_{V}_amd64.AppImage",
+             "dogubako-x86_64-unknown-linux-gnu",
              "dogubako-aarch64-apple-darwin", "dogubako-x86_64-pc-windows-msvc.exe"]
 
 
@@ -39,6 +40,18 @@ class WorkflowAssets(unittest.TestCase):
         for f in [*DOWNLOADS, f"ghcr.io/mischa-dev/dogubako:{V}", "SHA256SUMS.txt", f"engine-sources-{V}.tar"]:
             self.assertIn(f, files)
         self.assertEqual(sorted(a.file for a in assets if a.download), sorted(DOWNLOADS))
+
+    def test_linux_app_starts_after_alpha_2(self):
+        def apps(v):
+            return [a.file for a in release.release_assets(v)[0] if a.download and not a.label.startswith("CLI")]
+        self.assertEqual(apps("0.1.0-alpha.2"), ["Dogubako_0.1.0-alpha.2_aarch64.dmg"])
+        self.assertEqual(sorted(apps("0.1.0-alpha.3")), ["Dogubako_0.1.0-alpha.3_aarch64.dmg",
+                                                          "Dogubako_0.1.0-alpha.3_amd64.AppImage",
+                                                          "Dogubako_0.1.0-alpha.3_amd64.deb"])
+
+    def test_version_order(self):
+        order = ["0.1.0-alpha.1", "0.1.0-alpha.2", "0.1.0-alpha.10", "0.1.0-beta", "0.1.0-beta.1", "0.1.0", "0.2.0", "1.0.0"]
+        self.assertEqual(sorted(reversed(order), key=release.version_key), order)
 
     def test_unknown_cli_target_is_an_error(self):
         wf_text = """jobs:
@@ -100,7 +113,7 @@ class SiteErrors(unittest.TestCase):
         self.put("site/src/content/docs/index.mdx", "All 120 Dogubako tools.\n")
         self.put("website/download/index.html", "\n".join(f'<a href="{DL}/{f}">' for f in [*DOWNLOADS, "SHA256SUMS.txt"]))
         self.put("site/src/content/docs/start/alpha.md",
-                 f"Dogubako_{V}_aarch64.dmg; homelab / server; Linux x86-64, macOS Apple silicon, Windows x86-64; "
+                 f"Dogubako_{V}_aarch64.dmg; Dogubako_{V}_amd64.deb; Dogubako_{V}_amd64.AppImage; homelab / server; Linux x86-64, macOS Apple silicon, Windows x86-64; "
                  f"SHA256SUMS.txt; engine-sources-{V}.tar; ghcr.io/mischa-dev/dogubako:{V}\n")
         self.put(f"docs/releases/v{V}.md", f"---\ntitle: x\n---\n## Downloads\n\n{release.downloads_table(V)}\n\n## Notes\n")
         shutil.copy(release.RELEASE_WORKFLOW, root / "release.yml")
