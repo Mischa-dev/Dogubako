@@ -20,9 +20,9 @@ All notable changes to Dogubako are recorded here. The format follows
   off. (#88, #89, #91, #93)
 - **Tool packs and custom install**: built-in tools are grouped into one pack
   per category, and an install can turn packs off. The desktop app asks once
-  on first launch (Everything stays the default), and Settings → Tools, the
-  web admin, `DOGUBAKO_PACKS` and the server's `packs` setting change it
-  without a restart. Turning a pack off can remove engines and models only it
+  on first launch (Everything stays the default). Settings → Tools and the
+  web admin change it without a restart; `DOGUBAKO_PACKS` and the server's
+  `packs` setting apply at startup. Turning a pack off can remove engines and models only it
   used. A tool of a turned-off pack fails with `not_installed`. (#83, #86)
 - **Search shows tools you don't have**: the command palette lists matching
   tools from turned-off packs and the store under Not installed, with Install
@@ -36,7 +36,8 @@ All notable changes to Dogubako are recorded here. The format follows
 - **Extensions in one step**: `dogubako extensions install <file or URL>`,
   `POST /api/v1/extensions/install` and the desktop app validate a manifest,
   install it, pin its SHA-256, reload and run its tests, and report the result.
-  A manifest that collides with an existing tool changes nothing. (#87)
+  A manifest that collides with a built-in tool, or with an installed
+  extension unless it is installed with replace, changes nothing. (#87)
 - Extension manifests can declare required programs (`requires = ["cups"]`),
   per-installation settings (`[[settings]]`, kept outside the trusted
   manifest, so editing them keeps the trust pin), one HTTP GET request
@@ -59,8 +60,9 @@ All notable changes to Dogubako are recorded here. The format follows
 - **MCP authoring tools** for agents with the new policy-only
   `extensions_author` permission: `dogubako_extension_install`,
   `dogubako_extension_test`, `dogubako_extension_status` and
-  `dogubako_store_install`. They install into the dev slot only; promoting to
-  trusted stays with a human. (#94)
+  `dogubako_store_install`. Extensions an agent writes install into the dev
+  slot, and promoting them to trusted stays with a human; reviewed store tools
+  install as trusted. (#94)
 
 ### Changed
 
