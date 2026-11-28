@@ -93,6 +93,24 @@ describe('Command palette: not-installed tools', () => {
     expect(calls.some((c) => c.startsWith('go:'))).toBe(false);
   });
 
+  it('refetches the store after a refused install so a retry pins what it has now', async () => {
+    tools = [avail({ id: 'data.weather', name: 'Weather', source: 'store', pack: undefined, sha256: 'abc123' })];
+    await open('weather');
+    app.backend.storeInstall.mockRejectedValueOnce(new Error('changed in the tool store since it was reviewed'));
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    await flush();
+    tools = [avail({ id: 'data.weather', name: 'Weather', source: 'store', pack: undefined, version: '2.0.0', sha256: 'def456' })];
+    fireEvent.click(screen.getAllByRole('button', { name: 'Install' }).at(-1)!);
+    await flush();
+    expect(calls).toEqual([expect.stringMatching(/^error:Weather: .*changed in the tool store/)]);
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    await flush();
+    expect(screen.getByText('2.0.0')).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Install' }).at(-1)!);
+    await flush();
+    expect(calls[1]).toBe('store:data.weather:{"version":"2.0.0","sha256":"def456"}');
+  });
+
   it('does not open a listed tool the caller may not use', async () => {
     tools = [avail()];
     await open('upper case');

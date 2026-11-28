@@ -191,6 +191,8 @@ export function CommandPalette({ open, onClose, initialQuery = '' }: { open: boo
       else toast(`Installed ${t.name}, but your tool policy hides it from you. Ask an admin to allow it.`, 'info', 6000);
     } catch (e) {
       toast.error(`${t.name}: ${errorText(e)}`);
+      // The store may have changed under the review: show (and pin) what it has now.
+      backend.availableTools?.().then((r) => setAvailable(r.tools)).catch(() => {});
     } finally {
       setInstalling(null);
     }

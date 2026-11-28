@@ -354,7 +354,7 @@ fn search_available(
             json!({
                 "id": t.id, "name": t.name, "category": t.category,
                 "description": t.description, "installed": false, "source": t.source,
-                "pack": t.pack, "version": t.version, "permissions": t.permissions,
+                "pack": t.pack, "version": t.version, "sha256": t.sha256, "permissions": t.permissions,
                 "requires": t.requires, "install": install,
             })
         })
@@ -742,9 +742,19 @@ impl McpServer {
                 Ok(ok_result(text, json!({"extensions": exts})))
             }
             "dogubako_store_install" => {
+                let pin_arg = |k: &str| match args.get(k) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(v) => v
+                        .as_str()
+                        .filter(|s| !s.trim().is_empty())
+                        .map(|s| Some(s.to_string()))
+                        .ok_or_else(|| {
+                            ToolError::invalid(k, format!("'{k}' must be a non-empty string"))
+                        }),
+                };
                 let pin = Pin {
-                    version: str_arg("version").ok().map(String::from),
-                    sha256: str_arg("sha256").ok().map(String::from),
+                    version: pin_arg("version")?,
+                    sha256: pin_arg("sha256")?,
                 };
                 match self.backend.store_install(str_arg("id")?, &pin).await {
                     Ok(r) => report_result("Installed", &r),
@@ -1201,5 +1211,91 @@ mod progress_tests {
             prev = v;
         }
         assert_eq!(prev, 100.0);
+    }
+}
+
+#[cfg(test)]
+mod store_install_tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Pins(Mutex<Vec<Pin>>);
+
+    #[async_trait::async_trait]
+    impl McpBackend for Pins {
+        fn tools(&self) -> Vec<ToolInfo> {
+            vec![]
+        }
+        fn file_mode(&self) -> &'static str {
+            "id"
+        }
+        async fn run_tool(
+            &self,
+            _: &str,
+            _: Map<String, Value>,
+            _: Option<ProgressFn>,
+            _: Duration,
+        ) -> Result<JobView, ToolError> {
+            unimplemented!()
+        }
+        async fn job(&self, _: &str, _: Duration) -> Result<JobView, ToolError> {
+            unimplemented!()
+        }
+        async fn cancel_job(&self, _: &str) -> Result<JobView, ToolError> {
+            unimplemented!()
+        }
+        async fn upload(&self, _: &str, _: Vec<u8>) -> Result<FileView, ToolError> {
+            unimplemented!()
+        }
+        async fn list_files(&self) -> Result<Vec<FileView>, ToolError> {
+            unimplemented!()
+        }
+        async fn read_file(&self, _: &str, _: u64) -> Result<(FileView, Vec<u8>), ToolError> {
+            unimplemented!()
+        }
+        fn can_author(&self) -> bool {
+            true
+        }
+        async fn store_install(&self, _: &str, pin: &Pin) -> Result<ExtensionReport, ToolError> {
+            self.0.lock().unwrap().push(pin.clone());
+            Err(ToolError::invalid("id", "stop here"))
+        }
+    }
+
+    #[tokio::test]
+    async fn store_install_passes_pins_and_rejects_malformed_ones() {
+        let backend = Arc::new(Pins::default());
+        let server = McpServer::new(backend.clone(), DiscoveryMode::Full, "t");
+        let call = |args: Value| {
+            let server = &server;
+            async move {
+                server
+                    .author_call("dogubako_store_install", args.as_object().unwrap())
+                    .await
+            }
+        };
+        for bad in [
+            json!({"id": "a.b", "version": 1}),
+            json!({"id": "a.b", "sha256": " "}),
+        ] {
+            let err = call(bad).await.unwrap_err();
+            assert_eq!(err.code(), "invalid_input");
+        }
+        assert!(backend.0.lock().unwrap().is_empty());
+        call(json!({"id": "a.b", "version": "1.0.0", "sha256": null}))
+            .await
+            .unwrap();
+        call(json!({"id": "a.b"})).await.unwrap();
+        assert_eq!(
+            *backend.0.lock().unwrap(),
+            vec![
+                Pin {
+                    version: Some("1.0.0".into()),
+                    sha256: None
+                },
+                Pin::default()
+            ]
+        );
     }
 }
