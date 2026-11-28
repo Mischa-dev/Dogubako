@@ -39,7 +39,7 @@
       ],
       "category": "data",
       "version": "1.2.0",
-      "sha256": "d6162a8cc47743d8465b967655d2ecac3e54f07b97855f0ff087633f83c24e80",
+      "sha256": "7236d138214ce0a3f99ab476a571845716ec37e2ebf9c66fc857a4b0ac932042",
       "permissions": [
         "network"
       ],
@@ -49,8 +49,7 @@
         "macos",
         "windows"
       ],
-      "url": "data.weather/manifest.toml",
-      "min_dogubako": "0.1.0-alpha.2"
+      "url": "data.weather/manifest.toml"
     },
     {
       "id": "system.print",
