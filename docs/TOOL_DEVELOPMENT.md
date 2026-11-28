@@ -291,18 +291,22 @@ env = { UPLOADER_TOKEN = "{settings.api_key}" }
 
 `env` values take the same placeholders as `args`. Names use letters, digits
 and `_`; the variables Dogubako sets itself (`PATH`, `HOME`, `TMPDIR`, `LD_*`,
-`DYLD_*` and the like) cannot be overridden.
+`DYLD_*`, `LANG`, `LC_ALL`, `OMP_THREAD_LIMIT` and the like) cannot be
+overridden.
 
 A **path** setting adds `host_fs_read`. Its value must lie within the host
 folders the installation allows (server `fs_roots`; anywhere on the desktop and
 CLI), checked when it is saved and again before every run, so narrowing the
 roots stops a saved path from being used. The path is mounted into the
 sandbox: read-only, or writable when the tool also declares `host_fs_write`.
-Path settings cannot be sent in an `[http]` request.
+Path settings cannot be sent in an `[http]` request. Manifest `[[tests]]` see
+their own sample files plus the folders their path settings point at.
 
 A **multi-choice enum** stores a list of option values; `{settings.<name>}`
 expands to them joined by commas as one argument (`pdf,epub`), and a
-`when = "settings.<name>"` group is skipped when none is chosen.
+`when = "settings.<name>"` group is skipped when none is chosen (saving an
+empty selection keeps it empty rather than restoring the default). Stored
+choices a manifest update no longer offers are dropped.
 
 Values are stored **outside the manifest**, in `<extensions>/settings/<id>.toml`
 (secrets in `secrets/<id>.toml`, owner-only on Unix), so editing them keeps the
@@ -317,8 +321,10 @@ Unknown `{settings.x}` names are rejected when the manifest is parsed.
 
 Dev-slot tools (below) declare settings the same way. On a server only the
 tool's author sees and sets them (`GET /api/v1/extensions/settings` lists what
-the caller may configure; admins see installed extensions there too), and the
-values carry over when the tool is promoted, after which admins manage them.
+the caller may configure; admins see installed extensions there too). A draft's
+values are kept per author, so a new draft never sees values left by another
+tool with its id; they move to the installed tool when it is promoted, after
+which admins manage them.
 
 ### Tests
 

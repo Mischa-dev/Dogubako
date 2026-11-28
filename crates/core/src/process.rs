@@ -19,6 +19,19 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 const STDERR_TAIL: usize = 16 * 1024;
 
+/// Variables the runner sets itself for every program.
+pub(crate) const ENV_RUNNER: &[&str] = &[
+    "HOME",
+    "USERPROFILE",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "LANG",
+    "LC_ALL",
+    "OMP_THREAD_LIMIT",
+    "SOFTWARE",
+];
+
 pub(crate) const ENV_PASSTHROUGH: &[&str] = &[
     "PATH",
     "SYSTEMROOT",

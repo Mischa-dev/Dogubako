@@ -339,6 +339,15 @@ pub fn spec(engine: &Engine) -> Value {
         ),
     );
     add(
+        "/api/v1/extensions/settings",
+        "get",
+        op(
+            "Extension settings the caller may configure: trusted extensions for admins, dev-slot drafts for their author. Returns {settings: [{id, name, dev, settings}]}; secret values are never returned, only whether they are set",
+            "admin",
+            json!({}),
+        ),
+    );
+    add(
         "/api/v1/extensions/install",
         "post",
         op(

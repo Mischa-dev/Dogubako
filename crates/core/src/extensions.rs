@@ -361,9 +361,11 @@ pub fn uninstall(
     let was_trusted = trust.trusted.remove(id).is_some();
     // Drop any ownership entry so a later draft with this id starts fresh;
     // a damaged file only blocks removing a draft.
+    let mut dev_author = None;
     match dev_authors(dir) {
         Ok(mut authors) => {
-            if authors.authors.remove(id).is_some() {
+            dev_author = authors.authors.remove(id);
+            if dev_author.is_some() {
                 authors
                     .save(dir)
                     .map_err(|e| ToolError::failed(format!("saving dev authors: {e}")))?;
@@ -390,6 +392,10 @@ pub fn uninstall(
         .map_err(|e| ToolError::failed(format!("saving trust: {e}")))?;
     if purge {
         SettingsStore::for_extensions(dir).remove(id)?;
+        if !dev_files.is_empty() {
+            let author = dev_author.as_deref().unwrap_or(LOCAL_AUTHOR);
+            SettingsStore::for_dev(dir, author).remove(id)?;
+        }
     }
     crate::store::forget(dir, id);
     engine.reload();
@@ -657,7 +663,9 @@ pub async fn promote(engine: &Engine, dir: &Path, id: &str) -> ToolResult<Extens
             let _ = authors.save(dir);
         }
     };
+    let dev_settings = SettingsStore::for_dev(dir, old_author.as_deref().unwrap_or(LOCAL_AUTHOR));
     let write = (|| -> ToolResult<()> {
+        SettingsStore::for_extensions(dir).adopt(&dev_settings, id)?;
         let tmp = dir.join(format!(".{id}.toml.tmp"));
         std::fs::write(&tmp, &text)
             .and_then(|_| std::fs::rename(&tmp, &target))
@@ -696,6 +704,7 @@ pub async fn promote(engine: &Engine, dir: &Path, id: &str) -> ToolResult<Extens
     r.sha256 = sha;
     r.trusted = true;
     r.loaded = true;
+    let _ = dev_settings.remove(id);
     drop(guard);
     let src = Source {
         dir,
@@ -854,6 +863,55 @@ async fn run_tests(
     out
 }
 
+/// Tests see their own sample files plus the folders path settings point at,
+/// when the engine's policy allows those.
+fn test_roots(
+    engine: &Engine,
+    src: &Source<'_>,
+    spec: &ToolSpec,
+    t: &ManifestTest,
+    work: &Path,
+) -> Vec<PathBuf> {
+    let stored = SettingsStore::for_spec(src.dir, spec).values(&spec.id);
+    let mut roots = vec![work.to_path_buf()];
+    for p in &spec.settings {
+        if !matches!(p.kind, crate::spec::ParamKind::Path { .. }) {
+            continue;
+        }
+        let v = t
+            .settings
+            .as_ref()
+            .and_then(|s| s.get(&p.name))
+            .or_else(|| stored.get(&p.name))
+            .or(p.default.as_ref());
+        if let Some(s) = v.and_then(|v| v.as_str()) {
+            if let Ok(path) = engine.config.fs.check(&p.name, Path::new(s)) {
+                roots.push(path);
+            }
+        }
+    }
+    roots
+}
+
+/// Configure extension `id` if `allow` accepts its current entry; the check
+/// and the write happen under the lifecycle lock, so a promote or uninstall
+/// cannot change who owns the tool in between.
+pub fn configure_as<E: From<ToolError>>(
+    dir: &Path,
+    id: &str,
+    changes: &serde_json::Map<String, serde_json::Value>,
+    fs: &FsPolicy,
+    allow: impl FnOnce(&crate::manifest::ExtensionSettings) -> Result<(), E>,
+) -> Result<crate::manifest::ExtensionSettings, E> {
+    let _guard = lifecycle_lock();
+    let entry = crate::manifest::extension_settings(dir)
+        .into_iter()
+        .find(|e| e.id == id)
+        .ok_or_else(|| ToolError::NotFound { id: id.to_string() })?;
+    allow(&entry)?;
+    Ok(crate::manifest::configure_extension(dir, id, changes, fs)?)
+}
+
 async fn run_test(
     engine: &Engine,
     src: &Source<'_>,
@@ -872,7 +930,7 @@ async fn run_test(
         let own = parse_manifest(src.text, src.file)
             .map_err(|e| ToolError::invalid("manifest", e))
             .and_then(|tool| {
-                let tool = tool.with_settings_store(SettingsStore::for_extensions(src.dir));
+                let tool = tool.with_settings_store(SettingsStore::for_spec(src.dir, spec));
                 let tool = match &t.http {
                     Some(fixture) => tool.with_recorded_response(fixture.response()),
                     None => tool,
@@ -954,7 +1012,7 @@ async fn run_test(
         params.insert(param.clone(), Value::String(path.to_string_lossy().into()));
     }
     // Tests only see their own sample files, never other host paths.
-    let fs = FsPolicy::roots(vec![work.path().to_path_buf()]);
+    let fs = FsPolicy::roots(test_roots(engine, src, spec, t, work.path()));
     let resolver = LocalFileResolver { policy: fs.clone() };
     let run = engine
         .run_tool(
@@ -1577,6 +1635,15 @@ http = { json = {} }
         assert_eq!(found.len(), 1);
         assert!(!found[0].dev && found[0].author.is_none());
         assert_eq!(found[0].settings[0].value, Some(serde_json::json!("lab")));
+
+        // A later draft with this id does not see the values kept for it.
+        uninstall(&e, dir, "text.ext_echo", false).unwrap();
+        install_dev(&e, dir, m, "token:t2", InstallOptions::default())
+            .await
+            .unwrap();
+        let found = crate::manifest::extension_settings(dir);
+        assert!(found[0].dev && !found[0].settings[0].set);
+        assert_eq!(found[0].settings[0].value, None);
     }
 
     #[test]

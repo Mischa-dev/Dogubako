@@ -807,10 +807,10 @@ fn check_env_name(k: &str) -> Result<(), String> {
         ));
     }
     let upper = k.to_ascii_uppercase();
-    if ["HOME", "TMPDIR", "TMP", "TEMP"].contains(&upper.as_str())
-        || crate::process::ENV_PASSTHROUGH
-            .iter()
-            .any(|p| p.eq_ignore_ascii_case(k))
+    if crate::process::ENV_RUNNER
+        .iter()
+        .chain(crate::process::ENV_PASSTHROUGH)
+        .any(|p| p.eq_ignore_ascii_case(k))
         || upper.starts_with("LD_")
         || upper.starts_with("DYLD_")
     {
@@ -835,6 +835,58 @@ fn arg_group_on(cond: Option<&Value>) -> bool {
 /// A setting value that clears the setting: null, "" or no choices.
 /// A command's arguments and the extra environment variables it gets.
 type CommandLine = (Vec<String>, Vec<(String, String)>);
+
+/// A stored value checked against the current declaration: choices a manifest
+/// update removed are dropped (a single choice becomes unset).
+fn fit_choices(p: &ParamSpec, v: &Value) -> Option<Value> {
+    let ParamKind::Enum { options, multi } = &p.kind else {
+        return Some(v.clone());
+    };
+    let known = |s: &str| options.iter().any(|o| o.value == s);
+    match v {
+        Value::Array(a) if *multi => Some(Value::Array(
+            a.iter()
+                .filter(|x| x.as_str().is_some_and(known))
+                .cloned()
+                .collect(),
+        )),
+        Value::String(s) if !*multi && known(s) => Some(v.clone()),
+        _ => None,
+    }
+}
+
+/// The value a setting has: its stored value if still valid, else the default.
+/// An empty choice list stored over a default means "none".
+fn effective_setting(p: &ParamSpec, stored: Option<&Value>) -> Option<Value> {
+    stored
+        .and_then(|v| fit_choices(p, v))
+        .or_else(|| p.default.clone())
+        .filter(|v| !v.is_null())
+}
+
+fn is_empty_choice(v: &Value) -> bool {
+    v.as_array().is_some_and(|a| a.is_empty())
+}
+
+fn is_multi(p: &ParamSpec) -> bool {
+    matches!(p.kind, ParamKind::Enum { multi: true, .. })
+}
+
+/// `\\?\C:\x` as `C:\x`: canonical Windows paths in the extended-length form
+/// do not accept `/` in a templated suffix.
+#[cfg(windows)]
+fn plain_windows_path(s: String) -> String {
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = s
+        .strip_prefix(r"\\?\")
+        .filter(|r| r.as_bytes().get(1) == Some(&b':'))
+    {
+        rest.to_string()
+    } else {
+        s
+    }
+}
 
 fn is_cleared(v: &Value) -> bool {
     match v {
@@ -975,6 +1027,10 @@ impl ExternalTool {
                         message: format!("{} ({}: {e})", setup_message(&self.spec.name), p.name),
                     }
                 })?;
+                #[cfg(windows)]
+                if let Value::String(s) = v {
+                    *s = plain_windows_path(std::mem::take(s));
+                }
             }
         }
         Ok(settings)
@@ -994,11 +1050,9 @@ impl ExternalTool {
             .settings
             .iter()
             .filter_map(|p| {
-                stored
-                    .get(&p.name)
-                    .or(p.default.as_ref())
-                    .filter(|v| !v.is_null())
-                    .map(|v| (p.name.clone(), v.clone()))
+                effective_setting(p, stored.get(&p.name))
+                    .filter(|v| !is_empty_choice(v))
+                    .map(|v| (p.name.clone(), v))
             })
             .collect()
     }
@@ -1345,6 +1399,42 @@ impl SettingsStore {
         Self::new(extensions_dir.join("settings"))
     }
 
+    /// A dev author's own store for their drafts, `<dir>/settings/dev/<author>`:
+    /// a draft never sees values kept for another tool with its id.
+    pub fn for_dev(extensions_dir: &Path, author: &str) -> Self {
+        let key = sha256_hex(author.as_bytes());
+        Self::new(extensions_dir.join("settings").join("dev").join(&key[..16]))
+    }
+
+    /// Where a tool's settings live: its author's dev store for a draft.
+    pub fn for_spec(extensions_dir: &Path, spec: &ToolSpec) -> Self {
+        match (spec.dev, &spec.author) {
+            (true, Some(a)) => Self::for_dev(extensions_dir, a),
+            (true, None) => Self::for_dev(extensions_dir, LOCAL_AUTHOR),
+            _ => Self::for_extensions(extensions_dir),
+        }
+    }
+
+    /// Copy `from`'s values for `id` over this store's (for promotion).
+    pub fn adopt(&self, from: &SettingsStore, id: &str) -> ToolResult<()> {
+        let (fp, fs) = (from.read(id, false), from.read(id, true));
+        if fp.is_empty() && fs.is_empty() {
+            return Ok(());
+        }
+        let mut plain = self.read(id, false);
+        let mut secret = self.read(id, true);
+        for (k, v) in fp {
+            secret.remove(&k);
+            plain.insert(k, v);
+        }
+        for (k, v) in fs {
+            plain.remove(&k);
+            secret.insert(k, v);
+        }
+        self.write(id, true, &secret)?;
+        self.write(id, false, &plain)
+    }
+
     /// Delete every stored value, plain and secret, for `id`.
     pub fn remove(&self, id: &str) -> ToolResult<()> {
         for secret in [false, true] {
@@ -1454,7 +1544,12 @@ impl SettingsStore {
                 (&mut plain, &mut secret)
             };
             other.remove(k);
-            if is_cleared(v) {
+            let none_over_default = is_multi(decl)
+                && is_empty_choice(v)
+                && decl.default.as_ref().is_some_and(|d| !is_empty_choice(d));
+            if none_over_default {
+                target.insert(k.clone(), Value::Array(vec![]));
+            } else if is_cleared(v) {
                 target.remove(k);
             } else {
                 let coerced = crate::params::coerce(decl, v.clone(), fs)?;
@@ -1475,15 +1570,16 @@ impl SettingsStore {
             .map(|d| {
                 // Anything in the secrets file stays hidden, whatever the declaration says.
                 let secret = d.is_secret() || secrets.contains_key(&d.name);
-                let value = if secret {
-                    secrets.get(&d.name).or(d.default.as_ref()).cloned()
+                let stored = if secret {
+                    secrets.get(&d.name)
                 } else {
-                    plain.get(&d.name).or(d.default.as_ref()).cloned()
+                    plain.get(&d.name)
                 };
+                let value = effective_setting(d, stored);
                 SettingView {
                     spec: d.clone(),
                     secret,
-                    set: value.is_some(),
+                    set: value.as_ref().is_some_and(|v| !is_empty_choice(v)),
                     value: if secret { None } else { value },
                 }
             })
@@ -1520,7 +1616,8 @@ fn settings_specs(dir: &Path) -> Vec<ToolSpec> {
     specs
 }
 
-fn settings_entry(store: &SettingsStore, s: &ToolSpec) -> ExtensionSettings {
+fn settings_entry(dir: &Path, s: &ToolSpec) -> ExtensionSettings {
+    let store = SettingsStore::for_spec(dir, s);
     ExtensionSettings {
         id: s.id.clone(),
         name: s.name.clone(),
@@ -1531,10 +1628,9 @@ fn settings_entry(store: &SettingsStore, s: &ToolSpec) -> ExtensionSettings {
 }
 
 pub fn extension_settings(dir: &Path) -> Vec<ExtensionSettings> {
-    let store = SettingsStore::for_extensions(dir);
     settings_specs(dir)
         .iter()
-        .map(|s| settings_entry(&store, s))
+        .map(|s| settings_entry(dir, s))
         .collect()
 }
 
@@ -1550,9 +1646,8 @@ pub fn configure_extension(
         .into_iter()
         .find(|s| s.id == id)
         .ok_or_else(|| ToolError::NotFound { id: id.to_string() })?;
-    let store = SettingsStore::for_extensions(dir);
-    store.set(id, &spec.settings, changes, fs)?;
-    Ok(settings_entry(&store, &spec))
+    SettingsStore::for_spec(dir, &spec).set(id, &spec.settings, changes, fs)?;
+    Ok(settings_entry(dir, &spec))
 }
 
 /// A step in a test's JSON path: an object key or an array index.
@@ -1730,7 +1825,6 @@ pub fn load_extensions(dir: &Path, trust_all: bool) -> (Vec<Arc<dyn Tool>>, Vec<
 /// the main folder's store so they survive promotion.
 pub fn load_dev_extensions(dir: &Path) -> (Vec<Arc<dyn Tool>>, Vec<ExtensionStatus>) {
     let authors = DevAuthors::load(dir).ok();
-    let settings = SettingsStore::for_extensions(dir);
     let mut tools: Vec<Arc<dyn Tool>> = vec![];
     let mut status = vec![];
     for path in manifest_files(&dir.join(DEV_DIR), "authors.toml") {
@@ -1757,9 +1851,10 @@ pub fn load_dev_extensions(dir: &Path) -> (Vec<Arc<dyn Tool>>, Vec<ExtensionStat
                 t.spec.dev = true;
                 t.spec.author = Some(author.clone());
                 st.id = Some(t.spec.id.clone());
+                let settings = SettingsStore::for_dev(dir, &author);
                 st.author = Some(author);
                 st.loaded = true;
-                tools.push(Arc::new(t.with_settings_store(settings.clone())));
+                tools.push(Arc::new(t.with_settings_store(settings)));
             }
             Err(e) => st.error = Some(e),
         }
@@ -2456,6 +2551,9 @@ secret = true
             "PATH = \"{settings.key}\"",
             "LD_PRELOAD = \"x\"",
             "HOME = \"x\"",
+            "OMP_THREAD_LIMIT = \"64\"",
+            "UserProfile = \"x\"",
+            "LC_ALL = \"x\"",
             "\"1X\" = \"x\"",
             "\"A-B\" = \"x\"",
             "API_KEY = \"{settings.nope}\"",
@@ -2495,6 +2593,48 @@ secret = true
         let argv = out.text.unwrap();
         assert!(argv.contains("/proc/self/cmdline"), "{argv:?}");
         assert!(!argv.contains("s3cret"), "{argv:?}");
+    }
+
+    #[test]
+    fn stored_choices_follow_the_manifest() {
+        let decls = |options: &str| {
+            let text = format!(
+                "[tool]\nid = \"text.ext_tags\"\nname = \"Tags\"\ncategory = \"text\"\n\
+                 [command]\nprogram = \"echo\"\nargs = []\n[output]\nstdout = \"text/plain\"\n\
+                 [[settings]]\nname = \"tags\"\ntype = \"enum\"\nmulti = true\ndefault = [\"red\"]\n\
+                 options = [{options}]\n\
+                 [[settings]]\nname = \"one\"\ntype = \"enum\"\noptions = [{options}]\n"
+            );
+            parse_manifest(&text, "x").unwrap().spec.settings
+        };
+        let all = decls(r#"{ value = "red", label = "Red" }, { value = "blue", label = "Blue" }"#);
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::for_extensions(dir.path());
+        let set = |d: &[ParamSpec], v: serde_json::Value| {
+            store
+                .set(
+                    "text.ext_tags",
+                    d,
+                    v.as_object().unwrap(),
+                    &FsPolicy::unrestricted(),
+                )
+                .unwrap()
+        };
+        // An empty selection stays empty instead of falling back to the default.
+        set(&all, serde_json::json!({"tags": []}));
+        let v = store.view("text.ext_tags", &all);
+        assert_eq!(v[0].value, Some(serde_json::json!([])));
+        assert!(!v[0].set);
+        set(
+            &all,
+            serde_json::json!({"tags": ["red", "blue"], "one": "blue"}),
+        );
+        // Choices a manifest update removed are dropped.
+        let fewer = decls(r#"{ value = "red", label = "Red" }"#);
+        let v = store.view("text.ext_tags", &fewer);
+        assert_eq!(v[0].value, Some(serde_json::json!(["red"])));
+        assert_eq!(v[1].value, None);
+        assert!(!v[1].set);
     }
 
     #[cfg(unix)]

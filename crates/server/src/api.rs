@@ -1384,21 +1384,21 @@ async fn extension_configure(
     Json(changes): Json<Map<String, Value>>,
 ) -> ApiResult<Json<Value>> {
     let dir = s.cfg.extensions_dir();
-    let entry = dogubako_core::manifest::extension_settings(&dir)
-        .into_iter()
-        .find(|e| e.id == id);
-    match &entry {
-        Some(e) if e.dev && !p.is_author_key(e.author.as_deref()) => {
-            return Err(ToolError::NotFound { id: id.clone() }.into())
-        }
-        Some(e) if !e.dev && !p.is_admin() => {
-            return Err(ApiError::forbidden("administrator privileges required"))
-        }
-        None if !p.is_admin() => return Err(ToolError::NotFound { id: id.clone() }.into()),
-        _ => {}
-    }
-    let ext =
-        dogubako_core::manifest::configure_extension(&dir, &id, &changes, &s.engine.config.fs)?;
+    let ext = dogubako_core::extensions::configure_as(
+        &dir,
+        &id,
+        &changes,
+        &s.engine.config.fs,
+        |e| -> Result<(), ApiError> {
+            if e.dev && !p.is_author_key(e.author.as_deref()) {
+                Err(ToolError::NotFound { id: id.clone() }.into())
+            } else if !e.dev && !p.is_admin() {
+                Err(ApiError::forbidden("administrator privileges required"))
+            } else {
+                Ok(())
+            }
+        },
+    )?;
     let keys: Vec<&str> = changes.keys().map(String::as_str).collect();
     s.db.audit(
         &p.username,
