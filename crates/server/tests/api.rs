@@ -1668,6 +1668,90 @@ async fn not_installed_tools_are_listed_with_who_may_install() {
 }
 
 #[tokio::test]
+async fn mcp_search_fetches_the_store_index_when_none_is_cached() {
+    let src = tempfile::tempdir().unwrap();
+    let d = src.path().join("store/text.ext_shout");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(
+        d.join("manifest.toml"),
+        "[tool]\nid = \"text.ext_shout\"\nname = \"Shout\"\ncategory = \"text\"\n\
+         description = \"Upper-case words\"\nversion = \"1.0.0\"\nkeywords = [\"caps\"]\n\
+         [http]\nurl = \"https://example.com/s?q={w}\"\n[[params]]\nname = \"w\"\ntype = \"text\"\n",
+    )
+    .unwrap();
+    dogubako_core::store::build_index(&src.path().join("store"))
+        .unwrap()
+        .write(&src.path().join("public"))
+        .unwrap();
+    let url = format!("file://{}", src.path().join("public/index.json").display());
+    let u = url.clone();
+    let t = setup_with(AuthMode::Required, move |c| c.store_url = u);
+    let ext = t.state.cfg.extensions_dir();
+    assert!(dogubako_core::store::cached_index(&url, &ext).is_none());
+    let (cookie, csrf) = owner_session(&t).await;
+    let token = create_agent_token(&t, &cookie, &csrf, "bot", json!({"allow": ["*"]})).await;
+    let bearer = format!("Bearer {token}");
+    let mcp = |id: u64, method: &str, params: Value| json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+    let accept = [
+        ("accept", "application/json, text/event-stream"),
+        ("authorization", bearer.as_str()),
+    ];
+    let r = call(&t.app, Method::POST, "/mcp", &accept, Some(mcp(1, "initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}})))).await;
+    let sid = r.headers["mcp-session-id"].to_str().unwrap().to_string();
+    let h = [
+        ("accept", "application/json, text/event-stream"),
+        ("authorization", bearer.as_str()),
+        ("mcp-session-id", sid.as_str()),
+    ];
+    let args = json!({"query": "shout", "include_available": true});
+    let r = call(
+        &t.app,
+        Method::POST,
+        "/mcp",
+        &h,
+        Some(mcp(
+            2,
+            "tools/call",
+            json!({"name": "dogubako_search_tools", "arguments": args}),
+        )),
+    )
+    .await;
+    let sc = &r.body["result"]["structuredContent"];
+    assert_eq!(sc["tools"][0]["id"], "text.ext_shout", "{:?}", r.body);
+    assert_eq!(sc["tools"][0]["source"], "store");
+    assert_eq!(sc["total"], 1);
+    assert!(dogubako_core::store::cached_index(&url, &ext).is_some());
+
+    // Scoped tokens never see store metadata, as in REST discovery.
+    let h = [("cookie", cookie.as_str()), ("x-csrf-token", csrf.as_str())];
+    let body = json!({"name": "scoped", "scope": {"allow": ["*"]}});
+    let r = call(&t.app, Method::POST, "/api/v1/tokens", &h, Some(body)).await;
+    let scoped = format!("Bearer {}", r.body["token"].as_str().unwrap());
+    let accept = [
+        ("accept", "application/json, text/event-stream"),
+        ("authorization", scoped.as_str()),
+    ];
+    let r = call(&t.app, Method::POST, "/mcp", &accept, Some(mcp(1, "initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}})))).await;
+    let sid = r.headers["mcp-session-id"].to_str().unwrap().to_string();
+    let h = [
+        ("accept", "application/json, text/event-stream"),
+        ("authorization", scoped.as_str()),
+        ("mcp-session-id", sid.as_str()),
+    ];
+    let call_search = json!({"name": "dogubako_search_tools", "arguments": args});
+    let r = call(
+        &t.app,
+        Method::POST,
+        "/mcp",
+        &h,
+        Some(mcp(2, "tools/call", call_search)),
+    )
+    .await;
+    let sc = &r.body["result"]["structuredContent"];
+    assert_eq!(sc["total"], 0, "{:?}", r.body);
+}
+
+#[tokio::test]
 async fn packs_default_to_all() {
     let t = setup(AuthMode::None);
     let r = call(&t.app, Method::GET, "/api/v1/packs", &[], None).await;
