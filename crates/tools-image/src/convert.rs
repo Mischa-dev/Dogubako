@@ -49,6 +49,7 @@ fn save_opts(p: &Params) -> ToolResult<SaveOpts> {
 
 fn convert() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.convert", "Convert Images", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Convert images between PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO, TGA, QOI and more, in bulk")
         .keywords(&["convert", "format", "png to jpg", "jpg to png", "webp", "avif", "heic", "batch", "transcode"])
         .param(images_param())
@@ -205,6 +206,7 @@ pub fn resize_image(
 
 fn resize() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.resize", "Resize Images", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Resize images in bulk by width, height or percentage with contain/cover/fill/exact fit modes")
         .keywords(&["resize", "scale", "shrink", "enlarge", "dimensions", "batch", "downscale"])
         .param(images_param())
@@ -268,6 +270,7 @@ fn resize() -> Arc<dyn Tool> {
 
 fn thumbnail() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.thumbnail", "Create Thumbnails", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe(
             "Generate small thumbnails for many images at once (square crop or fit inside a box)",
         )
@@ -338,6 +341,7 @@ fn thumbnail() -> Arc<dyn Tool> {
 
 fn compress() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.compress", "Compress Images", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Reduce image file size: lossy JPEG/WebP/AVIF re-encoding and lossless PNG optimization (oxipng), in bulk")
         .keywords(&["compress", "optimize", "reduce size", "smaller", "oxipng", "tinypng", "shrink", "batch"])
         .param(images_param())
@@ -505,6 +509,7 @@ pub fn read_dpi(f: &InputFile) -> Option<(f64, f64)> {
 
 fn info() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.info", "Image Info", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Show image dimensions, format, color type, bit depth, transparency, DPI, frame count, file size and aspect ratio")
         .keywords(&["info", "dimensions", "size", "resolution", "inspect", "properties", "bit depth"])
         .param(images_param())
@@ -825,6 +830,7 @@ const ICON_SIZES: &[(&str, &str)] = &[
 
 fn icons() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.icons", "Generate Icons", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Generate square PNG icons in many sizes plus a multi-resolution .ico from one image or SVG")
         .keywords(&["icon", "ico", "app icon", "sizes", "png icons", "windows icon"])
         .param(image_param())
@@ -876,6 +882,7 @@ fn icons() -> Arc<dyn Tool> {
 
 fn favicon() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.favicon", "Favicon Generator", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Create a complete favicon package: favicon.ico, PNG favicons, Apple touch icon, Android icons, site.webmanifest and HTML tags")
         .keywords(&["favicon", "ico", "apple-touch-icon", "webmanifest", "website icon", "pwa"])
         .param(image_param())
