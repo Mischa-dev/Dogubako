@@ -8,6 +8,12 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Added
 
+- **Manifest tests check folders and request URLs**: `[[tests]]` can create a
+  sample folder for a text or folder parameter with `dirs = { root = { "a.txt"
+  = "..." } }` (inside the test's temp dir; other host paths stay refused), and
+  tests with a recorded HTTP response can assert the request with
+  `expect.url` or `url_contains`. The store's Weather tool now checks its saved
+  and overridden location, units and days.
 - **Linux desktop app**: each release now has `Dogubako_<version>_amd64.deb`
   for Debian 12+ and Ubuntu 22.04+. It is built in an Ubuntu 22.04 container
   and started on Debian 12 and 13 and Ubuntu 22.04 and 24.04 before upload.

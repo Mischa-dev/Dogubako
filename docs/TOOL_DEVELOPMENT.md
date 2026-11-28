@@ -347,7 +347,23 @@ expect = { text = "...", contains = ["ok"], json = { "$.ok" = true } }
 ```
 
 `json` maps a path (`$.a.b[0]`) to the expected value, checked against JSON
-text output (or the structured data). A test whose tool is unavailable here
+text output (or the structured data).
+
+A tool that takes a folder (a `text` or `path` parameter) gets a sample folder
+from `dirs`, keyed by parameter: file names map to their contents, and a
+nested table is a subfolder. It is created inside the test's temp dir and its
+path is passed as that parameter's value (a value given in `params` names the
+folder, a plain name):
+
+```toml
+[[tests]]
+params = { root = "photos" }
+dirs = { root = { "a.txt" = "hello", sub = { "b.txt" = "" } } }
+expect = { contains = ["a.txt", "b.txt"] }
+```
+
+Names must be plain (no `/`, `\`, `:`, `.` or `..`), and any other host path
+in `params` is still refused (`permission_denied`). A test whose tool is unavailable here
 (missing program, unset required setting) is reported `skipped`, never passed.
 Tests run with every permission but only see their own sample files.
 
@@ -360,8 +376,12 @@ network, and any test can give its own `settings` instead of the user's
 params = { city = "Boulder" }
 settings = { lat = "40.0" }
 http = { json = { current = { temp = 21.5 } } }   # or body = "...", status = 500, content_type = "..."
-expect = { json = { "$.temp" = 21.5 } }
+expect = { json = { "$.temp" = 21.5 }, url_contains = ["lat=40.0", "q=Boulder"] }
 ```
+
+With a recorded response, `expect.url` (the exact URL) or `url_contains`
+(substrings) check the request the manifest built, as sent (placeholders
+percent-encoded), so a test catches a parameter or setting the URL ignores.
 
 `[command]` manifests can record the program's output the same way, so the test
 runs without the program installed (arguments are still built and checked):

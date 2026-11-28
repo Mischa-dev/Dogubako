@@ -96,7 +96,7 @@ type = "number"
 [[tests]]                        # runs offline with a recorded response
 settings = { latitude = 40.01, longitude = -105.27 }
 http = { json = { current = { temperature_2m = 21.5 }, current_units = { temperature_2m = "°C" } } }
-expect = { text = "Now 21.5°C", json = { "$.temperature" = 21.5 } }
+expect = { text = "Now 21.5°C", json = { "$.temperature" = 21.5 }, url_contains = ["latitude=40.01"] }
 ```
 
 Only GET; scheme and host are written out, placeholders fill the path, query

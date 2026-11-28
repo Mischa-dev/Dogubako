@@ -72,8 +72,8 @@ use crate::manifest_http::{HttpOutputDecl, HttpRequest, HttpSection, PickDecl, T
 use crate::params::Params;
 use crate::policy::FsPolicy;
 use crate::spec::{
-    Category, Execution, OutputKind, ParamKind, ParamSpec, Permission, Platform, ToolSpec,
-    RESERVED_MCP_PREFIX,
+    Category, Execution, OutputKind, ParamKind, ParamSpec, PathKind, Permission, Platform,
+    ToolSpec, RESERVED_MCP_PREFIX,
 };
 use crate::tool::{Tool, ToolContext, ToolOutput};
 use serde::{Deserialize, Serialize};
@@ -239,6 +239,10 @@ pub struct ManifestTest {
     /// Contents of sample input files, keyed by file parameter.
     #[serde(default)]
     pub files: BTreeMap<String, String>,
+    /// Sample folders, keyed by text or path parameter: file name -> contents,
+    /// or a nested table for a subfolder.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dirs: BTreeMap<String, BTreeMap<String, DirEntry>>,
     /// Setting values used instead of the installation's settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<serde_json::Map<String, Value>>,
@@ -251,6 +255,32 @@ pub struct ManifestTest {
     /// instead of running it (the arguments are still built and checked).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<CommandFixture>,
+}
+
+/// An entry of a test's sample folder: a file's contents or a subfolder.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum DirEntry {
+    File(String),
+    Dir(BTreeMap<String, DirEntry>),
+}
+
+/// A plain file or folder name: one path component, never `.`, `..`, a
+/// separator or a drive.
+pub(crate) fn plain_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0'])
+}
+
+fn check_dir_names(entries: &BTreeMap<String, DirEntry>) -> Result<(), String> {
+    for (name, entry) in entries {
+        if !plain_name(name) {
+            return Err(format!("'{name}' is not a plain file or folder name"));
+        }
+        if let DirEntry::Dir(sub) = entry {
+            check_dir_names(sub)?;
+        }
+    }
+    Ok(())
 }
 
 /// A recorded program run for a manifest test.
@@ -315,6 +345,12 @@ pub struct TestExpect {
     /// The run must fail with this error code (e.g. `invalid_input`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// For tests with a recorded HTTP response: the exact request URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// For tests with a recorded HTTP response: substrings of the request URL.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub url_contains: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -661,6 +697,32 @@ fn validate_tests(tests: &mut [ManifestTest], spec: &ToolSpec, http: bool) -> Re
                 return Err(format!("{}: '{k}' is not a file parameter", t.name));
             }
         }
+        for (k, entries) in &t.dirs {
+            let folder_param = params.iter().any(|p| {
+                p.name == *k
+                    && matches!(
+                        p.kind,
+                        ParamKind::Text { .. }
+                            | ParamKind::Path {
+                                kind: PathKind::Dir | PathKind::Any
+                            }
+                    )
+            });
+            if !folder_param {
+                return Err(format!(
+                    "{}: '{k}' is not a text or folder path parameter",
+                    t.name
+                ));
+            }
+            check_dir_names(entries).map_err(|e| format!("{}: dirs.{k}: {e}", t.name))?;
+            let named = t.params.get(k).map_or(Some(k.as_str()), Value::as_str);
+            if !named.is_some_and(plain_name) {
+                return Err(format!(
+                    "{}: the sample folder for '{k}' needs a plain folder name (from params.{k} or the parameter name)",
+                    t.name
+                ));
+            }
+        }
         for k in t.settings.iter().flat_map(|m| m.keys()) {
             if !spec.settings.iter().any(|p| p.name == *k) {
                 return Err(format!("{}: unknown setting '{k}'", t.name));
@@ -672,6 +734,12 @@ fn validate_tests(tests: &mut [ManifestTest], spec: &ToolSpec, http: bool) -> Re
         if t.command.is_some() && http {
             return Err(format!(
                 "{}: [tests.command] is only for [command] manifests",
+                t.name
+            ));
+        }
+        if (t.expect.url.is_some() || !t.expect.url_contains.is_empty()) && t.http.is_none() {
+            return Err(format!(
+                "{}: expect.url and url_contains need a recorded http response",
                 t.name
             ));
         }
