@@ -3,7 +3,7 @@ import { ParamForm } from '../../form/ParamForm';
 import { useToolForm } from '../useToolForm';
 import { useLiveRun, useToolShortcuts } from '../GenericTool';
 import { ResultView } from '../../results/ResultView';
-import { ResetButton, RunBar } from '../RunBar';
+import { RunBar } from '../RunBar';
 import { Spinner, cx } from '../../components/ui';
 import { StaleNotice } from '../../results/Stale';
 
@@ -23,7 +23,7 @@ export default function ColorTool({ tool, jobId }: { tool: ToolInfo; jobId?: str
     <div className="tool-body tool-live special special-color">
       <div className="tool-input">
         <ParamForm resetKey={form.resetKey} params={tool.params} values={form.values} errors={form.shownErrors} onChange={form.setValue} idPrefix="color" />
-        {hasFile ? <RunBar form={form} label="Analyze" disabled={!tool.availability.available} /> : <ResetButton form={form} />}
+        <RunBar form={form} label={hasFile ? 'Analyze' : 'Run now'} live disabled={!tool.availability.available} />
       </div>
       <div className={cx('tool-output', form.stale && 'is-stale')}>
         <StaleNotice stale={form.stale} />

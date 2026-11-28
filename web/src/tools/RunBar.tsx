@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Play, Square, RotateCcw } from 'lucide-react';
+import { Play, Square, RotateCcw, History } from 'lucide-react';
 import type { ToolForm } from './useToolForm';
 import { formatDuration } from '../lib/format';
 import { Button, Kbd, ProgressBar, cx, modKey } from '../components/ui';
+import { useApp } from '../lib/app';
+import { prefs, useStore } from '../lib/store';
 
 function useElapsed(startedAt: number | null, running: boolean) {
   const [now, setNow] = useState(Date.now());
@@ -20,14 +22,31 @@ export function ResetButton({ form }: { form: ToolForm }) {
   return <Button variant="ghost" size="sm" icon={RotateCcw} onClick={form.reset} className="run-reset">Reset</Button>;
 }
 
+/** Live tools re-run on their own without saving to History; say so, and how to save a run. */
+export function LiveNote({ action = 'Run now' }: { action?: string }) {
+  const { backend } = useApp();
+  const { history } = useStore(prefs);
+  const off = backend.mode !== 'server' && history === false;
+  return (
+    <p className="live-note">
+      <History size={12} aria-hidden />
+      {off
+        ? <span>Live results update automatically. History is off (Settings → Keep run history), so no run is saved.</span>
+        : <span>Live results update automatically and aren't saved to History. <strong>{action}</strong> ({modKey}+Enter) saves a run.</span>}
+    </p>
+  );
+}
+
 /** Labels of the fields whose errors are on screen and block a run. */
 export function invalidFieldLabels(form: Pick<ToolForm, 'tool' | 'errors' | 'shownErrors'>): string[] {
   return form.tool.params.filter((p) => form.shownErrors[p.name] && form.errors[p.name]).map((p) => p.label || p.name);
 }
 
-export function RunBar({ form, label = 'Run', disabled, disabledReason, secondary, onRun }: {
+export function RunBar({ form, label = 'Run', disabled, disabledReason, secondary, onRun, live }: {
   form: ToolForm;
   label?: string;
+  /** A live tool: its auto-runs are not recorded, so explain that Run saves one. */
+  live?: boolean;
   disabled?: boolean;
   disabledReason?: string;
   secondary?: React.ReactNode;
@@ -76,6 +95,7 @@ export function RunBar({ form, label = 'Run', disabled, disabledReason, secondar
         )}
         {!job.running && blocked && reason && <span className={cx('run-msg', invalid.length && !disabled ? 'run-msg-error' : 'muted')}>{reason}</span>}
       </div>
+      {live && <LiveNote action={label} />}
     </div>
   );
 }
