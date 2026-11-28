@@ -71,6 +71,7 @@ describe('Command palette: not-installed tools', () => {
     expect(screen.getByText('Install Weather?')).toBeTruthy();
     expect(screen.getByText(/network/)).toBeTruthy();
     expect(screen.getByText(/curl/)).toBeTruthy();
+    expect(screen.getByText('1.0.0')).toBeTruthy();
     expect(calls).toEqual([]);
     fireEvent.click(screen.getAllByRole('button', { name: 'Install' }).at(-1)!);
     await flush();

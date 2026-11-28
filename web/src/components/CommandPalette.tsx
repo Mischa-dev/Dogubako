@@ -289,6 +289,7 @@ function InstallDetails({ tool }: { tool: AvailableTool }) {
   return (
     <>
       <span style={{ display: 'block' }}>{tool.description}</span>
+      <span style={{ display: 'block' }}><strong>Version:</strong> {tool.version}</span>
       <span style={{ display: 'block' }}><strong>May:</strong> {tool.permissions.length ? tool.permissions.join(', ') : 'nothing beyond its inputs'}</span>
       <span style={{ display: 'block' }}><strong>Needs:</strong> {tool.requires.length ? tool.requires.join(', ') : 'no other programs'}</span>
     </>
