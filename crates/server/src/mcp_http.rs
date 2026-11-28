@@ -177,7 +177,11 @@ impl McpBackend for ServerBackend {
         Ok(self.visible_extensions(id))
     }
 
-    async fn store_install(&self, id: &str) -> Result<ExtensionReport, ToolError> {
+    async fn store_install(
+        &self,
+        id: &str,
+        pin: &dogubako_core::store::Pin,
+    ) -> Result<ExtensionReport, ToolError> {
         use dogubako_core::store;
         self.author_allowed()?;
         let url = self
@@ -195,7 +199,7 @@ impl McpBackend for ServerBackend {
         // Installed store tools are visible to everyone the policy allows;
         // an author may only add one it could run itself, judged by the
         // fetched manifest rather than the index's summary.
-        let r = store::install_if(&self.state.engine, &dir, &index, id, &|spec| {
+        let r = store::install_if(&self.state.engine, &dir, &index, id, pin, &|spec| {
             if self.usable(spec) {
                 Ok(())
             } else {

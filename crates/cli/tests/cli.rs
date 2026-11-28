@@ -416,6 +416,59 @@ fn packs_command_turns_packs_on_and_off() {
         .failure();
 }
 
+#[test]
+fn packs_remove_unused_cleans_desktop_downloaded_engines() {
+    let h = tempfile::tempdir().unwrap();
+    let dir = h.path().join("engines/whisper/1.8.2");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("engine.json"),
+        r#"{"id":"whisper","deps":["whisper"],"version":"1.8.2","binaries":["whisper-cli"],"license":"MIT"}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("whisper-cli"), vec![0u8; 4096]).unwrap();
+
+    let out = cmd(&h)
+        .args(["packs", "disable", "speech", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let unused = v["unused"].as_array().unwrap();
+    assert!(
+        unused
+            .iter()
+            .any(|u| u["kind"] == "engine" && u["id"] == "whisper"),
+        "{v}"
+    );
+    assert!(dir.exists(), "listed, not removed, without --remove-unused");
+
+    let out = cmd(&h)
+        .args(["packs", "disable", "speech", "--remove-unused", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(
+        v["removed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|u| u["kind"] == "engine" && u["id"] == "whisper"),
+        "{v}"
+    );
+    assert!(v["freed_bytes"].as_u64().unwrap() >= 4096);
+    assert!(!h.path().join("engines/whisper").exists());
+}
+
 /// The agent skill names only commands and MCP tools this build has, and its
 /// worked examples install and pass their tests.
 #[test]

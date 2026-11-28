@@ -60,6 +60,7 @@ pub fn parse_ratio(s: &str) -> Option<f64> {
 
 fn crop() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.crop", "Crop Image", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Crop images to a rectangle or to an aspect ratio (centered or anchored)")
         .keywords(&["crop", "trim", "cut", "aspect ratio", "square"])
         .param(images_param())
@@ -195,6 +196,7 @@ fn check_rotated(ctx: &ToolContext, w: u32, h: u32, theta: f32) -> ToolResult<()
 
 fn rotate_flip() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.rotate_flip", "Rotate & Flip", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Rotate images by 90/180/270 degrees or any angle, and flip horizontally or vertically, in bulk")
         .keywords(&["rotate", "flip", "mirror", "turn", "straighten", "orientation"])
         .param(images_param())
@@ -334,6 +336,7 @@ pub fn sharpen(img: &RgbaImage, amount: f32, sigma: f32) -> RgbaImage {
 
 fn adjust() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.adjust", "Adjust & Filter", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Adjust brightness, contrast, saturation, hue and gamma; apply grayscale, sepia, invert, blur or sharpen, in bulk")
         .keywords(&["brightness", "contrast", "saturation", "hue", "gamma", "grayscale", "black and white", "sepia", "invert", "blur", "sharpen", "filter"])
         .param(images_param())
@@ -434,6 +437,7 @@ fn stamp(
 
 fn watermark() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.watermark", "Watermark Images", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Add a text or image watermark to many images, with position, opacity, rotation and tiling")
         .keywords(&["watermark", "logo", "copyright", "stamp", "overlay", "brand", "protect"])
         .param(images_param())
@@ -578,6 +582,7 @@ fn load_all(ctx: &ToolContext, files: &[InputFile]) -> ToolResult<Vec<DynamicIma
 
 fn combine() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.combine", "Combine Images", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Stitch images side by side, top to bottom or into a grid")
         .keywords(&[
             "combine",
@@ -821,6 +826,7 @@ fn combine() -> Arc<dyn Tool> {
 
 fn split() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.split", "Split Image into Tiles", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Cut an image into a grid of tiles by rows × columns or by tile size (e.g. for Instagram grids)")
         .keywords(&["split", "slice", "tiles", "grid", "cut", "instagram grid", "chop"])
         .param(image_param())
@@ -1014,6 +1020,7 @@ pub fn ssim(a: &RgbaImage, b: &RgbaImage) -> f64 {
 
 fn compare() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.compare", "Compare Images", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Compare two images: highlighted difference image, % of differing pixels, MSE, PSNR and SSIM")
         .keywords(&["compare", "diff", "difference", "psnr", "ssim", "visual regression", "similarity"])
         .param(ParamSpec::file("input").label("Image A").required().primary().accept(IMAGE_ACCEPT))
@@ -1065,6 +1072,7 @@ fn compare() -> Arc<dyn Tool> {
 
 fn contact_sheet() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.contact_sheet", "Contact Sheet", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Lay out many images as labeled thumbnails on a single sheet")
         .keywords(&[
             "contact sheet",
@@ -1238,6 +1246,7 @@ fn css_ident(s: &str) -> String {
 
 fn sprite_sheet() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.sprite_sheet", "Sprite Sheet", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe(
             "Pack images into a CSS sprite sheet with generated CSS classes and JSON coordinates",
         )
@@ -1489,6 +1498,7 @@ pub fn redact_mode_params() -> Vec<ParamSpec> {
 
 fn redact() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.redact", "Redact Regions", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Blur, pixelate or black out rectangular regions of an image (faces, license plates, personal data)")
         .keywords(&["redact", "blur", "pixelate", "censor", "anonymize", "hide", "privacy", "black box"])
         .param(image_param())
@@ -1547,6 +1557,7 @@ fn redact() -> Arc<dyn Tool> {
 
 fn denoise() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.denoise", "Reduce Image Noise", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Remove image noise with an edge-preserving bilateral filter or a median filter (great for salt-and-pepper noise)")
         .keywords(&["denoise", "noise reduction", "grain", "median", "bilateral", "smooth", "clean"])
         .param(images_param())

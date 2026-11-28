@@ -302,8 +302,14 @@ impl HttpRequest {
                 .flat_map(|ph| ph.split('|'))
             {
                 if let Some(name) = ph.strip_prefix("settings.") {
-                    if settings.iter().any(|p| p.name == name) {
-                        continue;
+                    match settings.iter().find(|p| p.name == name) {
+                        Some(p) if matches!(p.kind, ParamKind::Path { .. }) => {
+                            return Err(format!(
+                                "placeholder '{{{ph}}}' in {what}: path settings cannot be sent in a request"
+                            ))
+                        }
+                        Some(_) => continue,
+                        None => {}
                     }
                     return Err(format!(
                         "placeholder '{{{ph}}}' in {what} does not match any setting"

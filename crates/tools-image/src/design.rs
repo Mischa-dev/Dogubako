@@ -477,6 +477,7 @@ fn colors_data(cols: &[([u8; 3], f64)]) -> Vec<Value> {
 
 fn dominant_colors() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.dominant_colors", "Dominant Colors", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Find the dominant colors of an image with their share of the picture (median cut + k-means)")
         .keywords(&["dominant color", "main colors", "average color", "color analysis", "kmeans"])
         .param(image_param())
@@ -499,6 +500,7 @@ fn palette_extract() -> Arc<dyn Tool> {
         "Extract Palette from Image",
         Category::Design,
     )
+    .optional_requires(&["imagemagick"])
     .describe(
         "Extract a color palette from an image, with percentages, CSS variables and a swatch image",
     )
@@ -974,6 +976,7 @@ fn aspect_ratio() -> Arc<dyn Tool> {
 
 fn canvas_resize() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("design.canvas_resize", "Resize Canvas / Pad", Category::Design)
+        .optional_requires(&["imagemagick"])
         .describe("Extend or trim the canvas around images to an exact size, an aspect ratio or by padding, with a color or transparent fill")
         .keywords(&["canvas", "pad", "padding", "border", "extend", "letterbox", "square", "instagram", "frame"])
         .param(images_param())
@@ -1039,6 +1042,7 @@ fn canvas_resize() -> Arc<dyn Tool> {
 
 fn compose() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("design.compose", "Overlay Images", Category::Design)
+        .optional_requires(&["imagemagick"])
         .describe("Place one image on top of another with position, scale, opacity and blend mode (multiply, screen, overlay...)")
         .keywords(&["overlay", "compose", "composite", "layer", "blend", "superimpose", "place logo"])
         .param(ParamSpec::file("input").label("Base image").required().primary().accept(IMAGE_ACCEPT))

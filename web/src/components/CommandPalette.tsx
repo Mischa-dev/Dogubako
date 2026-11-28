@@ -170,7 +170,8 @@ export function CommandPalette({ open, onClose, initialQuery = '' }: { open: boo
   if (!open) return null;
 
   // Install in place, then open the tool: a pack tool turns its pack on;
-  // a store tool installs after the user has seen what it may do.
+  // a store tool installs after the user has seen what it may do, pinned to
+  // the entry they saw. An admin's own policy may still hide what they added.
   const install = async (t: AvailableTool) => {
     if (!t.can_install || installing) return;
     if (t.source === 'store') {
@@ -181,14 +182,17 @@ export function CommandPalette({ open, onClose, initialQuery = '' }: { open: boo
     try {
       if (t.source === 'pack' && t.pack && backend.setPack) await backend.setPack(t.pack, true);
       else if (backend.storeInstall) {
-        const bad = reportError(await backend.storeInstall(t.id));
+        const bad = reportError(await backend.storeInstall(t.id, { version: t.version, sha256: t.sha256 }));
         if (bad) throw new Error(bad);
       } else throw new Error('Installing tools is not supported here.');
-      await reloadTools();
+      const fresh = await reloadTools();
       onClose();
-      navigate(href.tool(t.id));
+      if (fresh.some((x) => x.id === t.id && x.permitted !== false)) navigate(href.tool(t.id));
+      else toast(`Installed ${t.name}, but your tool policy hides it from you. Ask an admin to allow it.`, 'info', 6000);
     } catch (e) {
       toast.error(`${t.name}: ${errorText(e)}`);
+      // The store may have changed under the review: show (and pin) what it has now.
+      backend.availableTools?.().then((r) => setAvailable(r.tools)).catch(() => {});
     } finally {
       setInstalling(null);
     }
@@ -287,6 +291,7 @@ function InstallDetails({ tool }: { tool: AvailableTool }) {
   return (
     <>
       <span style={{ display: 'block' }}>{tool.description}</span>
+      <span style={{ display: 'block' }}><strong>Version:</strong> {tool.version}</span>
       <span style={{ display: 'block' }}><strong>May:</strong> {tool.permissions.length ? tool.permissions.join(', ') : 'nothing beyond its inputs'}</span>
       <span style={{ display: 'block' }}><strong>Needs:</strong> {tool.requires.length ? tool.requires.join(', ') : 'no other programs'}</span>
     </>

@@ -546,6 +546,8 @@ fn transcribe_url() -> Arc<dyn Tool> {
         .param(ParamSpec::integer("threads").range(1.0, 64.0).default_int(default_threads()).advanced())
         .param(ParamSpec::integer("max_minutes").label("Max minutes").range(1.0, 1440.0).default_int(240).describe("Longest video whose audio is downloaded and transcribed with Whisper").advanced())
         .requires(&["ytdlp"])
+        .optional_requires(&["whisper", "ffmpeg", "ffprobe"])
+        .optional_model("whisper")
         .permission(Permission::Network)
         .progress()
         .timeout(6 * 3600)
