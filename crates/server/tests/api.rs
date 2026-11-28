@@ -1399,6 +1399,47 @@ secret = true
 }
 
 #[tokio::test]
+async fn packs_list_engines_and_models_tools_use_only_sometimes() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = ServerConfig {
+        data_dir: dir.path().to_path_buf(),
+        auth: AuthMode::None,
+        ..Default::default()
+    };
+    let (reg, _) = dogubako_tools::build_registry(None);
+    let state = AppState::build_with(cfg, reg, vec![]).unwrap();
+    let r = call(&app(state), Method::GET, "/api/v1/packs", &[], None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let pack = |id: &str| {
+        r.body["packs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .cloned()
+            .unwrap()
+    };
+    let design = pack("design");
+    assert!(
+        design["engines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["id"] == "imagemagick"),
+        "{design}"
+    );
+    let speech = pack("speech");
+    assert!(
+        speech["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m == "whisper-vad"),
+        "{speech}"
+    );
+}
+
+#[tokio::test]
 async fn turned_off_packs_hide_tools_everywhere() {
     let t = setup_with(AuthMode::None, |c| {
         c.packs = dogubako_core::packs::PackSelection::parse("image")

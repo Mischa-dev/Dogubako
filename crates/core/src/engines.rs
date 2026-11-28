@@ -159,6 +159,58 @@ impl ManagedEngines {
         }
     }
 
+    /// The on-demand engines a desktop install downloaded into
+    /// `install_root`, read from their `engine.json` files, so another front
+    /// end (the CLI) can list and remove them without the app's manifest.
+    /// Only for that: never resolve dependencies with it.
+    pub fn downloaded(install_root: PathBuf) -> Self {
+        let mut on_demand: Vec<EnginePack> = vec![];
+        let mut dirs: Vec<PathBuf> = std::fs::read_dir(&install_root)
+            .map(|rd| rd.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
+        dirs.sort();
+        for dir in dirs.iter().filter(|d| d.is_dir()) {
+            let Some(id) = dir.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let mut versions: Vec<PathBuf> = std::fs::read_dir(dir)
+                .map(|rd| rd.flatten().map(|e| e.path()).collect())
+                .unwrap_or_default();
+            versions.sort();
+            let meta = versions.iter().rev().find_map(|v| {
+                let text = std::fs::read_to_string(v.join(ENGINE_JSON)).ok()?;
+                let meta: BundledEngine = serde_json::from_str(&text).ok()?;
+                let version = v.file_name()?.to_str()?;
+                (meta.id == id && meta.version == version).then_some(meta)
+            });
+            if let Some(m) = meta {
+                on_demand.push(EnginePack {
+                    id: m.id,
+                    deps: m.deps,
+                    version: m.version,
+                    binaries: m.binaries,
+                    license: m.license,
+                    url: String::new(),
+                    sha256: String::new(),
+                    download_bytes: 0,
+                    installed_bytes: 0,
+                });
+            }
+        }
+        ManagedEngines {
+            mode: EngineMode::Managed,
+            bundled_root: None,
+            install_root,
+            manifest: Some(EngineManifest {
+                schema: 1,
+                target: String::new(),
+                lock_id: String::new(),
+                bundled: vec![],
+                on_demand,
+            }),
+        }
+    }
+
     pub fn mode(&self) -> EngineMode {
         if self.manifest.is_none() {
             EngineMode::System
@@ -580,6 +632,41 @@ mod tests {
         let mut m = ManagedEngines::load(Some(bundled), t.path().join("installed"));
         m.mode = EngineMode::Managed; // independent of the test environment
         (t, m)
+    }
+
+    #[test]
+    fn downloaded_reads_installed_engine_folders() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("engines");
+        let write = |id: &str, version: &str, meta_id: &str| {
+            let dir = root.join(id).join(version);
+            std::fs::create_dir_all(&dir).unwrap();
+            let meta = BundledEngine {
+                id: meta_id.into(),
+                deps: vec![id.into()],
+                version: version.into(),
+                binaries: vec![id.into()],
+                env: HashMap::new(),
+                license: "GPL".into(),
+                source_url: None,
+            };
+            std::fs::write(dir.join(ENGINE_JSON), serde_json::to_string(&meta).unwrap()).unwrap();
+        };
+        write("ghostscript", "10.08.0", "ghostscript");
+        write("tesseract", "5.5.1", "other");
+        std::fs::create_dir_all(root.join("partial").join("1.0")).unwrap();
+
+        let m = ManagedEngines::downloaded(root.clone());
+        let list = m.list();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, "ghostscript");
+        assert_eq!(list[0].tier, "on_demand");
+        assert!(list[0].installed);
+        m.remove("ghostscript").unwrap();
+        assert!(!root.join("ghostscript").exists());
+        assert!(ManagedEngines::downloaded(t.path().join("missing"))
+            .list()
+            .is_empty());
     }
 
     #[test]

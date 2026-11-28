@@ -261,6 +261,7 @@ fn remove_background() -> Arc<dyn Tool> {
 
 fn upscale() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.upscale", "AI Upscale", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Enlarge images 2×, 3× or 4× with Real-ESRGAN, restoring detail locally on the GPU (Vulkan)")
         .keywords(&["upscale", "super resolution", "enlarge", "esrgan", "enhance", "ai", "increase resolution"])
         .param(images_param())
