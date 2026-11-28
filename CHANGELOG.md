@@ -6,14 +6,44 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ## [Unreleased]
 
-## [0.1.0-alpha.2] - unreleased
-
-The second alpha. Full notes: [docs/releases/v0.1.0-alpha.2.md](docs/releases/v0.1.0-alpha.2.md).
-This entry covers what is on `main` so far; the fixes from the Linux test
-campaign are added here as they merge.
-
 ### Added
 
+- **Official tool store**: reviewed tools that aren't built in, installed from
+  `https://docs.dogubako.app/store/index.json` after checking each manifest's
+  SHA-256. Settings → Tool store (search, Install, Update), `dogubako store
+  search|install|update|list`, `GET /api/v1/store` and `POST /api/v1/store/install`.
+  The first store tools: Weather (current conditions and a 1–7 day forecast,
+  saved location and units with per-run overrides), Exchange Rates, Define a
+  word, Print and Print Status (CUPS). Store entries can name the oldest
+  Dogubako that runs them (`min_dogubako`), and older apps don't offer them.
+  `DOGUBAKO_STORE_URL` / `store_url` points at another index or turns the store
+  off. (#88, #89, #91, #93)
+- **Tool packs and custom install**: built-in tools are grouped into one pack
+  per category, and an install can turn packs off. The desktop app asks once
+  on first launch (Everything stays the default). Settings → Tools and the
+  web admin change it without a restart; `DOGUBAKO_PACKS` and the server's
+  `packs` setting apply at startup. Turning a pack off can remove engines and models only it
+  used. A tool of a turned-off pack fails with `not_installed`. (#83, #86)
+- **Search shows tools you don't have**: the command palette lists matching
+  tools from turned-off packs and the store under Not installed, with Install
+  (or Ask your admin). MCP `dogubako_search_tools` takes `include_available`. (#90)
+- **One-click engine and model downloads** on a tool's page and in its
+  missing-engine or missing-model error, instead of a link to Settings. (#81)
+- **Tools reload without a restart**: installed, removed or edited tools show
+  up in the server, desktop app and MCP clients right away
+  (`POST /api/v1/admin/reload`, `GET /api/v1/tools/events`). Runs keep the tool
+  they started with. (#84)
+- **Extensions in one step**: `dogubako extensions install <file or URL>`,
+  `POST /api/v1/extensions/install` and the desktop app validate a manifest,
+  install it, pin its SHA-256, reload and run its tests, and report the result.
+  A manifest that collides with a built-in tool, or with an installed
+  extension unless it is installed with replace, changes nothing. (#87)
+- Extension manifests can declare required programs (`requires = ["cups"]`),
+  per-installation settings (`[[settings]]`, kept outside the trusted
+  manifest, so editing them keeps the trust pin), one HTTP GET request
+  (`[http]`, held to the network policy) instead of a command, text output,
+  label sets and columnar tables, `destructive` and a Run button label, and
+  recorded `[[tests]]` that need no network or program. (#80, #82, #85, #89, #91)
 - **Agent skill for adding tools**: `dogubako skill` prints a short `SKILL.md`
   that takes an agent from "I want my agents to do X" to a working tool: it
   checks installed tools, packs and the store first, then writes a manifest
@@ -27,6 +57,29 @@ campaign are added here as they merge.
   installed them. `dogubako extensions promote <id>`, the Promote button or
   `POST /api/v1/extensions/<id>/promote` (an owner or admin, never an API token)
   moves one to the trusted folder and pins its hash.
+- **MCP authoring tools** for agents with the new policy-only
+  `extensions_author` permission: `dogubako_extension_install`,
+  `dogubako_extension_test`, `dogubako_extension_status` and
+  `dogubako_store_install`. Extensions an agent writes install into the dev
+  slot, and promoting them to trusted stays with a human; reviewed store tools
+  install as trusted. (#94)
+
+### Changed
+
+- dogubako.app, the README and the docs say how many tools there are from the
+  tool list itself (250, not 249), and `release.py` fails a release or pull
+  request whose websites disagree with it on tool counts or downloads. The
+  download page links the Linux, macOS and Windows command-line builds. (#78, #79)
+- Ship release fails its docs deploy instead of skipping it when the
+  Cloudflare secrets are missing, and RELEASING.md covers redeploying a release
+  whose site deploy failed. (#76, #77)
+
+## [0.1.0-alpha.2] - 2026-11-20
+
+The second alpha. Full notes: [docs/releases/v0.1.0-alpha.2.md](docs/releases/v0.1.0-alpha.2.md).
+
+### Added
+
 - yt-dlp's redirects and media downloads in Transcribe Video URL now follow the network policy (private addresses are refused on servers that allow only public ones).
 - **Transcribe Video URL** (`speech.transcribe_url`): paste a YouTube, TED,
   Vimeo or other video-site link and get the full transcript. It uses the
