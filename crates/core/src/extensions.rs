@@ -1539,6 +1539,46 @@ http = { json = {} }
         );
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn dev_tool_settings_are_discovered_and_survive_promotion() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let e = engine(dir);
+        let m = M
+            .replace("args = [\"{word}\"]", "args = [\"{settings.queue}\"]")
+            .replace(
+                "[[tests]]\nname = \"says hi\"\nparams = { word = \"hi\" }\nexpect = { text = \"hi\", contains = [\"h\"] }",
+                "[[settings]]\nname = \"queue\"\ntype = \"text\"\nrequired = true\n[[tests]]\nsettings = { queue = \"hi\" }\nexpect = { text = \"hi\" }",
+            );
+        let m = &m[..m.find("[[tests]]\nparams").unwrap()];
+        let r = install_dev(&e, dir, m, "token:t1", InstallOptions::default())
+            .await
+            .unwrap();
+        assert!(r.dev && r.passed, "{r:?}");
+        let found = crate::manifest::extension_settings(dir);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].dev && !found[0].settings[0].set);
+        assert_eq!(found[0].author.as_deref(), Some("token:t1"));
+        let tool = || e.registry().get("text.ext_echo").unwrap().clone();
+        assert!(!e.availability(tool().spec()).available);
+        let changes = serde_json::json!({"queue": "lab"});
+        let changes = changes.as_object().unwrap();
+        let fs = crate::policy::FsPolicy::unrestricted();
+        let saved =
+            crate::manifest::configure_extension(dir, "text.ext_echo", changes, &fs).unwrap();
+        assert!(saved.dev && saved.settings[0].set);
+        assert!(e.availability(tool().spec()).available);
+
+        promote(&e, dir, "text.ext_echo").await.unwrap();
+        assert!(!tool().spec().dev);
+        assert!(e.availability(tool().spec()).available);
+        let found = crate::manifest::extension_settings(dir);
+        assert_eq!(found.len(), 1);
+        assert!(!found[0].dev && found[0].author.is_none());
+        assert_eq!(found[0].settings[0].value, Some(serde_json::json!("lab")));
+    }
+
     #[test]
     fn hand_placed_dev_manifests_belong_to_the_local_owner() {
         let tmp = tempfile::tempdir().unwrap();

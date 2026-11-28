@@ -2491,3 +2491,140 @@ async fn mcp_authoring_respects_allow_extension_install() {
         "{res}"
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn dev_tool_settings_are_for_its_author_and_survive_promotion() {
+    let t = setup_with(AuthMode::Required, |c| c.allow_extension_install = true);
+    let (cookie, csrf) = owner_session(&t).await;
+    let h = [("cookie", cookie.as_str()), ("x-csrf-token", csrf.as_str())];
+    let dir = t.state.cfg.extensions_dir();
+    std::fs::create_dir_all(&dir).unwrap();
+    let d = dir.clone();
+    t.state.engine.set_loader(Arc::new(move || {
+        let mut reg = Registry::new();
+        reg.register_all(test_tools());
+        let st = dogubako_core::extensions::load_into(&mut reg, &d);
+        (reg, st)
+    }));
+    let r = call(
+        &t.app,
+        Method::POST,
+        "/api/v1/tokens",
+        &h,
+        Some(json!({"name": "builder", "scope": {"allow": ["*"]}})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let mine = format!("Bearer {}", r.body["token"].as_str().unwrap());
+    let mine = [("authorization", mine.as_str())];
+    let manifest = r#"
+[tool]
+id = "text.wip_say"
+name = "Say (wip)"
+category = "text"
+[command]
+program = "echo"
+args = ["{settings.queue}"]
+[output]
+stdout = "text/plain"
+[[settings]]
+name = "queue"
+type = "text"
+required = true
+[[tests]]
+settings = { queue = "t" }
+expect = { text = "t" }
+"#;
+    let r = call(
+        &t.app,
+        Method::POST,
+        "/api/v1/extensions/install",
+        &mine,
+        Some(json!({"manifest": manifest, "dev": true})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let listed = |r: &Resp| {
+        r.body["settings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == "text.wip_say")
+            .cloned()
+    };
+    let list = |hs: Vec<(&'static str, String)>| {
+        let app = t.app.clone();
+        async move {
+            let hs: Vec<(&str, &str)> = hs.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            call(&app, Method::GET, "/api/v1/extensions/settings", &hs, None).await
+        }
+    };
+    let as_mine = || vec![("authorization", mine[0].1.to_string())];
+    let as_owner = || {
+        vec![
+            ("cookie", cookie.to_string()),
+            ("x-csrf-token", csrf.to_string()),
+        ]
+    };
+
+    // Only the author sees and configures it; even the owner sees nothing.
+    let r = list(as_mine()).await;
+    let e = listed(&r).expect("author sees the dev tool's settings");
+    assert_eq!(e["dev"], true);
+    assert_eq!(e["settings"][0]["set"], false);
+    assert!(listed(&list(as_owner()).await).is_none());
+    let r = call(&t.app, Method::GET, "/api/v1/extensions", &h, None).await;
+    assert!(listed(&r).is_none());
+    let uri = "/api/v1/extensions/text.wip_say/settings";
+    let r = call(&t.app, Method::PUT, uri, &h, Some(json!({"queue": "x"}))).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{:?}", r.body);
+    let run = |hs: Vec<(&'static str, String)>| {
+        let app = t.app.clone();
+        async move {
+            let hs: Vec<(&str, &str)> = hs.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            call(
+                &app,
+                Method::POST,
+                "/api/v1/tools/text.wip_say/run",
+                &hs,
+                Some(json!({"params": {}, "wait_seconds": 10})),
+            )
+            .await
+        }
+    };
+    let r = run(as_mine()).await;
+    assert_eq!(r.body["error"]["code"], "not_configured", "{:?}", r.body);
+    let r = call(
+        &t.app,
+        Method::PUT,
+        uri,
+        &mine,
+        Some(json!({"queue": "lab"})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["settings"][0]["value"], "lab");
+    let r = run(as_mine()).await;
+    assert_eq!(r.body["status"], "succeeded", "{:?}", r.body);
+    assert_eq!(r.body["result"]["text"], "lab\n");
+
+    // Promoted: the saved value carries over; now it is the admins' to manage.
+    let r = call(
+        &t.app,
+        Method::POST,
+        "/api/v1/extensions/text.wip_say/promote",
+        &h,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let e = listed(&list(as_owner()).await).expect("admins see promoted tools");
+    assert_eq!(e["dev"], false);
+    assert_eq!(e["settings"][0]["value"], "lab");
+    assert!(listed(&list(as_mine()).await).is_none());
+    let r = call(&t.app, Method::PUT, uri, &mine, Some(json!({"queue": "y"}))).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{:?}", r.body);
+    let r = run(as_owner()).await;
+    assert_eq!(r.body["result"]["text"], "lab\n", "{:?}", r.body);
+}

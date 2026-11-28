@@ -16,7 +16,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use dogubako_core::engine::ToolInfo;
 use dogubako_core::error::ToolError;
-use dogubako_core::manifest::ExtensionStatus;
+use dogubako_core::manifest::{ExtensionSettings, ExtensionStatus};
 use dogubako_core::spec::{Category, Permission};
 use dogubako_mcp::FileView;
 use dogubako_mcp::{JobView, ResultView};
@@ -71,6 +71,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/extensions", get(extensions))
         .route("/admin/reload", post(admin_reload))
         .route("/tools/events", get(tools_events))
+        .route("/extensions/settings", get(extension_settings_list))
         .route("/extensions/{id}/settings", put(extension_configure))
         .route("/extensions/install", post(extension_install))
         .route("/extensions/{id}", delete(extension_uninstall))
@@ -1346,20 +1347,58 @@ async fn model_delete(
     Ok(Json(json!({"ok": true})))
 }
 
-async fn extensions(State(s): State<AppState>, Admin(_): Admin) -> Json<Value> {
+/// Extension settings this principal may see: installed extensions' for
+/// admins, a dev tool's only for its author (admin or not).
+fn visible_settings(p: &Principal, dir: &std::path::Path) -> Vec<ExtensionSettings> {
+    dogubako_core::manifest::extension_settings(dir)
+        .into_iter()
+        .filter(|e| {
+            if e.dev {
+                p.is_author_key(e.author.as_deref())
+            } else {
+                p.is_admin()
+            }
+        })
+        .collect()
+}
+
+async fn extensions(State(s): State<AppState>, Admin(p): Admin) -> Json<Value> {
     let dir = s.cfg.extensions_dir();
-    let settings = dogubako_core::manifest::extension_settings(&dir);
+    let settings = visible_settings(&p, &dir);
     Json(json!({"extensions": *s.engine.extensions(), "dir": dir, "settings": settings}))
 }
 
+/// Settings for any signed-in user: dev tool authors who are not admins
+/// configure their own drafts here.
+async fn extension_settings_list(State(s): State<AppState>, p: Principal) -> Json<Value> {
+    Json(json!({"settings": visible_settings(&p, &s.cfg.extensions_dir())}))
+}
+
 /// Store an extension's settings. Secret values are accepted but never returned.
+/// Installed extensions need an admin; a dev tool only its author, and it
+/// stays hidden from everyone else.
 async fn extension_configure(
     State(s): State<AppState>,
-    Admin(p): Admin,
+    p: Principal,
     Path(id): Path<String>,
     Json(changes): Json<Map<String, Value>>,
 ) -> ApiResult<Json<Value>> {
-    let ext = dogubako_core::manifest::configure_extension(&s.cfg.extensions_dir(), &id, &changes)?;
+    let dir = s.cfg.extensions_dir();
+    let entry = dogubako_core::manifest::extension_settings(&dir)
+        .into_iter()
+        .find(|e| e.id == id);
+    match &entry {
+        Some(e) if e.dev && !p.is_author_key(e.author.as_deref()) => {
+            return Err(ToolError::NotFound { id: id.clone() }.into())
+        }
+        Some(e) if !e.dev && !p.is_admin() => {
+            return Err(ApiError::forbidden("administrator privileges required"))
+        }
+        None if !p.is_admin() => return Err(ToolError::NotFound { id: id.clone() }.into()),
+        _ => {}
+    }
+    let ext =
+        dogubako_core::manifest::configure_extension(&dir, &id, &changes, &s.engine.config.fs)?;
     let keys: Vec<&str> = changes.keys().map(String::as_str).collect();
     s.db.audit(
         &p.username,

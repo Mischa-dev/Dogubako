@@ -19,7 +19,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 const STDERR_TAIL: usize = 16 * 1024;
 
-const ENV_PASSTHROUGH: &[&str] = &[
+pub(crate) const ENV_PASSTHROUGH: &[&str] = &[
     "PATH",
     "SYSTEMROOT",
     "SystemRoot",
@@ -83,6 +83,7 @@ pub struct Exec {
     on_stderr: Option<LineFn>,
     ok_codes: Vec<i32>,
     ro_binds: Vec<PathBuf>,
+    rw_binds: Vec<PathBuf>,
     allow_network: bool,
 }
 
@@ -108,6 +109,7 @@ impl Exec {
             on_stderr: None,
             ok_codes: vec![0],
             ro_binds,
+            rw_binds: vec![],
             allow_network: false,
         }
     }
@@ -167,6 +169,11 @@ impl Exec {
     /// Additional read-only path to expose inside the sandbox.
     pub fn readable(mut self, p: impl Into<PathBuf>) -> Self {
         self.ro_binds.push(p.into());
+        self
+    }
+    /// Additional writable path to expose inside the sandbox.
+    pub fn writable(mut self, p: impl Into<PathBuf>) -> Self {
+        self.rw_binds.push(p.into());
         self
     }
     /// Allow network inside the sandbox (default: denied when sandboxed).
@@ -246,6 +253,11 @@ impl Exec {
                         a.push(p.clone().into());
                         a.push(p.into());
                     }
+                }
+                for p in self.rw_binds.iter().filter(|p| p.exists()) {
+                    a.push("--bind".into());
+                    a.push(p.clone().into());
+                    a.push(p.clone().into());
                 }
                 for rw in [work.clone(), ctx.out_dir().to_path_buf()] {
                     a.push("--bind".into());

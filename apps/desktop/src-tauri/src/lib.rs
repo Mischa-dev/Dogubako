@@ -275,7 +275,7 @@ fn extension_settings(state: State<'_, Desktop>) -> Vec<dogubako_core::manifest:
 
 #[tauri::command]
 fn configure_extension(state: State<'_, Desktop>, id: String, values: Map<String, Value>) -> Result<dogubako_core::manifest::ExtensionSettings, String> {
-    dogubako_core::manifest::configure_extension(&state.dirs.extensions, &id, &values).map_err(|e| e.to_string())
+    dogubako_core::manifest::configure_extension(&state.dirs.extensions, &id, &values, &dogubako_core::policy::FsPolicy::unrestricted()).map_err(|e| e.to_string())
 }
 
 /// Install a manifest (file path or http(s) URL) in one step: validate,
