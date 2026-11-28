@@ -2,9 +2,11 @@
 id = "system.print_status"
 name = "Print status"
 category = "system"
-description = "Check a print job by the ID print returned: queued, printing, completed (CUPS finished with it, including canceled) or not found. Check before retrying a print that timed out."
-version = "1.0.0"
+description = "Check a print job by the ID print returned: queued, printing, completed (CUPS finished with it, including canceled) or not found. When print timed out without a job ID, give the queue instead to list its latest jobs (ID, user, size, time) and check before retrying."
+version = "1.1.0"
+min_dogubako = "0.1.0-alpha.3"
 keywords = ["print", "printer", "cups", "lpstat", "job", "status", "queue"]
+# lpstat reaches the CUPS server like print does; outside the destination policy.
 permissions = ["network"]
 platforms = ["linux", "macos"]
 requires = ["cups"]
@@ -12,33 +14,78 @@ timeout_secs = 30
 
 [command]
 program = "lpstat"
-# Printers, then finished jobs (one line each), then pending jobs with -l
-# (each followed by tab-indented detail lines).
-args = ["-p", "-W", "completed", "-o", "-W", "not-completed", "-l", "-o"]
+# With job_id: printers, then finished jobs (one line each), then pending jobs
+# with -l (each followed by tab-indented detail lines). With queue: every job
+# the queue still lists, oldest first.
+args = [
+  { when = "job_id", args = ["-p", "-W", "completed", "-o", "-W", "not-completed", "-l", "-o"] },
+  { when = "queue", args = ["-W", "all", "-o", "{queue}"] },
+]
 
 [output]
-text = "Job {job_id}: {state}"
+text = [
+  { when = "job_id", text = "Job {job_id}: {state}" },
+  { when = "queue", text = "Latest jobs on {queue}:\n{jobs}" },
+  { text = "Give the job ID print returned, or the queue to list its latest jobs." },
+]
 
 [output.extract]
+# A job sent to a printer class is printed by a member printer under the
+# member's name ("printer Laser now printing Laser-12." for Team-12), so the
+# job-printing reason on the job's own detail lines counts too.
 state = [
-  { regex = '(?mi)^printer \S+ now printing {job_id}\.', value = "printing" },
-  { regex = '(?mi)^{job_id}\s.*\n\t', value = "queued" },
-  { regex = '(?mi)^{job_id}\s', value = "completed" },
-  { value = "not found" },
+  { when = "job_id", regex = '(?mi)^printer \S+ now printing {job_id}\.', value = "printing" },
+  { when = "job_id", regex = '(?mi)^{job_id}\s.*\n(?:\t.*\n)*?\t.*\bjob-printing\b', value = "printing" },
+  { when = "job_id", regex = '(?mi)^{job_id}\s.*\n\t', value = "queued" },
+  { when = "job_id", regex = '(?mi)^{job_id}\s', value = "completed" },
+  { when = "job_id", value = "not found" },
+]
+# The last ten jobs.
+jobs = [
+  { when = "queue", regex = '(?m)((?:^\S+-\d+\s.*(?:\n|\z)){1,10})\s*\z' },
+  { when = "queue", value = "none" },
 ]
 
 [[params]]
 name = "job_id"
 type = "text"
-required = true
 primary = true
 description = "Job ID from print, e.g. Office-12"
+
+[[params]]
+name = "queue"
+type = "text"
+description = "Queue to list the latest jobs of, e.g. Office, when print gave no job ID"
 
 [[tests]]
 name = "printing"
 params = { job_id = "Office-12" }
 command = { stdout = "printer Office now printing Office-12.  enabled since Sun Nov 22 10:00:00 2026\nOffice-12               mischa            1024   Sun Nov 22 10:00:00 2026\n\tStatus: Sending data to printer.\n\tqueued for Office\n" }
 expect = { text = "Job Office-12: printing", json = { "$.state" = "printing" } }
+
+[[tests]]
+name = "printing through a class"
+params = { job_id = "Team-4" }
+command = { stdout = "printer Laser now printing Laser-4.  enabled since Sat Nov 28 21:15:11 2026\n\tWaiting for printer to finish.\nprinter Team is idle.  enabled since Sat Nov 28 21:13:41 2026\nTeam-3                  mischa            1024   Sat Nov 28 21:13:41 2026\nTeam-4                  mischa            1024   Sat Nov 28 21:13:41 2026\n\tStatus: Waiting for printer to finish.\n\tAlerts: job-printing\n\tqueued for Team\nTeam-5                  mischa            1024   Sat Nov 28 21:13:42 2026\n\tAlerts: none\n\tqueued for Team\n" }
+expect = { text = "Job Team-4: printing", json = { "$.state" = "printing" } }
+
+[[tests]]
+name = "queued behind a class job"
+params = { job_id = "Team-5" }
+command = { stdout = "printer Laser now printing Laser-4.  enabled since Sat Nov 28 21:15:11 2026\nprinter Team is idle.  enabled since Sat Nov 28 21:13:41 2026\nTeam-4                  mischa            1024   Sat Nov 28 21:13:41 2026\n\tStatus: Waiting for printer to finish.\n\tAlerts: job-printing\n\tqueued for Team\nTeam-5                  mischa            1024   Sat Nov 28 21:13:42 2026\n\tAlerts: none\n\tqueued for Team\n" }
+expect = { json = { "$.state" = "queued" } }
+
+[[tests]]
+name = "lists a queue's latest jobs"
+params = { queue = "Office" }
+command = { stdout = "Office-1                mischa            1024   Sat Nov 28 09:00:00 2026\nOffice-2                mischa            1024   Sat Nov 28 09:01:00 2026\nOffice-3                mischa            1024   Sat Nov 28 09:02:00 2026\nOffice-4                mischa            1024   Sat Nov 28 09:03:00 2026\nOffice-5                mischa            1024   Sat Nov 28 09:04:00 2026\nOffice-6                mischa            1024   Sat Nov 28 09:05:00 2026\nOffice-7                mischa            1024   Sat Nov 28 09:06:00 2026\nOffice-8                mischa            1024   Sat Nov 28 09:07:00 2026\nOffice-9                mischa            1024   Sat Nov 28 09:08:00 2026\nOffice-10               mischa            1024   Sat Nov 28 09:09:00 2026\nOffice-11               mischa            1024   Sat Nov 28 09:10:00 2026\nOffice-12               mischa            2048   Sat Nov 28 10:00:00 2026\n" }
+expect = { contains = ["Latest jobs on Office:\nOffice-3 ", "Office-12               mischa            2048"], json = { "$.jobs" = "Office-3                mischa            1024   Sat Nov 28 09:02:00 2026\nOffice-4                mischa            1024   Sat Nov 28 09:03:00 2026\nOffice-5                mischa            1024   Sat Nov 28 09:04:00 2026\nOffice-6                mischa            1024   Sat Nov 28 09:05:00 2026\nOffice-7                mischa            1024   Sat Nov 28 09:06:00 2026\nOffice-8                mischa            1024   Sat Nov 28 09:07:00 2026\nOffice-9                mischa            1024   Sat Nov 28 09:08:00 2026\nOffice-10               mischa            1024   Sat Nov 28 09:09:00 2026\nOffice-11               mischa            1024   Sat Nov 28 09:10:00 2026\nOffice-12               mischa            2048   Sat Nov 28 10:00:00 2026\n" } }
+
+[[tests]]
+name = "an empty queue"
+params = { queue = "Office" }
+command = { stdout = "" }
+expect = { text = "Latest jobs on Office:\nnone" }
 
 [[tests]]
 name = "queued"

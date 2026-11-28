@@ -171,8 +171,8 @@ struct OutputSection {
     #[serde(default)]
     table: Option<TableSection>,
     /// Plain-text result filled from the picked (`[http]`) or extracted
-    /// (`[command]`) fields and params.
-    text: Option<String>,
+    /// (`[command]`) fields and params; `[command]` may give cases.
+    text: Option<TextDecl>,
     /// `[http]`: named value -> label maps for json fields and columns.
     #[serde(default)]
     labels: BTreeMap<String, BTreeMap<String, String>>,
@@ -181,6 +181,8 @@ struct OutputSection {
 /// One `[output.extract]` field: a pattern whose first capture group (or
 /// whole match) is the value, or cases tried in order where the first whose
 /// `regex` matches gives its `value`; a case without `regex` always matches.
+/// A case with `when` is tried only when that parameter or setting is set,
+/// and a field none of whose cases apply is left out.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
 enum ExtractDecl {
@@ -191,14 +193,44 @@ enum ExtractDecl {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ExtractCase {
+    when: Option<String>,
     regex: Option<String>,
     value: Option<String>,
+}
+
+/// `[output] text`: one template, or (`[command]`) cases where the first
+/// whose `when` parameter or setting is set (or that has no `when`) is used.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+enum TextDecl {
+    Template(String),
+    Cases(Vec<TextCase>),
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TextCase {
+    when: Option<String>,
+    text: String,
+}
+
+impl TextDecl {
+    fn cases(&self) -> Vec<TextCase> {
+        match self {
+            TextDecl::Template(t) => vec![TextCase {
+                when: None,
+                text: t.clone(),
+            }],
+            TextDecl::Cases(c) => c.clone(),
+        }
+    }
 }
 
 impl ExtractDecl {
     fn cases(&self) -> Vec<ExtractCase> {
         match self {
             ExtractDecl::Pattern(r) => vec![ExtractCase {
+                when: None,
                 regex: Some(r.clone()),
                 value: None,
             }],
@@ -514,6 +546,13 @@ pub fn parse_manifest(text: &str, source: &str) -> Result<ExternalTool, String> 
             return Err(format!("extract field '{field}' has no cases"));
         }
         for c in &cases {
+            if let Some(w) = &c.when {
+                if !known.contains(&w.as_str()) && !is_setting(w) {
+                    return Err(format!(
+                        "extract '{field}': when '{w}' does not match any parameter or setting"
+                    ));
+                }
+            }
             match &c.regex {
                 Some(r) => {
                     let mut sample = r.clone();
@@ -543,8 +582,15 @@ pub fn parse_manifest(text: &str, source: &str) -> Result<ExternalTool, String> 
             }
         }
     }
-    if let Some(t) = &m.output.text {
-        for ph in placeholders(t) {
+    for c in m.output.text.iter().flat_map(|t| t.cases()) {
+        if let Some(w) = &c.when {
+            if !known.contains(&w.as_str()) && !is_setting(w) {
+                return Err(format!(
+                    "[output] text: when '{w}' does not match any parameter or setting"
+                ));
+            }
+        }
+        for ph in placeholders(&c.text) {
             if !m.output.extract.contains_key(&ph) && !known.contains(&ph.as_str()) {
                 return Err(format!(
                     "[output] text: placeholder '{{{ph}}}' does not match any extract field or parameter"
@@ -700,13 +746,20 @@ fn parse_http_manifest(
     let mut spec = base_spec(&mut m, category, Execution::Network, source)?;
     validate_tests(&mut m.tests, &spec, true)?;
     let output = std::mem::take(&mut m.output);
+    let text_template = match output.text {
+        None => None,
+        Some(TextDecl::Template(t)) => Some(t),
+        Some(TextDecl::Cases(_)) => {
+            return Err("[output] text cases are for [command] manifests".into())
+        }
+    };
     let request = HttpRequest::parse(
         http,
         HttpOutputDecl {
             body: output.body,
             json: output.json,
             table: output.table,
-            text: output.text,
+            text: text_template,
             labels: output.labels,
         },
         &spec.params,
@@ -787,6 +840,17 @@ fn regex_placeholders(s: &str) -> Vec<String> {
     .collect()
 }
 
+/// A `when` condition: absent, or its parameter or setting is set.
+fn when_on(when: &Option<String>, params: &Params, settings: &BTreeMap<String, Value>) -> bool {
+    match when {
+        None => true,
+        Some(w) => arg_group_on(match w.strip_prefix("settings.") {
+            Some(n) => settings.get(n),
+            None => params.get(w),
+        }),
+    }
+}
+
 /// Whether a `{ when = .. }` argument group is included.
 fn arg_group_on(cond: Option<&Value>) -> bool {
     match cond {
@@ -849,8 +913,16 @@ impl ExternalTool {
     ) -> ToolResult<serde_json::Map<String, Value>> {
         let mut data = serde_json::Map::new();
         for (field, decl) in &self.output.extract {
+            let cases: Vec<ExtractCase> = decl
+                .cases()
+                .into_iter()
+                .filter(|c| when_on(&c.when, params, settings))
+                .collect();
+            if cases.is_empty() {
+                continue;
+            }
             let mut found = None;
-            for c in decl.cases() {
+            for c in cases {
                 let Some(pattern) = &c.regex else {
                     found = c.value.clone();
                     break;
@@ -953,9 +1025,15 @@ impl ExternalTool {
             return Ok(result);
         }
         let data = self.extract(stdout, params, settings)?;
-        if let Some(template) = &self.output.text {
+        let template = self
+            .output
+            .text
+            .iter()
+            .flat_map(|t| t.cases())
+            .find_map(|c| when_on(&c.when, params, settings).then_some(c.text));
+        if let Some(template) = template {
             let mut text = template.clone();
-            for ph in placeholders(template) {
+            for ph in placeholders(&template) {
                 let v = data
                     .get(&ph)
                     .cloned()
@@ -2040,6 +2118,85 @@ type = "text"
             .unwrap();
         assert_eq!(out.text.as_deref(), Some("Queued, job Office-12"));
     }
+
+    const BY_MODE: &str = r#"
+[tool]
+id = "text.modes"
+name = "Modes"
+category = "text"
+[command]
+program = "echo"
+args = []
+[output]
+text = [
+  { when = "id", text = "{id}: {state}" },
+  { when = "all", text = "All: {count}" },
+  { text = "Nothing asked" },
+]
+[output.extract]
+state = [{ when = "id", regex = '{id} up', value = "up" }, { when = "id", value = "down" }]
+count = [{ when = "all", regex = '(\d+) items' }]
+[[params]]
+name = "id"
+type = "text"
+[[params]]
+name = "all"
+type = "boolean"
+"#;
+
+    #[tokio::test]
+    async fn when_picks_extract_cases_and_text() {
+        let tool = parse_manifest(BY_MODE, "x")
+            .unwrap()
+            .with_recorded_command(CommandFixture {
+                stdout: "a up\n3 items\n".into(),
+                exit_code: 0,
+            });
+        let id = tool.spec.id.clone();
+        let h = crate::testing::TestHarness::new(vec![std::sync::Arc::new(tool)]);
+        let run = |p: Value| {
+            let h = &h;
+            let id = id.clone();
+            async move { h.run(&id, p).await.unwrap() }
+        };
+        let one = run(serde_json::json!({"id": "a"})).await;
+        assert_eq!(one.text.as_deref(), Some("a: up"));
+        assert_eq!(one.data, serde_json::json!({"state": "up"}));
+        let other = run(serde_json::json!({"id": "b"})).await;
+        assert_eq!(other.text.as_deref(), Some("b: down"));
+        let all = run(serde_json::json!({"all": true})).await;
+        assert_eq!(all.text.as_deref(), Some("All: 3"));
+        assert_eq!(all.data, serde_json::json!({"count": "3"}));
+        let none = run(serde_json::json!({})).await;
+        assert_eq!(none.text.as_deref(), Some("Nothing asked"));
+    }
+
+    #[test]
+    fn when_names_are_validated() {
+        let bad = |from: &str, to: &str| {
+            parse_manifest(&BY_MODE.replace(from, to), "x")
+                .err()
+                .unwrap()
+        };
+        assert!(bad(r#"when = "all", text"#, r#"when = "nope", text"#).contains("when 'nope'"));
+        assert!(bad(r#"when = "all", regex"#, r#"when = "nope", regex"#).contains("when 'nope'"));
+        let http = PRINT_HTTP_TEXT_CASES;
+        assert!(parse_manifest(http, "x")
+            .err()
+            .unwrap()
+            .contains("[command] manifests"));
+    }
+
+    const PRINT_HTTP_TEXT_CASES: &str = r#"
+[tool]
+id = "data.x"
+name = "X"
+category = "data"
+[http]
+url = "https://example.com/x"
+[output]
+text = [{ text = "x" }]
+"#;
 
     #[test]
     fn trust_store_requires_matching_hash() {

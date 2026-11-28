@@ -2,10 +2,11 @@
 id = "system.print"
 name = "Print"
 category = "system"
-description = "Send a PDF to a CUPS printer queue. Returns the job ID once the job is queued, not when the page is printed; check it with print_status before retrying."
-version = "1.0.0"
+description = "Send a PDF to a CUPS printer queue. Returns the job ID once the job is queued, not when the page is printed; check it with print_status before retrying. If it times out with no job ID, list the queue's latest jobs with print_status and look for this one (by time) before retrying."
+version = "1.0.1"
 keywords = ["print", "printer", "cups", "lp", "pdf", "paper"]
-# lp reaches the CUPS server over localhost:631 inside the sandbox.
+# lp reaches the CUPS server (localhost:631, or CUPS_SERVER / client.conf)
+# inside the sandbox; CUPS traffic is outside the destination policy.
 permissions = ["network"]
 platforms = ["linux", "macos"]
 requires = ["cups"]

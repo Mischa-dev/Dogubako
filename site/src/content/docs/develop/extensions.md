@@ -168,13 +168,23 @@ Extension folders:
 |---|---|
 | `file` | The output file name template. `{output}` in `args` expands to its path |
 | `stdout` | Capture standard output as text with this MIME type |
-| `extract` | Data fields read from standard output, each a regular expression (its first group, or the whole match, is the value) or a list of `{ regex, value }` cases where the first match wins and a case without `regex` is the fallback. `{param}` and `{settings.name}` in a pattern match the value literally. A field nothing matches fails the run |
-| `text` | Plain-text result built from `extract` fields and parameters, such as `"Queued, job {job_id}"` (instead of `stdout`) |
+| `extract` | Data fields read from standard output, each a regular expression (its first group, or the whole match, is the value) or a list of `{ regex, value }` cases where the first match wins and a case without `regex` is the fallback. `{param}` and `{settings.name}` in a pattern match the value literally. A field nothing matches fails the run. A case with `when = "param"` (or `"settings.name"`) is tried only when that value is true or non-empty, and a field with no case left is omitted |
+| `text` | Plain-text result built from `extract` fields and parameters, such as `"Queued, job {job_id}"` (instead of `stdout`), or a list of `{ when, text }` cases where the first whose `when` is set (or that has none) is used |
 
 ```toml
 [output]
 extract = { job_id = 'request id is (\S+)' }
 text = "Queued, job {job_id}"
+```
+
+`print_status` answers either a job ID or a queue with `when`:
+
+```toml
+[output]
+text = [
+  { when = "job_id", text = "Job {job_id}: {state}" },
+  { when = "queue", text = "Latest jobs on {queue}:\n{jobs}" },
+]
 ```
 
 ### `[[params]]`
