@@ -394,8 +394,8 @@ fn author_tools() -> Vec<Value> {
             "description": "Install a tool from the Dogubako tool store by id (find ids with dogubako_search_tools include_available=true). Only entries of the store index are accepted and their manifest must match the index's SHA-256; store tools are reviewed and install as trusted. Pass the version and/or sha256 you reviewed to refuse the install if the store entry has changed since.",
             "inputSchema": {"type": "object", "properties": {
                 "id": id,
-                "version": {"type": "string", "description": "Install only if the store entry is still this version"},
-                "sha256": {"type": "string", "description": "Install only if the store entry's manifest SHA-256 is still this"}
+                "version": {"type": "string", "minLength": 1, "description": "Install only if the store entry is still this version"},
+                "sha256": {"type": "string", "minLength": 1, "description": "Install only if the store entry's manifest SHA-256 is still this"}
             }, "required": ["id"], "additionalProperties": false},
             "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true}
         }),
