@@ -30,9 +30,12 @@ image="${DOGUBAKO_LINUX_DESKTOP_IMAGE:-mirror.gcr.io/library/ubuntu:22.04}"
 toolchain="${RUST_TOOLCHAIN:-stable}"
 node="${NODE_VERSION:-22.12.0}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-debv="$(python3 -I "$root/packaging/release/release.py" deb-version)"
+version="$(python3 -I "$root/packaging/release/release.py" current)"
+debv="$(python3 -I "$root/packaging/release/release.py" deb-version "$version")"
 # Its own target dir: a host build's build scripts may need a newer glibc.
 out="target/linux-desktop"
+# Only this version's package: the bundle dir keeps the ones of earlier builds.
+deb="$out/$target/$profile/bundle/deb/Dogubako_${version}_amd64.deb"
 
 [ -d "$root/web/node_modules" ] || { echo "web/node_modules is missing: run 'npm ci' in web/ first" >&2; exit 1; }
 
@@ -49,13 +52,10 @@ docker run --rm -v "$root:/src" -w /src -e HOME=/tmp/home -e CARGO_TERM_COLOR \
     . /tmp/home/.cargo/env
     cd apps/desktop/src-tauri
     npx --yes @tauri-apps/cli@2 build --ci $debug --target $target --bundles deb
-    for deb in /src/$out/$target/$profile/bundle/deb/*.deb; do
-      rm -rf /tmp/deb && dpkg-deb -R \"\$deb\" /tmp/deb
-      sed -i 's/^Version: .*/Version: $debv/' /tmp/deb/DEBIAN/control
-      dpkg-deb --root-owner-group -Zxz -b /tmp/deb \"\$deb\" >/dev/null
-    done
+    dpkg-deb -R /src/$deb /tmp/deb
+    sed -i 's/^Version: .*/Version: $debv/' /tmp/deb/DEBIAN/control
+    dpkg-deb --root-owner-group -Zxz -b /tmp/deb /src/$deb >/dev/null
     chown -R $(id -u):$(id -g) /src/$out /src/web/dist
   " >&2
 
-bundle="$root/$out/$target/$profile/bundle"
-ls "$bundle"/deb/*.deb
+ls "$root/$deb"

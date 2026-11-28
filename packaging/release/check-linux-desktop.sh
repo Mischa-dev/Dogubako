@@ -12,6 +12,7 @@ set -eu
 deb="$(realpath "${1:?usage: $0 <.deb>}")"
 images="${DEB_IMAGES:-debian:12 debian:13 ubuntu:22.04 ubuntu:24.04}"
 upgrade_image="${UPGRADE_IMAGE:-debian:13}"
+expected="$(python3 -I "$(dirname "$0")/release.py" deb-version)"
 shots="${SCREENSHOT_DIR:-}"
 [ -z "$shots" ] || { mkdir -p "$shots"; shots="$(realpath "$shots")"; }
 
@@ -50,10 +51,11 @@ done
 echo "the desktop app starts on: $images" >&2
 
 echo "== $upgrade_image: upgrade to stable" >&2
-docker run --rm -v "$deb:/app.deb:ro" -e DEBIAN_FRONTEND=noninteractive "mirror.gcr.io/library/$upgrade_image" sh -euc '
+docker run --rm -v "$deb:/app.deb:ro" -e DEBIAN_FRONTEND=noninteractive -e EXPECTED="$expected" \
+  "mirror.gcr.io/library/$upgrade_image" sh -euc '
   v="$(dpkg-deb -f /app.deb Version)"
   stable="${v%%~*}"
-  case "$v" in *-*) echo "Version $v has a Debian revision, so it sorts above $stable" >&2; exit 1 ;; esac
+  [ "$v" = "$EXPECTED" ] || { echo "Version is $v, expected $EXPECTED (release.py deb-version)" >&2; exit 1; }
   [ "$v" != "$stable" ] || { echo "$v is not a pre-release, nothing to upgrade"; exit 0; }
   dpkg --compare-versions "$v" lt "$stable" || { echo "$v does not sort below $stable" >&2; exit 1; }
   dpkg-deb -R /app.deb /tmp/stable
