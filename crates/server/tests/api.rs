@@ -1437,6 +1437,15 @@ async fn packs_list_engines_and_models_tools_use_only_sometimes() {
             .any(|m| m == "whisper-vad"),
         "{speech}"
     );
+    let image = pack("image");
+    assert!(
+        image["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m == "rembg"),
+        "{image}"
+    );
 }
 
 #[tokio::test]
