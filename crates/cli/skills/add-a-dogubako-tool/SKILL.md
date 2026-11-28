@@ -19,8 +19,9 @@ Search before writing anything:
 Read the `tools` array; `total` counts every match, including any past `limit`.
 An empty MCP result doesn't prove the store lacks the tool: a scoped server
 token never sees store tools, and an unreachable store leaves only local
-matches. Check with `dogubako store search <words>` on this machine, or ask a
-server's owner, before you write a new one.
+matches. Before you write a new one, check: for a local install run
+`dogubako store search <words>`; for a server (which may use its own store),
+ask its owner.
 
 What you find decides the next step:
 
