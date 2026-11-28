@@ -519,6 +519,8 @@ impl Engine {
     pub fn set_packs(&self, packs: PackSelection) -> ReloadReport {
         let _guard = self.reloading.lock().unwrap();
         *self.packs.write().unwrap() = packs;
+        // Engines may have been installed or removed (CLI cleanup) since detection was cached.
+        self.deps.refresh();
         let catalog = self.catalog().filtered(|_| true);
         let extensions = (*self.extensions()).clone();
         self.swap(catalog, extensions)
@@ -549,15 +551,13 @@ impl Engine {
     }
 
     /// Apply the selection saved at `path` when another process (the CLI)
-    /// changed it; `None` when it matches the current one. Dependency
-    /// detection is redone too, since that process may have removed engines.
+    /// changed it; `None` when it matches the current one.
     pub fn sync_packs_from(&self, path: &std::path::Path) -> Option<ReloadReport> {
         let _edit = self.pack_edit.lock().unwrap();
         let saved = PackSelection::load(path);
         if saved == self.pack_selection() {
             return None;
         }
-        self.deps.refresh();
         Some(self.set_packs(saved))
     }
 
