@@ -54,6 +54,8 @@ export function RunBar({ form, label = 'Run', disabled, disabledReason, secondar
 }) {
   const { job } = form;
   const elapsed = useElapsed(job.startedAt, job.running);
+  // A live re-run in flight does not block Run, which replaces it with a recorded run.
+  const busy = job.running && !job.live;
   const j = job.job;
   const status = job.running
     ? j?.status === 'queued' ? 'Queued…' : j?.message || (j?.progress != null ? `Working… ${Math.round(j.progress * 100)}%` : 'Working…')
@@ -65,7 +67,7 @@ export function RunBar({ form, label = 'Run', disabled, disabledReason, secondar
   return (
     <div className="run-bar">
       <div className="run-bar-main">
-        {job.running ? (
+        {busy ? (
           <Button variant="secondary" icon={Square} onClick={() => void job.cancel()}>Cancel</Button>
         ) : (
           <Button
@@ -79,7 +81,7 @@ export function RunBar({ form, label = 'Run', disabled, disabledReason, secondar
             {label}
           </Button>
         )}
-        {!job.running && <span className="run-hint" aria-hidden><Kbd>{modKey}</Kbd><Kbd>↵</Kbd></span>}
+        {!busy && <span className="run-hint" aria-hidden><Kbd>{modKey}</Kbd><Kbd>↵</Kbd></span>}
         {secondary}
         <ResetButton form={form} />
       </div>

@@ -27,7 +27,8 @@ export function useToolShortcuts(form: ToolForm, enabled = true, onRun?: () => v
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault();
-        if (formRef.current.job.running || !formRef.current.tool.availability.available) return;
+        const { job, tool } = formRef.current;
+        if ((job.running && !job.live) || !tool.availability.available) return;
         if (onRunRef.current) onRunRef.current();
         else void formRef.current.run();
       }

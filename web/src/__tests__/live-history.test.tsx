@@ -9,12 +9,13 @@ window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListe
 const runs: { toolId: string; recorded: boolean }[] = [];
 const cancelled: string[] = [];
 let hold: Promise<void> | null = null;
+let holdLive: Promise<void> | null = null;
 const backend = {
   mode: 'server',
   run: (toolId: string, params: Record<string, unknown>, opts: { ephemeral?: boolean } = {}) => {
     runs.push({ toolId, recorded: !opts.ephemeral });
     const id = `j_${runs.length}`;
-    const wait = !opts.ephemeral ? hold : null;
+    const wait = opts.ephemeral ? holdLive : hold;
     const data = toolId === 'system.cpu' ? { cpu: { usage_percent: 12.5 } } : toolId === 'dev.regex' ? { matches: [], group_names: [] } : { ratio: 4.5 };
     const job = { id, tool_id: toolId, status: 'succeeded', created_at: 0, params, result: { text: null, data, artifacts: [], warnings: [], duration_ms: 1 } } as unknown as JobView;
     return { done: wait ? wait.then(() => job) : Promise.resolve(job), cancel: async () => { cancelled.push(id); } };
@@ -38,6 +39,7 @@ afterEach(() => {
   runs.length = 0;
   cancelled.length = 0;
   hold = null;
+  holdLive = null;
   vi.useRealTimers();
   prefs.set((p) => ({ ...p, history: true }));
 });
@@ -113,6 +115,29 @@ describe('live tools and History', () => {
     expect(runs).toHaveLength(3);
     expect(runs[2].recorded).toBe(false);
     expect(cancelled).toEqual([]);
+  });
+
+  it('Ctrl+Enter during an in-flight poll replaces it with a recorded run', async () => {
+    holdLive = new Promise<void>(() => undefined);
+    render(<SystemDash tool={cpuTool} />);
+    await flush();
+    expect(runs).toEqual([{ toolId: 'system.cpu', recorded: false }]);
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await flush();
+    expect(runs.at(-1)).toEqual({ toolId: 'system.cpu', recorded: true });
+    expect(cancelled).toEqual(['j_1']);
+    expect(screen.getByText(/Live · updated/)).toBeTruthy();
+  });
+
+  it('a live tool keeps Run now during an auto-run, which it replaces', async () => {
+    holdLive = new Promise<void>(() => undefined);
+    render(<ColorTool tool={contrastTool} />);
+    await waitFor(() => expect(runs).toHaveLength(1));
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Run now' }));
+    await flush();
+    expect(runs.at(-1)?.recorded).toBe(true);
+    expect(cancelled).toEqual(['j_1']);
   });
 
   it('says so when desktop History is turned off', () => {
