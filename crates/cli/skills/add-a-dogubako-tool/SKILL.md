@@ -17,9 +17,10 @@ Search before writing anything:
 - CLI: `dogubako tools search <words>`, then `dogubako store search <words>`.
 
 Read the `tools` array; `total` counts every match, including any past `limit`.
-If the store can't be reached, MCP search returns only local matches; when a
-store tool seems likely, check with `dogubako store search <words>` on this
-machine, or ask a server's owner, before you write a new one.
+An empty MCP result doesn't prove the store lacks the tool: a scoped server
+token never sees store tools, and an unreachable store leaves only local
+matches. Check with `dogubako store search <words>` on this machine, or ask a
+server's owner, before you write a new one.
 
 What you find decides the next step:
 
