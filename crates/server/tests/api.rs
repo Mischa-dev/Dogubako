@@ -1671,6 +1671,34 @@ async fn mcp_search_fetches_the_store_index_when_none_is_cached() {
     assert_eq!(sc["tools"][0]["source"], "store");
     assert_eq!(sc["total"], 1);
     assert!(dogubako_core::store::cached_index(&url, &ext).is_some());
+
+    // Scoped tokens never see store metadata, as in REST discovery.
+    let h = [("cookie", cookie.as_str()), ("x-csrf-token", csrf.as_str())];
+    let body = json!({"name": "scoped", "scope": {"allow": ["*"]}});
+    let r = call(&t.app, Method::POST, "/api/v1/tokens", &h, Some(body)).await;
+    let scoped = format!("Bearer {}", r.body["token"].as_str().unwrap());
+    let accept = [
+        ("accept", "application/json, text/event-stream"),
+        ("authorization", scoped.as_str()),
+    ];
+    let r = call(&t.app, Method::POST, "/mcp", &accept, Some(mcp(1, "initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}})))).await;
+    let sid = r.headers["mcp-session-id"].to_str().unwrap().to_string();
+    let h = [
+        ("accept", "application/json, text/event-stream"),
+        ("authorization", scoped.as_str()),
+        ("mcp-session-id", sid.as_str()),
+    ];
+    let call_search = json!({"name": "dogubako_search_tools", "arguments": args});
+    let r = call(
+        &t.app,
+        Method::POST,
+        "/mcp",
+        &h,
+        Some(mcp(2, "tools/call", call_search)),
+    )
+    .await;
+    let sc = &r.body["result"]["structuredContent"];
+    assert_eq!(sc["total"], 0, "{:?}", r.body);
 }
 
 #[tokio::test]

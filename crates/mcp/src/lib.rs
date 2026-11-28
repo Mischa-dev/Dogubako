@@ -549,7 +549,7 @@ impl McpServer {
                     "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 25},
                     "include_available": {"type": "boolean", "default": false, "description": "Also return matching tools that are not installed (turned-off packs, store tools) with installed: false, so you can suggest installing them. The first such search may fetch the store index."}
                 }, "additionalProperties": false},
-                "annotations": {"readOnlyHint": true, "openWorldHint": false}
+                "annotations": {"readOnlyHint": true, "openWorldHint": true}
             }),
             json!({
                 "name": "dogubako_describe_tool",

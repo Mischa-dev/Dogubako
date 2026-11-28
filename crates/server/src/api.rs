@@ -390,10 +390,7 @@ async fn available_tools(State(s): State<AppState>, p: Principal) -> Json<Value>
     let url = s.cfg.store_url().filter(|_| p.token_scope.is_none());
     let index = url.as_deref().and_then(|u| store::cached_index(u, &ext));
     if let Some(url) = url.filter(|u| store::cache_is_stale(u, &ext, STORE_REFRESH_SECS)) {
-        let (ext, net) = (ext.clone(), s.engine.config.net.clone());
-        tokio::spawn(async move {
-            let _ = store::load_index(&url, &ext, &net).await;
-        });
+        store::refresh_in_background(&url, &ext, &s.engine.config.net);
     }
     let perms = p.permissions(s.host_fs_enabled());
     let store_ok = p.is_admin() && s.cfg.allow_extension_install;

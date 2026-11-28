@@ -817,15 +817,29 @@ pub async fn index_for_search(url: &str, ext_dir: &Path, net: &NetPolicy) -> Opt
     match read_cache(ext_dir, url) {
         Some(c) => {
             if now().saturating_sub(c.fetched_at) > SEARCH_REFRESH_SECS {
-                let (url, ext, net) = (url.to_string(), ext_dir.to_path_buf(), net.clone());
-                tokio::spawn(async move {
-                    let _ = load_index(&url, &ext, &net).await;
-                });
+                refresh_in_background(url, ext_dir, net);
             }
             Some(c.index)
         }
         None => load_index(url, ext_dir, net).await.ok().map(|l| l.index),
     }
+}
+
+/// Re-fetch the index in the background, unless a refresh of the same cache
+/// is already running.
+pub fn refresh_in_background(url: &str, ext_dir: &Path, net: &NetPolicy) {
+    use std::collections::HashSet;
+    use std::sync::{LazyLock, Mutex};
+    static RUNNING: LazyLock<Mutex<HashSet<(PathBuf, String)>>> = LazyLock::new(Default::default);
+    let key = (ext_dir.to_path_buf(), url.to_string());
+    if !RUNNING.lock().unwrap().insert(key.clone()) {
+        return;
+    }
+    let net = net.clone();
+    tokio::spawn(async move {
+        let _ = load_index(&key.1, &key.0, &net).await;
+        RUNNING.lock().unwrap().remove(&key);
+    });
 }
 
 /// A tool this installation could add: a built-in of a turned-off pack

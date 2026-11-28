@@ -101,7 +101,13 @@ impl McpBackend for ServerBackend {
     async fn available_tools(&self) -> Vec<dogubako_core::store::AvailableTool> {
         use dogubako_core::store;
         let perms = self.principal.permissions(self.state.host_fs_enabled());
-        let index = match self.state.cfg.store_url() {
+        // Like REST discovery: scoped tokens never see store metadata.
+        let url = self
+            .state
+            .cfg
+            .store_url()
+            .filter(|_| self.principal.token_scope.is_none());
+        let index = match url {
             Some(u) => {
                 let (ext, net) = (
                     self.state.cfg.extensions_dir(),
