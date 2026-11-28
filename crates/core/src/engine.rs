@@ -549,13 +549,15 @@ impl Engine {
     }
 
     /// Apply the selection saved at `path` when another process (the CLI)
-    /// changed it; `None` when it matches the current one.
+    /// changed it; `None` when it matches the current one. Dependency
+    /// detection is redone too, since that process may have removed engines.
     pub fn sync_packs_from(&self, path: &std::path::Path) -> Option<ReloadReport> {
         let _edit = self.pack_edit.lock().unwrap();
         let saved = PackSelection::load(path);
         if saved == self.pack_selection() {
             return None;
         }
+        self.deps.refresh();
         Some(self.set_packs(saved))
     }
 
@@ -1721,8 +1723,14 @@ mod tests {
             e.sync_packs_from(&file).is_none(),
             "missing file = every pack"
         );
+        e.deps.status("imagemagick");
+        assert!(e.deps.is_cached("imagemagick"));
         PackSelection::only(["image"]).save(&file).unwrap();
         let r = e.sync_packs_from(&file).unwrap();
+        assert!(
+            !e.deps.is_cached("imagemagick"),
+            "engines may have been removed"
+        );
         assert_eq!(r.removed, vec!["text.upper"]);
         assert_eq!(
             e.not_installed("text.upper").unwrap().code(),

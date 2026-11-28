@@ -447,6 +447,11 @@ impl DepRegistry {
         self.probes.write().unwrap().clear();
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_cached(&self, id: &str) -> bool {
+        self.cache.read().unwrap().contains_key(id)
+    }
+
     /// Whether this install meets `req`. A probe that cannot run counts as
     /// met, so a flaky listing never hides an option that would work.
     pub fn check(&self, req: &Requirement) -> Result<(), Unmet> {

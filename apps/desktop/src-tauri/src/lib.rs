@@ -75,18 +75,18 @@ fn watch_extensions(app: tauri::AppHandle, engine: Arc<Engine>, dir: PathBuf) {
 fn watch_packs(app: tauri::AppHandle, engine: Arc<Engine>, file: PathBuf) {
     tauri::async_runtime::spawn(async move {
         let stamp = |f: &PathBuf| std::fs::metadata(f).ok().map(|m| (m.modified().ok(), m.len()));
-        let mut last = stamp(&file);
+        // Start from "no file" so a save made since startup is applied on the first pass.
+        let mut last = None;
         loop {
-            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
             let now = stamp(&file);
-            if now == last {
-                continue;
+            if now != last {
+                last = now;
+                let (e, f) = (engine.clone(), file.clone());
+                if let Ok(Some(report)) = tauri::async_runtime::spawn_blocking(move || e.sync_packs_from(&f)).await {
+                    let _ = app.emit(TOOLS_CHANGED, &report);
+                }
             }
-            last = now;
-            let (e, f) = (engine.clone(), file.clone());
-            if let Ok(Some(report)) = tauri::async_runtime::spawn_blocking(move || e.sync_packs_from(&f)).await {
-                let _ = app.emit(TOOLS_CHANGED, &report);
-            }
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         }
     });
 }
