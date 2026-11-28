@@ -98,13 +98,20 @@ impl McpBackend for ServerBackend {
         }
         tools.not_installed(name)
     }
-    fn available_tools(&self) -> Vec<dogubako_core::store::AvailableTool> {
+    async fn available_tools(&self) -> Vec<dogubako_core::store::AvailableTool> {
+        use dogubako_core::store;
         let perms = self.principal.permissions(self.state.host_fs_enabled());
-        let index =
-            self.state.cfg.store_url().and_then(|u| {
-                dogubako_core::store::cached_index(&u, &self.state.cfg.extensions_dir())
-            });
-        dogubako_core::store::available(&self.state.engine, index.as_ref(), |s| {
+        let index = match self.state.cfg.store_url() {
+            Some(u) => {
+                let (ext, net) = (
+                    self.state.cfg.extensions_dir(),
+                    &self.state.engine.config.net,
+                );
+                store::index_for_search(&u, &ext, net).await
+            }
+            None => None,
+        };
+        store::available(&self.state.engine, index.as_ref(), |s| {
             self.principal.can_use(s) && perms.missing(&s.permissions).is_empty()
         })
     }

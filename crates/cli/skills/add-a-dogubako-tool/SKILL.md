@@ -16,11 +16,7 @@ Search before writing anything:
 - MCP: `dogubako_search_tools` with `{"query": "<what X is>", "include_available": true}`.
 - CLI: `dogubako tools search <words>`, then `dogubako store search <words>`.
 
-Read the `tools` array, not `total` (which counts installed matches only).
-MCP sees store tools only once the store index is cached, so on a fresh
-install an empty MCP result proves nothing. On this machine run
-`dogubako store search <words>` (it fetches the index); for a server, ask the
-owner whether its store has the tool before you write a new one.
+Read the `tools` array; `total` counts every match, including any past `limit`.
 
 What you find decides the next step:
 

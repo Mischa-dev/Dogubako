@@ -806,6 +806,28 @@ pub fn cached_index(url: &str, ext_dir: &Path) -> Option<StoreIndex> {
     read_cache(ext_dir, url).map(|c| c.index)
 }
 
+/// How old a cached index may get before a search refreshes it in the background.
+pub const SEARCH_REFRESH_SECS: u64 = 3600;
+
+/// The index a tool search reads: the cached copy (refreshed in the
+/// background once older than [`SEARCH_REFRESH_SECS`]), or a fresh fetch when
+/// nothing is cached yet. `None` when there is no cache and the store can't
+/// be reached.
+pub async fn index_for_search(url: &str, ext_dir: &Path, net: &NetPolicy) -> Option<StoreIndex> {
+    match read_cache(ext_dir, url) {
+        Some(c) => {
+            if now().saturating_sub(c.fetched_at) > SEARCH_REFRESH_SECS {
+                let (url, ext, net) = (url.to_string(), ext_dir.to_path_buf(), net.clone());
+                tokio::spawn(async move {
+                    let _ = load_index(&url, &ext, &net).await;
+                });
+            }
+            Some(c.index)
+        }
+        None => load_index(url, ext_dir, net).await.ok().map(|l| l.index),
+    }
+}
+
 /// A tool this installation could add: a built-in of a turned-off pack
 /// (`source: "pack"`) or a store tool not installed yet (`source: "store"`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -955,6 +977,24 @@ expect = {{ text = "HI" }}
         let out = root.join("public");
         build_index(&src).unwrap().write(&out).unwrap();
         format!("file://{}", out.join("index.json").display())
+    }
+
+    #[tokio::test]
+    async fn search_index_is_fetched_on_a_fresh_extensions_dir() {
+        let root = tempfile::tempdir().unwrap();
+        let url = publish(root.path(), "1.0.0");
+        let ext = root.path().join("ext");
+        assert!(cached_index(&url, &ext).is_none());
+        let index = index_for_search(&url, &ext, &NetPolicy::default())
+            .await
+            .unwrap();
+        assert_eq!(index.tools[0].id, "text.shout");
+        assert!(cached_index(&url, &ext).is_some());
+        // Unreachable store and no cache: nothing, not an error.
+        let missing = format!("file://{}", root.path().join("nope.json").display());
+        assert!(index_for_search(&missing, &ext, &NetPolicy::default())
+            .await
+            .is_none());
     }
 
     #[tokio::test]

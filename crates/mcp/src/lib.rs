@@ -228,8 +228,8 @@ pub trait McpBackend: Send + Sync {
         None
     }
     /// Tools this caller could install but has not: turned-off packs and
-    /// store tools from the cached index.
-    fn available_tools(&self) -> Vec<dogubako_core::store::AvailableTool> {
+    /// store tools (fetching the store index when none is cached).
+    async fn available_tools(&self) -> Vec<dogubako_core::store::AvailableTool> {
         vec![]
     }
     /// Maximum accepted upload size through MCP (bytes).
@@ -297,13 +297,14 @@ const META_TOOLS: &[&str] = &[
     "dogubako_list_files",
 ];
 
-/// Not-installed tools matching every term, best first, as search results.
+/// Not-installed tools matching every term, best first, as search results
+/// (at most `limit`), with the number that matched.
 fn search_available(
     tools: Vec<dogubako_core::store::AvailableTool>,
     terms: &[&str],
     cat: Option<&str>,
     limit: usize,
-) -> Vec<Value> {
+) -> (Vec<Value>, usize) {
     let mut scored: Vec<(usize, dogubako_core::store::AvailableTool)> = tools
         .into_iter()
         .filter(|t| cat.is_none_or(|c| t.category == c))
@@ -338,7 +339,8 @@ fn search_available(
         })
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.id.cmp(&b.1.id)));
-    scored
+    let matched = scored.len();
+    let results = scored
         .into_iter()
         .take(limit)
         .map(|(_, t)| {
@@ -356,7 +358,8 @@ fn search_available(
                 "requires": t.requires, "install": install,
             })
         })
-        .collect()
+        .collect();
+    (results, matched)
 }
 
 fn author_tools() -> Vec<Value> {
@@ -544,7 +547,7 @@ impl McpServer {
                     "query": {"type": "string", "description": "Keywords, e.g. 'compress video' or 'pdf merge'. Empty lists everything."},
                     "category": {"type": "string", "enum": Category::ALL.iter().map(|c| c.id()).collect::<Vec<_>>()},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 25},
-                    "include_available": {"type": "boolean", "default": false, "description": "Also return matching tools that are not installed (turned-off packs, store tools) with installed: false, so you can suggest installing them."}
+                    "include_available": {"type": "boolean", "default": false, "description": "Also return matching tools that are not installed (turned-off packs, store tools) with installed: false, so you can suggest installing them. The first such search may fetch the store index."}
                 }, "additionalProperties": false},
                 "annotations": {"readOnlyHint": true, "openWorldHint": false}
             }),
@@ -817,14 +820,13 @@ impl McpServer {
                         })
                     })
                     .collect();
+                let mut total = scored.len();
                 if args.get("include_available").and_then(|v| v.as_bool()) == Some(true) {
                     let room = limit.saturating_sub(results.len());
-                    results.extend(search_available(
-                        self.backend.available_tools(),
-                        &terms,
-                        cat,
-                        room,
-                    ));
+                    let (more, matched) =
+                        search_available(self.backend.available_tools().await, &terms, cat, room);
+                    results.extend(more);
+                    total += matched;
                 }
                 let text = if results.is_empty() {
                     "No matching tools.".to_string()
@@ -851,10 +853,7 @@ impl McpServer {
                         .collect::<Vec<_>>()
                         .join("\n")
                 };
-                Ok(ok_result(
-                    text,
-                    json!({"tools": results, "total": scored.len()}),
-                ))
+                Ok(ok_result(text, json!({"tools": results, "total": total})))
             }
             "dogubako_describe_tool" => {
                 let id = args.get("tool").and_then(|v| v.as_str()).unwrap_or("");
@@ -969,8 +968,7 @@ impl McpServer {
             n if AUTHOR_TOOLS.contains(&n) && self.backend.can_author() => {
                 self.author_call(n, &args).await
             }
-            // Without the permission an extension may still own the name.
-            n if AUTHOR_TOOLS.contains(&n) && self.find(n).is_err() => Err(author_denied()),
+            n if AUTHOR_TOOLS.contains(&n) => Err(author_denied()),
             other => {
                 // Direct invocation by MCP name. Works in compact mode too:
                 // listing is about context size, not authorization.
@@ -1189,5 +1187,28 @@ mod progress_tests {
             prev = v;
         }
         assert_eq!(prev, 100.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dogubako_core::spec::RESERVED_MCP_PREFIX;
+
+    #[test]
+    fn meta_tool_names_use_the_reserved_prefix() {
+        // Manifests may not take these names: see RESERVED_MCP_PREFIX.
+        let author: Vec<String> = author_tools()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(author, AUTHOR_TOOLS);
+        for name in META_TOOLS
+            .iter()
+            .copied()
+            .chain(AUTHOR_TOOLS.iter().copied())
+        {
+            assert!(name.starts_with(RESERVED_MCP_PREFIX), "{name}");
+        }
     }
 }

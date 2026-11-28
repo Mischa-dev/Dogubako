@@ -73,6 +73,7 @@ use crate::params::Params;
 use crate::policy::FsPolicy;
 use crate::spec::{
     Category, Execution, OutputKind, ParamKind, ParamSpec, Permission, Platform, ToolSpec,
+    RESERVED_MCP_PREFIX,
 };
 use crate::tool::{Tool, ToolContext, ToolOutput};
 use serde::{Deserialize, Serialize};
@@ -593,6 +594,12 @@ fn base_spec(
     let mut spec = ToolSpec::new(&m.tool.id, &m.tool.name, category)
         .describe(&m.tool.description)
         .execution(execution);
+    if spec.mcp_name().starts_with(RESERVED_MCP_PREFIX) {
+        return Err(format!(
+            "tool id '{}' is reserved: MCP names starting with '{RESERVED_MCP_PREFIX}' belong to Dogubako's own MCP tools; pick an id outside the 'dogubako' namespace",
+            spec.id
+        ));
+    }
     spec.version = m.tool.version.clone();
     spec.keywords = m.tool.keywords.clone();
     spec.params = m.params.clone();
@@ -1707,6 +1714,22 @@ type = "boolean"
             .contains("placeholder"));
         let bad = M.replace("category = \"text\"", "category = \"bogus\"");
         assert!(parse_manifest(&bad, "x").is_err());
+    }
+
+    #[test]
+    fn rejects_ids_that_map_to_meta_tool_names() {
+        let http = "[tool]\nid = \"dogubako.search_tools\"\nname = \"S\"\ncategory = \"text\"\n\
+                    [http]\nurl = \"https://example.com/\"\n";
+        for bad in [
+            M.replace("text.ext_head", "dogubako.list_files"),
+            M.replace("text.ext_head", "dogubako.anything_new"),
+            M.replace("text.ext_head", "dogubako-store.install"),
+            http.to_string(),
+        ] {
+            let err = parse_manifest(&bad, "x").err().unwrap();
+            assert!(err.contains("is reserved"), "{err}");
+        }
+        assert!(parse_manifest(&M.replace("text.ext_head", "text.dogubako_x"), "x").is_ok());
     }
 
     #[cfg(unix)]

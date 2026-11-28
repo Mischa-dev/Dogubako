@@ -709,6 +709,10 @@ pub enum Execution {
     Network,
 }
 
+/// Prefix of the MCP meta-tools (`dogubako_search_tools`, ...); no tool id
+/// may map to an MCP name that starts with it.
+pub const RESERVED_MCP_PREFIX: &str = "dogubako_";
+
 /// Complete tool description.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToolSpec {
@@ -893,7 +897,8 @@ impl ToolSpec {
         self.params.iter().find(|p| p.name == name)
     }
 
-    /// MCP / CLI friendly name: dots replaced by underscores.
+    /// MCP / CLI friendly name: dots replaced by underscores. Names starting
+    /// with [`RESERVED_MCP_PREFIX`] belong to the MCP server's meta-tools.
     pub fn mcp_name(&self) -> String {
         self.id.replace(['.', '-'], "_")
     }
