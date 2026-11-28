@@ -4,7 +4,7 @@
 # machine that built it, so building on the oldest supported distro is what
 # lets it run on Debian 12+, Ubuntu 22.04+ and other current distros.
 #
-#   packaging/release/build-linux-desktop.sh --target x86_64-unknown-linux-gnu
+#   packaging/release/build-linux-desktop.sh [--debug] --target x86_64-unknown-linux-gnu
 #
 # Needs Docker and web/node_modules (`npm ci` in web/). Prints the path of the
 # .deb, then of the AppImage. No RPM: rpm refuses the "-" in a pre-release
@@ -12,11 +12,15 @@
 set -eu
 
 target=x86_64-unknown-linux-gnu
-case "${1:-}" in
-  "") ;;
-  --target) target="${2:?--target needs a value}" ;;
-  *) echo "usage: $0 [--target x86_64-unknown-linux-gnu]" >&2; exit 2 ;;
-esac
+profile=release
+debug=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --debug) profile=debug; debug=--debug; shift ;;
+    --target) target="${2:?--target needs a value}"; shift 2 ;;
+    *) echo "usage: $0 [--debug] [--target x86_64-unknown-linux-gnu]" >&2; exit 2 ;;
+  esac
+done
 [ "$target" = x86_64-unknown-linux-gnu ] || { echo "only x86_64-unknown-linux-gnu is supported" >&2; exit 2; }
 
 image="${DOGUBAKO_LINUX_DESKTOP_IMAGE:-mirror.gcr.io/library/ubuntu:22.04}"
@@ -40,10 +44,10 @@ docker run --rm -v "$root:/src" -w /src -e HOME=/tmp/home -e CARGO_TERM_COLOR \
     curl -sSf https://sh.rustup.rs | sh -s -- -y --quiet --profile minimal --default-toolchain $toolchain
     . /tmp/home/.cargo/env
     cd apps/desktop/src-tauri
-    npx --yes @tauri-apps/cli@2 build --ci --target $target --bundles deb,appimage
+    npx --yes @tauri-apps/cli@2 build --ci $debug --target $target --bundles deb,appimage
     chown -R $(id -u):$(id -g) /src/$out /src/web/dist
   " >&2
 
-bundle="$root/$out/$target/release/bundle"
+bundle="$root/$out/$target/$profile/bundle"
 ls "$bundle"/deb/*.deb
 ls "$bundle"/appimage/*.AppImage
