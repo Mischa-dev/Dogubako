@@ -9,10 +9,10 @@ All notable changes to Dogubako are recorded here. The format follows
 ### Added
 
 - **Linux desktop app**: each release now has `Dogubako_<version>_amd64.deb`
-  (Debian 12+, Ubuntu 22.04+) and `Dogubako_<version>_amd64.AppImage` (Fedora
-  41+ and other distros with glibc 2.35+), built in an Ubuntu 22.04 container
-  and started on Debian 12 and 13, Ubuntu 22.04 and 24.04 and Fedora 41 before
-  they are uploaded. RPM stays out: rpm rejects the pre-release version.
+  for Debian 12+ and Ubuntu 22.04+. It is built in an Ubuntu 22.04 container
+  and started on Debian 12 and 13 and Ubuntu 22.04 and 24.04 before upload.
+  No AppImage yet, because it would bundle LGPL WebKitGTK that the source
+  offer doesn't cover. No RPM, because rpm rejects the pre-release version.
 
 ## [0.1.0-alpha.2] - unreleased
 

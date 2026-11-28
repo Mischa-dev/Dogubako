@@ -107,13 +107,13 @@ tests.
   (`packaging/release/check-linux-cli.sh`).
 - **Desktop app** and **Docker** builds.
 
-The release builds the Linux app in an Ubuntu 22.04 container
+The release builds the Linux `.deb` in an Ubuntu 22.04 container
 (`packaging/release/build-linux-desktop.sh`), so it runs on that and every
-newer distro, then installs the `.deb` on Debian 12 and 13 and Ubuntu 22.04
-and 24.04, runs the AppImage on Debian 13, Ubuntu 24.04 and Fedora 41, and
-requires a Dogubako window on each (`packaging/release/check-linux-desktop.sh`).
-PR CI runs both on a debug build; the **Alpha test builds** workflow does the
-same with a release build and keeps the files.
+newer distro. Then it installs the package on Debian 12 and 13 and Ubuntu
+22.04 and 24.04 and requires a Dogubako window on each that isn't blank
+(`packaging/release/check-linux-desktop.sh`). PR CI runs both on a debug
+build; the **Alpha test builds** workflow does the same with a release build
+and keeps the `.deb`.
 
 Tagging `v*` runs `.github/workflows/release.yml`, which builds draft desktop
 releases for all three platforms and CLI binaries.

@@ -200,7 +200,7 @@ jobs:
           gh release edit "${{ needs.gate.outputs.tag }}" --notes-file notes.md
 
   desktop-linux:
-    name: Linux app (x86-64 .deb, AppImage)
+    name: Linux app (x86-64 .deb)
     needs: [gate, desktop]   # uploads into the draft release the desktop job created
     runs-on: ubuntu-latest
     permissions:

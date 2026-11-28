@@ -21,8 +21,8 @@ side by side.
 The current release is **0.1.0-alpha.2**, a test build. The desktop app is
 available for **macOS 15 (Sequoia) or newer on Apple silicon**. Installers for
 Windows and Intel Macs aren't part of the alpha; you can
-[build those yourself](/develop/building/#desktop-app-tauri-2). The Linux app
-comes with the next alpha, see [Linux](#linux) below.
+[build those yourself](/develop/building/#desktop-app-tauri-2). For the Linux
+app, see [Linux](#linux) below.
 
 1. Download `Dogubako_0.1.0-alpha.2_aarch64.dmg` from the
    [GitHub release](https://github.com/mischa-dev/dogubako/releases), open it
@@ -36,26 +36,20 @@ comes with the next alpha, see [Linux](#linux) below.
 
 ### Linux
 
-Releases after 0.1.0-alpha.2 also have the app for Linux on x86-64, as a
-`.deb` and an AppImage, on the
-[GitHub release](https://github.com/mischa-dev/dogubako/releases):
-
-| Distro | Package |
-|---|---|
-| Debian 12+, Ubuntu 22.04+, Linux Mint 21+, Pop!_OS 22.04+ | `Dogubako_<version>_amd64.deb` |
-| Fedora 41+ and other distros with glibc 2.35 or newer | `Dogubako_<version>_amd64.AppImage` |
+Starting with the release after 0.1.0-alpha.2, the
+[GitHub release](https://github.com/mischa-dev/dogubako/releases) also has
+the app for Linux on x86-64 as `Dogubako_<version>_amd64.deb`. It installs on
+Debian 12 or newer, Ubuntu 22.04 or newer, and distros based on them (Linux
+Mint 21+, Pop!_OS 22.04+, elementary OS 7+):
 
 ```sh
 sudo apt install ./Dogubako_<version>_amd64.deb   # then start Dogubako from the menu
-# or
-chmod +x Dogubako_<version>_amd64.AppImage && ./Dogubako_<version>_amd64.AppImage
 ```
 
-The `.deb` pulls in WebKitGTK and GTK and recommends the common engines; the
-AppImage brings its own WebKitGTK. Both use the engines installed on the
-system: install them as shown under [Engines](#engines). If the AppImage says
-it needs FUSE, install `libfuse2` (`libfuse2t64` on Ubuntu 24.04) or run it
-with `--appimage-extract-and-run`.
+apt pulls in WebKitGTK and GTK and the recommended engines. The app uses the
+engines installed on the system; add the others as shown under
+[Engines](#engines). On Fedora, Arch and other distros, use the [CLI](#cli) or
+[Docker](#docker), or [build the app](/develop/building/#desktop-app-tauri-2).
 
 ## CLI
 

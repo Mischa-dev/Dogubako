@@ -32,8 +32,8 @@ differs from `site/public/tools.json`, or when the release note's Downloads
 table, the website's download links or the docs alpha page miss (or add)
 an app, CLI, image or file that release.yml builds. A new build target means
 a line in `APP_BUNDLES` / `CLI_TARGETS` in release.py and a download on
-the site. The Linux `.deb` and AppImage are first built for the release
-after 0.1.0-alpha.2, so that bump also adds them to the notes' Downloads
+the site. The Linux `.deb` is first built for the release
+after 0.1.0-alpha.2, so that bump also adds it to the notes' Downloads
 (`release.py bump` scaffolds them), the download page's Linux card and the
 docs alpha page. Open the PR when it passes.
 

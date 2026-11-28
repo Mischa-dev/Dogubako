@@ -215,8 +215,7 @@ APP_BUNDLES = {
         ("macOS, Apple silicon", "Dogubako_{v}_aarch64.dmg", "macOS 15 (Sequoia) or newer", None),
     ],
     "x86_64-unknown-linux-gnu": [
-        ("Linux x86-64, .deb", "Dogubako_{v}_amd64.deb", f"{LINUX_APP} (`sudo apt install ./<file>`)", "0.1.0-alpha.2"),
-        ("Linux x86-64, AppImage", "Dogubako_{v}_amd64.AppImage", f"{LINUX_APP} (`chmod +x`, then run it)", "0.1.0-alpha.2"),
+        ("Linux x86-64", "Dogubako_{v}_amd64.deb", f"{LINUX_APP} (`sudo apt install ./<file>`)", "0.1.0-alpha.2"),
     ],
 }
 CLI_TARGETS = {

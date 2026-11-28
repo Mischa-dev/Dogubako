@@ -1,9 +1,9 @@
 name: Alpha test builds
 
 # Unsigned test builds for trying the alpha before a release: an Apple-silicon
-# DMG with every engine inside (no downloads needed), the Linux .deb and
-# AppImage, and the homelab Docker image. All are smoke-tested and kept as workflow artifacts. Nothing is
-# published, tagged or pushed to a registry.
+# DMG with every engine inside (no downloads needed), the Linux .deb, and the
+# homelab Docker image. All are smoke-tested and kept as workflow artifacts.
+# Nothing is published, tagged or pushed to a registry.
 on:
   workflow_dispatch:
   push:
@@ -86,7 +86,7 @@ jobs:
           compression-level: 0
 
   linux-desktop:
-    name: Test .deb and AppImage (Linux x86-64)
+    name: Test .deb (Linux x86-64)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
