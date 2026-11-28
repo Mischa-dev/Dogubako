@@ -759,8 +759,13 @@ pub fn extensions(m: &ArgMatches, out: &Out) -> i32 {
                         format!("no extension '{id}' with settings in {}", dir.display())
                     })
             } else {
-                dogubako_core::manifest::configure_extension(&dir, id, &changes)
-                    .map_err(|e| e.to_string())
+                dogubako_core::manifest::configure_extension(
+                    &dir,
+                    id,
+                    &changes,
+                    &dogubako_core::policy::FsPolicy::unrestricted(),
+                )
+                .map_err(|e| e.to_string())
             };
             let ext = match ext {
                 Ok(e) => e,

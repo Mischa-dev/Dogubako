@@ -669,6 +669,44 @@ pub async fn fetch_entry(
     Ok(text)
 }
 
+/// The store entry a person reviewed before installing (its version and/or
+/// SHA-256): install refuses once the index no longer matches it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pin {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+}
+
+impl Pin {
+    /// Refuse `e` when it is not the entry this pin was taken from.
+    pub fn check(&self, e: &StoreEntry) -> ToolResult<()> {
+        let changed = |param: &str, now: &str, was: &str| {
+            Err(ToolError::invalid(
+                param,
+                format!(
+                    "'{}' changed in the tool store since it was reviewed ({param} is now {now}, \
+                     reviewed {was}); review it again before installing",
+                    e.id
+                ),
+            ))
+        };
+        if let Some(v) = self.version.as_deref().filter(|v| *v != e.version) {
+            return changed("version", &e.version, v);
+        }
+        if let Some(sha) = self
+            .sha256
+            .as_deref()
+            .filter(|s| !s.eq_ignore_ascii_case(&e.sha256))
+        {
+            let short = |s: &str| format!("{}…", s.get(..12).unwrap_or(s));
+            return changed("sha256", &short(&e.sha256), &short(sha));
+        }
+        Ok(())
+    }
+}
+
 /// Install a store tool through the one-step install (validate, copy, trust,
 /// reload, test) after checking its SHA-256 against the index.
 pub async fn install(
@@ -678,6 +716,19 @@ pub async fn install(
     id: &str,
     replace: bool,
 ) -> ToolResult<ExtensionReport> {
+    install_pinned(engine, ext_dir, index, id, replace, &Pin::default()).await
+}
+
+/// [`install`], refused when the index entry is no longer the one `pin`
+/// names (the version or SHA-256 the person reviewed).
+pub async fn install_pinned(
+    engine: &Engine,
+    ext_dir: &Path,
+    index: &LoadedIndex,
+    id: &str,
+    replace: bool,
+    pin: &Pin,
+) -> ToolResult<ExtensionReport> {
     install_for(
         engine,
         ext_dir,
@@ -685,12 +736,13 @@ pub async fn install(
         id,
         replace,
         APP_VERSION,
+        pin,
         &|_| Ok(()),
     )
     .await
 }
 
-/// [`install`], refused by `allow` after the manifest is fetched and
+/// [`install_pinned`], refused by `allow` after the manifest is fetched and
 /// verified, so callers check the tool's real id and capabilities rather
 /// than the index's summary of them.
 pub async fn install_if(
@@ -698,11 +750,13 @@ pub async fn install_if(
     ext_dir: &Path,
     index: &LoadedIndex,
     id: &str,
+    pin: &Pin,
     allow: &(dyn Fn(&crate::spec::ToolSpec) -> ToolResult<()> + Sync),
 ) -> ToolResult<ExtensionReport> {
-    install_for(engine, ext_dir, index, id, false, APP_VERSION, allow).await
+    install_for(engine, ext_dir, index, id, false, APP_VERSION, pin, allow).await
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn install_for(
     engine: &Engine,
     ext_dir: &Path,
@@ -710,9 +764,11 @@ async fn install_for(
     id: &str,
     replace: bool,
     app: &str,
+    pin: &Pin,
     allow: &(dyn Fn(&crate::spec::ToolSpec) -> ToolResult<()> + Sync),
 ) -> ToolResult<ExtensionReport> {
     let e = entry(index, id)?;
+    pin.check(e)?;
     if let Some(message) = e.unsupported_by(app) {
         return Err(ToolError::Unsupported { message });
     }
@@ -781,7 +837,18 @@ async fn update_for(
     let mut out = vec![];
     for t in targets {
         out.push(
-            match install_for(engine, ext_dir, index, &t, true, app, &|_| Ok(())).await {
+            match install_for(
+                engine,
+                ext_dir,
+                index,
+                &t,
+                true,
+                app,
+                &Pin::default(),
+                &|_| Ok(()),
+            )
+            .await
+            {
                 Ok(r) => r,
                 Err(e) => ExtensionReport {
                     id: t,
@@ -820,6 +887,9 @@ pub struct AvailableTool {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pack: Option<String>,
     pub version: String,
+    /// The store entry's SHA-256 (`source: "store"`), to pin the install to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
     pub permissions: Vec<String>,
     pub requires: Vec<String>,
     pub platforms: Vec<String>,
@@ -847,6 +917,7 @@ pub fn available(
             source: "pack",
             pack: Some(s.pack.clone()),
             version: s.version.clone(),
+            sha256: None,
             permissions: s.permissions.iter().map(|p| p.id().to_string()).collect(),
             requires: s.requires.clone(),
             platforms: s
@@ -871,6 +942,7 @@ pub fn available(
                     source: "store",
                     pack: None,
                     version: e.version.clone(),
+                    sha256: Some(e.sha256.clone()),
                     permissions: e.permissions.clone(),
                     requires: e.requires.clone(),
                     platforms: e.platforms.clone(),
@@ -1029,6 +1101,59 @@ expect = {{ text = "HI" }}
         assert!(is_newer("2", "1.9"));
         assert!(!is_newer("1.0.0", "1.0.0"));
         assert!(!is_newer("1.0.0-beta", "1.0.0"));
+    }
+
+    #[tokio::test]
+    async fn pinned_install_refuses_an_index_that_changed_since_review() {
+        let root = tempfile::tempdir().unwrap();
+        let ext = root.path().join("ext");
+        std::fs::create_dir_all(&ext).unwrap();
+        let eng = engine(&ext);
+        let net = NetPolicy::default();
+        let url = publish(root.path(), "1.0.0");
+        let reviewed = &load_index(&url, &ext, &net).await.unwrap().index.tools[0];
+        let pin = Pin {
+            version: Some(reviewed.version.clone()),
+            sha256: Some(reviewed.sha256.clone()),
+        };
+
+        // The publisher ships a new version between confirm and install.
+        publish(root.path(), "1.1.0");
+        let idx = load_index(&url, &ext, &net).await.unwrap();
+        let err = install_pinned(&eng, &ext, &idx, "text.shout", false, &pin)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "invalid_input");
+        let msg = err.to_string();
+        assert!(msg.contains("changed in the tool store"), "{msg}");
+        assert!(
+            msg.contains("version is now 1.1.0, reviewed 1.0.0"),
+            "{msg}"
+        );
+        assert!(!ext.join("text.shout.toml").exists());
+
+        // Same version, different manifest.
+        publish_text(
+            root.path(),
+            &manifest("1.0.0").replacen("some words", "some words loudly", 1),
+        );
+        let idx = load_index(&url, &ext, &net).await.unwrap();
+        let err = install_pinned(&eng, &ext, &idx, "text.shout", false, &pin)
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("sha256 is now"), "{err}");
+        assert!(!ext.join("text.shout.toml").exists());
+
+        // The entry as it is now installs once reviewed (SHA case is ignored).
+        let e = &idx.index.tools[0];
+        let pin = Pin {
+            version: Some("1.0.0".into()),
+            sha256: Some(e.sha256.to_uppercase()),
+        };
+        let r = install_pinned(&eng, &ext, &idx, "text.shout", false, &pin)
+            .await
+            .unwrap();
+        assert!(r.passed, "{r:?}");
     }
 
     #[tokio::test]
@@ -1295,7 +1420,7 @@ expect = {{ text = "HI" }}
         // An index that understates what the manifest needs.
         assert_eq!(idx.index.tools[0].permissions, ["network"]);
         idx.index.tools[0].permissions.clear();
-        let err = install_if(&eng, &ext, &idx, "text.shout", &|spec| {
+        let err = install_if(&eng, &ext, &idx, "text.shout", &Pin::default(), &|spec| {
             assert_eq!(spec.id, "text.shout");
             if spec.permissions.contains(&crate::spec::Permission::Network) {
                 Err(ToolError::denied("no network"))
@@ -1327,17 +1452,35 @@ expect = {{ text = "HI" }}
             .as_deref()
             .unwrap()
             .contains("needs Dogubako 0.2.0"));
-        let err = install_for(&eng, &ext, &idx, "text.shout", false, "0.1.0", &|_| Ok(()))
-            .await
-            .unwrap_err();
+        let err = install_for(
+            &eng,
+            &ext,
+            &idx,
+            "text.shout",
+            false,
+            "0.1.0",
+            &Pin::default(),
+            &|_| Ok(()),
+        )
+        .await
+        .unwrap_err();
         assert_eq!(err.code(), "unsupported");
         assert!(err.to_string().contains("update Dogubako"), "{err}");
         assert!(!ext.join("text.shout.toml").exists());
 
         // A new enough app installs it; the installed version stays fine.
-        let r = install_for(&eng, &ext, &idx, "text.shout", false, "0.2.0", &|_| Ok(()))
-            .await
-            .unwrap();
+        let r = install_for(
+            &eng,
+            &ext,
+            &idx,
+            "text.shout",
+            false,
+            "0.2.0",
+            &Pin::default(),
+            &|_| Ok(()),
+        )
+        .await
+        .unwrap();
         assert!(r.passed, "{r:?}");
         let t = &annotate_for(&idx.index, &eng, &ext, "0.1.0")[0];
         assert!(t.installed && t.unsupported.is_none());

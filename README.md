@@ -67,7 +67,11 @@ from [Releases](https://github.com/Mischa-dev/Dogubako/releases). The core engin
 into the app's own folder the first time a tool needs them. See
 [docs/ENGINES.md](docs/ENGINES.md).
 
-**Windows, Linux, Intel Macs:** no installer in this alpha yet. Build from source
+**Linux (x86-64):** starting with the release after 0.1.0-alpha.2, a `.deb`
+for Debian 12+, Ubuntu 22.04+ and distros based on them; see
+[Install](https://docs.dogubako.app/start/install/#linux).
+
+**Windows, Intel Macs:** no installer in this alpha yet. Build from source
 (see [docs/BUILD.md](docs/BUILD.md)):
 
 ```sh

@@ -258,7 +258,7 @@ header values may use parameters and settings.
 Values that belong to one installation (a printer queue, a saved location, an
 API key) are declared as `[[settings]]` and used as `{settings.<name>}`; a group
 can also use `when = "settings.<name>"`. Settings take the same fields as
-`[[params]]` (except `file`, `path`, `json` and multi-choice `enum`) plus `secret = true` for text:
+`[[params]]` (except `file` and `json`) plus `secret = true` for text:
 
 ```toml
 [[settings]]
@@ -270,7 +270,48 @@ required = true
 name = "api_key"
 type = "text"
 secret = true
+
+[[settings]]
+name = "library"
+type = "path"
+kind = "dir"
+
+[[settings]]
+name = "formats"
+type = "enum"
+multi = true
+options = [{ value = "pdf", label = "PDF" }, { value = "epub", label = "EPUB" }]
 ```
+
+**Pass secrets through the environment, not arguments.** Any user on the
+machine can read a running program's arguments (`ps`, `/proc`), so put a secret
+in `[command] env` instead of `args`; Dogubako never logs either:
+
+```toml
+[command]
+program = "uploader"
+args = ["--queue", "{settings.queue}"]
+env = { UPLOADER_TOKEN = "{settings.api_key}" }
+```
+
+`env` values take the same placeholders as `args`. Names use letters, digits
+and `_`; the variables Dogubako sets itself (`PATH`, `HOME`, `TMPDIR`, `LD_*`,
+`DYLD_*`, `LANG`, `LC_ALL`, `OMP_THREAD_LIMIT` and the like) cannot be
+overridden.
+
+A **path** setting adds `host_fs_read`. Its value must lie within the host
+folders the installation allows (server `fs_roots`; anywhere on the desktop and
+CLI), checked when it is saved and again before every run, so narrowing the
+roots stops a saved path from being used. The path is mounted into the
+sandbox: read-only, or writable when the tool also declares `host_fs_write`.
+Path settings cannot be sent in an `[http]` request. Manifest `[[tests]]` see
+their own sample files plus the folders their path settings point at.
+
+A **multi-choice enum** stores a list of option values; `{settings.<name>}`
+expands to them joined by commas as one argument (`pdf,epub`), and a
+`when = "settings.<name>"` group is skipped when none is chosen (saving an
+empty selection keeps it empty rather than restoring the default). Stored
+choices a manifest update no longer offers are dropped.
 
 Values are stored **outside the manifest**, in `<extensions>/settings/<id>.toml`
 (secrets in `secrets/<id>.toml`, owner-only on Unix), so editing them keeps the
@@ -282,6 +323,13 @@ Settings → Extensions (desktop, or admins on a server), with
 value from stdin), or
 `PUT /api/v1/extensions/<id>/settings`. Secret values are never echoed back.
 Unknown `{settings.x}` names are rejected when the manifest is parsed.
+
+Dev-slot tools (below) declare settings the same way. On a server only the
+tool's author sees and sets them (`GET /api/v1/extensions/settings` lists what
+the caller may configure; admins see installed extensions there too). A draft's
+values are kept per author, so a new draft never sees values left by another
+tool with its id; they move to the installed tool when it is promoted, after
+which admins manage them.
 
 ### Tests
 
@@ -402,7 +450,7 @@ dogubako store update [id]          # install newer versions
 
 The same is in Settings → Tool store (desktop and server), over HTTP
 (`GET /api/v1/store?q=`, `GET /api/v1/store/installed`,
-`POST /api/v1/store/install {id}`, `POST /api/v1/store/update {id?}`; admin,
+`POST /api/v1/store/install {id, version?, sha256?}` (refused when the entry changed since that version / hash was reviewed), `POST /api/v1/store/update {id?}`; admin,
 installs need `allow_extension_install`) and as desktop commands
 (`store_search`, `store_installed`, `store_install`, `store_update`). The index
 is fetched through the network policy and cached in

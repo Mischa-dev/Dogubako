@@ -167,14 +167,18 @@ impl McpBackend for LocalBackend {
         Ok(self.visible_extensions(id))
     }
 
-    async fn store_install(&self, id: &str) -> Result<ExtensionReport, ToolError> {
+    async fn store_install(
+        &self,
+        id: &str,
+        pin: &dogubako_core::store::Pin,
+    ) -> Result<ExtensionReport, ToolError> {
         use dogubako_core::store;
         self.author_allowed()?;
         let url = store::local_url().ok_or_else(store::disabled_error)?;
         let dir = Self::ext_dir();
         let index = store::load_index(&url, &dir, &self.engine.config.net).await?;
         // Checked against the fetched manifest, not the index's summary.
-        store::install_if(&self.engine, &dir, &index, id, &|spec| {
+        store::install_if(&self.engine, &dir, &index, id, pin, &|spec| {
             if self.permitted(spec) {
                 Ok(())
             } else {

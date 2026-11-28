@@ -143,13 +143,20 @@ pub fn packs(engine: &Engine, m: &ArgMatches, out: &Out) -> i32 {
             "note: {PACKS_ENV} is set and overrides the saved packs"
         ));
     }
+    // Engines the desktop app downloaded: this CLI does not resolve
+    // dependencies from them, but they are what turning a pack off frees.
+    let downloaded = dogubako_core::engines::ManagedEngines::downloaded(
+        dogubako_core::paths::AppDirs::default_local()
+            .data
+            .join("engines"),
+    );
     let unused = if on || overridden {
         vec![]
     } else {
-        engine.unused_downloads()
+        engine.unused_downloads_in(&downloaded)
     };
     let removed = if remove {
-        match engine.remove_unused(None) {
+        match engine.remove_unused_in(&downloaded, None) {
             Ok(r) => r,
             Err(e) => return out.tool_error(&e),
         }

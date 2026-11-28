@@ -732,6 +732,14 @@ pub struct ToolSpec {
     /// Model group: at least one model in this group must be installed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requires_model: Option<String>,
+    /// Dependency ids the tool uses only in some cases (a fallback decoder,
+    /// an opt-in feature). Never needed to run; listed in pack inventories.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub optional_requires: Vec<String>,
+    /// Model groups the tool uses only in some cases, like
+    /// [`ToolSpec::optional_requires`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub optional_models: Vec<String>,
     #[serde(default)]
     pub permissions: Vec<Permission>,
     pub timeout_secs: u64,
@@ -787,6 +795,8 @@ impl ToolSpec {
             platforms: Platform::ALL.to_vec(),
             requires: vec![],
             requires_model: None,
+            optional_requires: vec![],
+            optional_models: vec![],
             permissions: vec![],
             timeout_secs: 120,
             reports_progress: false,
@@ -853,6 +863,24 @@ impl ToolSpec {
     pub fn requires_model(mut self, group: &str) -> Self {
         self.requires_model = Some(group.to_string());
         self.execution = Execution::Model;
+        self
+    }
+    /// Dependencies used only in some cases; unlike [`ToolSpec::requires`]
+    /// they never make the tool unavailable.
+    pub fn optional_requires(mut self, deps: &[&str]) -> Self {
+        for d in deps {
+            if !self.optional_requires.iter().any(|x| x == d) {
+                self.optional_requires.push(d.to_string());
+            }
+        }
+        self
+    }
+    /// A model group used only in some cases (see
+    /// [`ToolSpec::optional_requires`]).
+    pub fn optional_model(mut self, group: &str) -> Self {
+        if !self.optional_models.iter().any(|g| g == group) {
+            self.optional_models.push(group.to_string());
+        }
         self
     }
     pub fn permission(mut self, p: Permission) -> Self {

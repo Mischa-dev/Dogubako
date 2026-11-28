@@ -152,6 +152,20 @@ jobs:
       - name: Glibc floor and smoke test on AlmaLinux 8 and Debian 13
         run: packaging/release/check-linux-cli.sh "${{ steps.build.outputs.bin }}"
 
+  linux-desktop:
+    name: Linux app starts on Debian and Ubuntu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: web
+      - name: Build the .deb in the release container
+        run: packaging/release/build-linux-desktop.sh --debug | tee bundles.txt
+      - name: Install and start them on each supported distro
+        run: packaging/release/check-linux-desktop.sh $(cat bundles.txt)
+
   desktop:
     name: Desktop app (Tauri) check
     needs: web

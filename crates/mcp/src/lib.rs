@@ -19,6 +19,7 @@ use dogubako_core::error::ToolError;
 use dogubako_core::extensions::{ExtensionReport, TestStatus};
 use dogubako_core::schema;
 use dogubako_core::spec::{Category, OutputKind, Permission};
+use dogubako_core::store::Pin;
 use dogubako_core::tool::ProgressFn;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -258,8 +259,9 @@ pub trait McpBackend: Send + Sync {
     async fn extension_status(&self, _id: Option<&str>) -> Result<Vec<ExtensionView>, ToolError> {
         Err(author_denied())
     }
-    /// Install a tool from the configured tool store, SHA-256 checked.
-    async fn store_install(&self, _id: &str) -> Result<ExtensionReport, ToolError> {
+    /// Install a tool from the configured tool store, SHA-256 checked and
+    /// refused when the entry no longer matches `pin`.
+    async fn store_install(&self, _id: &str, _pin: &Pin) -> Result<ExtensionReport, ToolError> {
         Err(author_denied())
     }
     /// Default time a direct tool call waits before returning a job handle.
@@ -352,7 +354,7 @@ fn search_available(
             json!({
                 "id": t.id, "name": t.name, "category": t.category,
                 "description": t.description, "installed": false, "source": t.source,
-                "pack": t.pack, "version": t.version, "permissions": t.permissions,
+                "pack": t.pack, "version": t.version, "sha256": t.sha256, "permissions": t.permissions,
                 "requires": t.requires, "install": install,
             })
         })
@@ -389,8 +391,12 @@ fn author_tools() -> Vec<Value> {
         json!({
             "name": "dogubako_store_install",
             "title": "Install a tool from the store",
-            "description": "Install a tool from the Dogubako tool store by id (find ids with dogubako_search_tools include_available=true). Only entries of the store index are accepted and their manifest must match the index's SHA-256; store tools are reviewed and install as trusted.",
-            "inputSchema": {"type": "object", "properties": {"id": id}, "required": ["id"], "additionalProperties": false},
+            "description": "Install a tool from the Dogubako tool store by id (find ids with dogubako_search_tools include_available=true). Only entries of the store index are accepted and their manifest must match the index's SHA-256; store tools are reviewed and install as trusted. Pass the version and/or sha256 you reviewed to refuse the install if the store entry has changed since.",
+            "inputSchema": {"type": "object", "properties": {
+                "id": id,
+                "version": {"type": "string", "minLength": 1, "description": "Install only if the store entry is still this version"},
+                "sha256": {"type": "string", "minLength": 1, "description": "Install only if the store entry's manifest SHA-256 is still this"}
+            }, "required": ["id"], "additionalProperties": false},
             "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true}
         }),
     ]
@@ -735,10 +741,26 @@ impl McpServer {
                 };
                 Ok(ok_result(text, json!({"extensions": exts})))
             }
-            "dogubako_store_install" => match self.backend.store_install(str_arg("id")?).await {
-                Ok(r) => report_result("Installed", &r),
-                Err(e) => Ok(install_error(&e)),
-            },
+            "dogubako_store_install" => {
+                let pin_arg = |k: &str| match args.get(k) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(v) => v
+                        .as_str()
+                        .filter(|s| !s.trim().is_empty())
+                        .map(|s| Some(s.to_string()))
+                        .ok_or_else(|| {
+                            ToolError::invalid(k, format!("'{k}' must be a non-empty string"))
+                        }),
+                };
+                let pin = Pin {
+                    version: pin_arg("version")?,
+                    sha256: pin_arg("sha256")?,
+                };
+                match self.backend.store_install(str_arg("id")?, &pin).await {
+                    Ok(r) => report_result("Installed", &r),
+                    Err(e) => Ok(install_error(&e)),
+                }
+            }
             _ => Err(ToolError::NotFound { id: name.into() }),
         }
     }
@@ -1189,5 +1211,91 @@ mod progress_tests {
             prev = v;
         }
         assert_eq!(prev, 100.0);
+    }
+}
+
+#[cfg(test)]
+mod store_install_tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Pins(Mutex<Vec<Pin>>);
+
+    #[async_trait::async_trait]
+    impl McpBackend for Pins {
+        fn tools(&self) -> Vec<ToolInfo> {
+            vec![]
+        }
+        fn file_mode(&self) -> &'static str {
+            "id"
+        }
+        async fn run_tool(
+            &self,
+            _: &str,
+            _: Map<String, Value>,
+            _: Option<ProgressFn>,
+            _: Duration,
+        ) -> Result<JobView, ToolError> {
+            unimplemented!()
+        }
+        async fn job(&self, _: &str, _: Duration) -> Result<JobView, ToolError> {
+            unimplemented!()
+        }
+        async fn cancel_job(&self, _: &str) -> Result<JobView, ToolError> {
+            unimplemented!()
+        }
+        async fn upload(&self, _: &str, _: Vec<u8>) -> Result<FileView, ToolError> {
+            unimplemented!()
+        }
+        async fn list_files(&self) -> Result<Vec<FileView>, ToolError> {
+            unimplemented!()
+        }
+        async fn read_file(&self, _: &str, _: u64) -> Result<(FileView, Vec<u8>), ToolError> {
+            unimplemented!()
+        }
+        fn can_author(&self) -> bool {
+            true
+        }
+        async fn store_install(&self, _: &str, pin: &Pin) -> Result<ExtensionReport, ToolError> {
+            self.0.lock().unwrap().push(pin.clone());
+            Err(ToolError::invalid("id", "stop here"))
+        }
+    }
+
+    #[tokio::test]
+    async fn store_install_passes_pins_and_rejects_malformed_ones() {
+        let backend = Arc::new(Pins::default());
+        let server = McpServer::new(backend.clone(), DiscoveryMode::Full, "t");
+        let call = |args: Value| {
+            let server = &server;
+            async move {
+                server
+                    .author_call("dogubako_store_install", args.as_object().unwrap())
+                    .await
+            }
+        };
+        for bad in [
+            json!({"id": "a.b", "version": 1}),
+            json!({"id": "a.b", "sha256": " "}),
+        ] {
+            let err = call(bad).await.unwrap_err();
+            assert_eq!(err.code(), "invalid_input");
+        }
+        assert!(backend.0.lock().unwrap().is_empty());
+        call(json!({"id": "a.b", "version": "1.0.0", "sha256": null}))
+            .await
+            .unwrap();
+        call(json!({"id": "a.b"})).await.unwrap();
+        assert_eq!(
+            *backend.0.lock().unwrap(),
+            vec![
+                Pin {
+                    version: Some("1.0.0".into()),
+                    sha256: None
+                },
+                Pin::default()
+            ]
+        );
     }
 }

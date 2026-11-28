@@ -43,6 +43,17 @@ pub fn store_cmd() -> Command {
                 )
                 .arg(Arg::new("id").required(true))
                 .arg(
+                    Arg::new("expect-version")
+                        .long("expect-version")
+                        .value_name("VERSION")
+                        .help("Refuse to install unless the store entry is this version"),
+                )
+                .arg(
+                    Arg::new("sha256").long("sha256").value_name("SHA256").help(
+                        "Refuse to install unless the store entry's manifest has this SHA-256",
+                    ),
+                )
+                .arg(
                     Arg::new("yes")
                         .long("yes")
                         .short('y')
@@ -132,7 +143,11 @@ pub async fn run(m: &ArgMatches, out: &Out) -> i32 {
                 && store::annotate(&index.index, &engine, &dir)
                     .iter()
                     .any(|t| t.entry.id == *id && t.installed);
-            match store::install(&engine, &dir, &index, id, replace).await {
+            let pin = store::Pin {
+                version: s.get_one::<String>("expect-version").cloned(),
+                sha256: s.get_one::<String>("sha256").cloned(),
+            };
+            match store::install_pinned(&engine, &dir, &index, id, replace, &pin).await {
                 Ok(r) => print_report(out, &r),
                 Err(e) => print_report(
                     out,

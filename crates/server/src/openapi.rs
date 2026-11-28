@@ -339,6 +339,15 @@ pub fn spec(engine: &Engine) -> Value {
         ),
     );
     add(
+        "/api/v1/extensions/settings",
+        "get",
+        op(
+            "Extension settings the caller may configure: trusted extensions for admins, dev-slot drafts for their author. Returns {settings: [{id, name, dev, settings}]}; secret values are never returned, only whether they are set",
+            "admin",
+            json!({}),
+        ),
+    );
+    add(
         "/api/v1/extensions/install",
         "post",
         op(
@@ -396,7 +405,7 @@ pub fn spec(engine: &Engine) -> Value {
         "/api/v1/store/install",
         "post",
         op(
-            "Install a store tool by id: refuses a manifest whose SHA-256 differs from the index, then validates, trusts, reloads and tests it. Body {id} (admin; needs allow_extension_install)",
+            "Install a store tool by id: refuses a manifest whose SHA-256 differs from the index, then validates, trusts, reloads and tests it. Body {id, version?, sha256?}: version and sha256 pin the entry the admin reviewed and refuse (400) when the index has changed since (admin; needs allow_extension_install)",
             "admin",
             json!({}),
         ),
