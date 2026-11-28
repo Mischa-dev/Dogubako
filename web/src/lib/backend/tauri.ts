@@ -206,8 +206,8 @@ export class TauriBackend implements Backend {
 
   async downloadArtifact(a: Artifact) {
     if (!a.path) return;
-    const { save } = await import('@tauri-apps/plugin-dialog');
-    const dest = await save({ defaultPath: a.name });
+    // Not the dialog plugin's `save`: on Linux it leaks an X11 connection per call.
+    const dest = await invoke<string | null>('pick_save_path', { defaultName: a.name });
     if (dest) await invoke('save_artifact', { src: a.path, dest });
   }
 
