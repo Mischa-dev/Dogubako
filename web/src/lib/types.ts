@@ -283,7 +283,8 @@ export interface AdminConfig {
 /** An extension setting (Settings → Extensions). Secret values are never sent back. */
 export type ExtensionSetting = ParamSpec & { secret: boolean; set: boolean; value?: unknown };
 
-export interface ExtensionSettings { id: string; name: string; settings: ExtensionSetting[] }
+/** `dev`: a dev-slot draft, shown on a server only to its author. */
+export interface ExtensionSettings { id: string; name: string; dev?: boolean; settings: ExtensionSetting[] }
 
 /** A tool that is not installed here: a built-in of a turned-off pack, or a store tool. */
 export interface AvailableTool {

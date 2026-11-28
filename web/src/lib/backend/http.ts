@@ -328,7 +328,7 @@ export class HttpBackend implements Backend {
     return () => source.close();
   }
   extensions() { return this.get<{ extensions: any[]; dir?: string; settings?: ExtensionSettings[] }>('/extensions'); }
-  async extensionSettings() { return (await this.extensions()).settings ?? []; }
+  async extensionSettings() { return (await this.get<{ settings: ExtensionSettings[] }>('/extensions/settings')).settings; }
   configureExtension(id: string, values: Record<string, unknown>) {
     return this.request<ExtensionSettings>('PUT', `/extensions/${encodeURIComponent(id)}/settings`, values);
   }

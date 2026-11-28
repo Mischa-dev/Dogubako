@@ -462,18 +462,23 @@ export function Extensions() {
   const { backend, isAdmin, isServer } = useApp();
   const [list, setList] = useState<ExtensionSettings[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const canEdit = !isServer || isAdmin;
+  const admin = !isServer || isAdmin;
+  // Non-admins on a server still set up the dev tools they installed themselves.
   const load = useCallback(async () => {
     if (!backend.extensionSettings) { setList([]); return; }
-    try { setList(await backend.extensionSettings()); setErr(null); } catch (e) { setErr(errorText(e)); }
-  }, [backend]);
-  useEffect(() => { if (canEdit) void load(); }, [load, canEdit]);
+    try {
+      const all = await backend.extensionSettings();
+      setList(admin ? all : all.filter((x) => x.dev));
+      setErr(null);
+    } catch (e) { setErr(errorText(e)); }
+  }, [backend, admin]);
+  useEffect(() => { void load(); }, [load]);
   return (
     <Section title="Extensions" description="Settings for extension tools on this installation. They are stored outside the manifest, so changing them keeps the tool trusted and sharing a manifest never shares them.">
-      {!canEdit && <Callout tone="info">Only administrators can change extension settings.</Callout>}
+      {!admin && <Callout tone="info">Only administrators can change extension settings. Dev tools you installed yourself are listed here for you to set up.</Callout>}
       {err && <Callout tone="danger">{err}</Callout>}
-      {canEdit && !list && !err && <Spinner />}
-      {list && !list.length && <p className="muted">No installed extension declares settings.</p>}
+      {!list && !err && <Spinner />}
+      {admin && list && !list.length && <p className="muted">No installed extension declares settings.</p>}
       {list?.map((ext) => (
         <ExtensionForm key={ext.id} ext={ext} onSaved={(next) => { setList((l) => l?.map((x) => (x.id === next.id ? next : x)) ?? null); notifyToolsChanged(); }} />
       ))}
@@ -483,8 +488,11 @@ export function Extensions() {
 
 function initialValue(s: ExtensionSetting): unknown {
   if (s.secret) return '';
+  if (s.type === 'enum' && s.multi) return Array.isArray(s.value) ? s.value : [];
   return s.value ?? (s.type === 'boolean' ? undefined : '');
 }
+
+const same = (a: unknown, b: unknown) => (Array.isArray(a) || Array.isArray(b) ? JSON.stringify(a) === JSON.stringify(b) : a === b);
 
 function ExtensionForm({ ext, onSaved }: { ext: ExtensionSettings; onSaved: (e: ExtensionSettings) => void }) {
   const { backend } = useApp();
@@ -493,7 +501,7 @@ function ExtensionForm({ ext, onSaved }: { ext: ExtensionSettings; onSaved: (e: 
   const [saving, setSaving] = useState(false);
   useEffect(() => setValues(init), [init]);
   // Only changed values are sent; an empty secret field keeps the stored secret, null clears it.
-  const changes = Object.fromEntries(ext.settings.filter((s) => (s.secret ? values[s.name] !== '' : values[s.name] !== init[s.name])).map((s) => [s.name, values[s.name]]));
+  const changes = Object.fromEntries(ext.settings.filter((s) => (s.secret ? values[s.name] !== '' : !same(values[s.name], init[s.name]))).map((s) => [s.name, values[s.name]]));
   const dirty = Object.keys(changes).length > 0;
   const save = async (body: Record<string, unknown>) => {
     if (!backend.configureExtension) return;
@@ -510,6 +518,7 @@ function ExtensionForm({ ext, onSaved }: { ext: ExtensionSettings; onSaved: (e: 
           <span className="setting-desc mono">{ext.id}</span>
         </div>
         <div className="setting-control">
+          {ext.dev && <Badge tone="neutral">Dev</Badge>}
           {unset.length ? <Badge tone="warn">Needs setup</Badge> : <Badge tone="success">Ready</Badge>}
         </div>
       </div>
@@ -520,6 +529,19 @@ function ExtensionForm({ ext, onSaved }: { ext: ExtensionSettings; onSaved: (e: 
           <Row key={s.name} label={`${s.label}${s.required ? ' *' : ''}`} desc={s.description || undefined} htmlFor={id}>
             {s.type === 'boolean' ? (
               <Switch id={id} checked={!!v} onChange={(b) => set(s.name, b)} />
+            ) : s.type === 'enum' && s.multi ? (
+              <div id={id} className="chips" role="group" aria-label={s.label}>
+                {s.options.map((o) => {
+                  const arr = Array.isArray(v) ? (v as string[]) : [];
+                  const on = arr.includes(o.value);
+                  return (
+                    <label key={o.value} className={cx('chip', on && 'is-on')}>
+                      <input type="checkbox" checked={on} onChange={() => set(s.name, on ? arr.filter((x) => x !== o.value) : s.options.map((x) => x.value).filter((x) => x === o.value || arr.includes(x)))} />
+                      <span>{o.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
             ) : s.type === 'enum' ? (
               <select id={id} className="input" value={String(v ?? '')} onChange={(e) => set(s.name, e.target.value)}>
                 <option value="">—</option>
@@ -533,7 +555,7 @@ function ExtensionForm({ ext, onSaved }: { ext: ExtensionSettings; onSaved: (e: 
             ) : s.type === 'text' && s.multiline ? (
               <textarea id={id} className="input" rows={3} value={String(v ?? '')} placeholder={s.default != null ? String(s.default) : ''} onChange={(e) => set(s.name, e.target.value)} />
             ) : (
-              <input id={id} className="input" type={s.type === 'integer' || s.type === 'number' ? 'number' : 'text'} step={s.type === 'number' ? 'any' : undefined} value={String(v ?? '')} placeholder={s.default != null ? String(s.default) : ''} onChange={(e) => set(s.name, e.target.value)} />
+              <input id={id} className="input" type={s.type === 'integer' || s.type === 'number' ? 'number' : 'text'} step={s.type === 'number' ? 'any' : undefined} value={String(v ?? '')} placeholder={s.default != null ? String(s.default) : s.type === 'path' ? (s.kind === 'dir' ? 'Folder path on this machine' : 'Path on this machine') : ''} onChange={(e) => set(s.name, e.target.value)} />
             )}
           </Row>
         );
