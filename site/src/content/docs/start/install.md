@@ -20,8 +20,9 @@ side by side.
 
 The current release is **0.1.0-alpha.2**, a test build. The desktop app is
 available for **macOS 15 (Sequoia) or newer on Apple silicon**. Installers for
-Windows, Linux and Intel Macs aren't part of the alpha; you can
-[build those yourself](/develop/building/#desktop-app-tauri-2).
+Windows and Intel Macs aren't part of the alpha; you can
+[build those yourself](/develop/building/#desktop-app-tauri-2). For the Linux
+app, see [Linux](#linux) below.
 
 1. Download `Dogubako_0.1.0-alpha.2_aarch64.dmg` from the
    [GitHub release](https://github.com/mischa-dev/dogubako/releases), open it
@@ -32,6 +33,23 @@ Windows, Linux and Intel Macs aren't part of the alpha; you can
 3. That's it: the common engines (FFmpeg, qpdf, Poppler, ExifTool and 7-Zip)
    are inside the app, and the bigger ones download with one click the first
    time a tool needs them. See [Engines](#engines) below.
+
+### Linux
+
+Starting with the release after 0.1.0-alpha.2, the
+[GitHub release](https://github.com/mischa-dev/dogubako/releases) also has
+the app for Linux on x86-64 as `Dogubako_<version>_amd64.deb`. It installs on
+Debian 12 or newer, Ubuntu 22.04 or newer, and distros based on them (Linux
+Mint 21+, Pop!_OS 22.04+, elementary OS 7+):
+
+```sh
+sudo apt install ./Dogubako_<version>_amd64.deb   # then start Dogubako from the menu
+```
+
+apt pulls in WebKitGTK and GTK and the recommended engines. The app uses the
+engines installed on the system; add the others as shown under
+[Engines](#engines). On Fedora, Arch and other distros, use the [CLI](#cli) or
+[Docker](#docker), or [build the app](/develop/building/#desktop-app-tauri-2).
 
 ## CLI
 
@@ -45,8 +63,9 @@ cargo install --path crates/cli
 ```
 
 Each release also has standalone CLI binaries for Linux (x86-64), macOS
-(Apple silicon) and Windows (x86-64), plus `SHA256SUMS.txt`. Put the binary on
-your `PATH` and check it:
+(Apple silicon) and Windows (x86-64), plus `SHA256SUMS.txt`. The Linux binary
+needs glibc 2.28 or newer: Debian 10+, Ubuntu 20.04+, RHEL / AlmaLinux /
+Rocky 8+ and Fedora 29+. Put the binary on your `PATH` and check it:
 
 ```sh
 dogubako --version

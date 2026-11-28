@@ -8,6 +8,11 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Added
 
+- **Linux desktop app**: each release now has `Dogubako_<version>_amd64.deb`
+  for Debian 12+ and Ubuntu 22.04+. It is built in an Ubuntu 22.04 container
+  and started on Debian 12 and 13 and Ubuntu 22.04 and 24.04 before upload.
+  No AppImage yet, because it would bundle LGPL WebKitGTK that the source
+  offer doesn't cover. No RPM, because rpm rejects the pre-release version.
 - **Official tool store**: reviewed tools that aren't built in, installed from
   `https://docs.dogubako.app/store/index.json` after checking each manifest's
   SHA-256. Settings → Tool store (search, Install, Update), `dogubako store
