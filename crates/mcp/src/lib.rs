@@ -19,6 +19,7 @@ use dogubako_core::error::ToolError;
 use dogubako_core::extensions::{ExtensionReport, TestStatus};
 use dogubako_core::schema;
 use dogubako_core::spec::{Category, OutputKind, Permission};
+use dogubako_core::store::Pin;
 use dogubako_core::tool::ProgressFn;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -258,8 +259,9 @@ pub trait McpBackend: Send + Sync {
     async fn extension_status(&self, _id: Option<&str>) -> Result<Vec<ExtensionView>, ToolError> {
         Err(author_denied())
     }
-    /// Install a tool from the configured tool store, SHA-256 checked.
-    async fn store_install(&self, _id: &str) -> Result<ExtensionReport, ToolError> {
+    /// Install a tool from the configured tool store, SHA-256 checked and
+    /// refused when the entry no longer matches `pin`.
+    async fn store_install(&self, _id: &str, _pin: &Pin) -> Result<ExtensionReport, ToolError> {
         Err(author_denied())
     }
     /// Default time a direct tool call waits before returning a job handle.
@@ -389,8 +391,12 @@ fn author_tools() -> Vec<Value> {
         json!({
             "name": "dogubako_store_install",
             "title": "Install a tool from the store",
-            "description": "Install a tool from the Dogubako tool store by id (find ids with dogubako_search_tools include_available=true). Only entries of the store index are accepted and their manifest must match the index's SHA-256; store tools are reviewed and install as trusted.",
-            "inputSchema": {"type": "object", "properties": {"id": id}, "required": ["id"], "additionalProperties": false},
+            "description": "Install a tool from the Dogubako tool store by id (find ids with dogubako_search_tools include_available=true). Only entries of the store index are accepted and their manifest must match the index's SHA-256; store tools are reviewed and install as trusted. Pass the version and/or sha256 you reviewed to refuse the install if the store entry has changed since.",
+            "inputSchema": {"type": "object", "properties": {
+                "id": id,
+                "version": {"type": "string", "description": "Install only if the store entry is still this version"},
+                "sha256": {"type": "string", "description": "Install only if the store entry's manifest SHA-256 is still this"}
+            }, "required": ["id"], "additionalProperties": false},
             "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true}
         }),
     ]
@@ -735,10 +741,16 @@ impl McpServer {
                 };
                 Ok(ok_result(text, json!({"extensions": exts})))
             }
-            "dogubako_store_install" => match self.backend.store_install(str_arg("id")?).await {
-                Ok(r) => report_result("Installed", &r),
-                Err(e) => Ok(install_error(&e)),
-            },
+            "dogubako_store_install" => {
+                let pin = Pin {
+                    version: str_arg("version").ok().map(String::from),
+                    sha256: str_arg("sha256").ok().map(String::from),
+                };
+                match self.backend.store_install(str_arg("id")?, &pin).await {
+                    Ok(r) => report_result("Installed", &r),
+                    Err(e) => Ok(install_error(&e)),
+                }
+            }
             _ => Err(ToolError::NotFound { id: name.into() }),
         }
     }

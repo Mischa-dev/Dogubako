@@ -18,7 +18,8 @@ export interface AppState {
   docs: { doc: SearchDoc; item: ToolInfo }[];
   isServer: boolean;
   isAdmin: boolean;
-  reloadTools: () => Promise<void>;
+  /** Refetch the tool list; resolves to the refreshed tools. */
+  reloadTools: () => Promise<ToolInfo[]>;
   refreshMe: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -73,8 +74,10 @@ export function AppProvider(props: {
 
   const reloadTools = useCallback(async () => {
     const [t, c] = await Promise.all([backend.listTools(), backend.listCategories().catch(() => null)]);
-    setTools(t.map(normalizeTool));
+    const fresh = t.map(normalizeTool);
+    setTools(fresh);
     setApiCats(c);
+    return fresh;
   }, [backend]);
 
   const refreshMe = useCallback(async () => {

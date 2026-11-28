@@ -2147,13 +2147,31 @@ async fn store_search_install_and_update_over_http() {
     assert_eq!(r.body["index"]["offline"], false);
     assert_eq!(r.body["tools"][0]["id"], "text.ext_shout");
     assert_eq!(r.body["tools"][0]["installed"], false);
+    let sha = r.body["tools"][0]["sha256"].as_str().unwrap().to_string();
+
+    // The admin reviewed another version than the index has now: refused.
+    let r = call(
+        &t.app,
+        Method::POST,
+        "/api/v1/store/install",
+        &h,
+        Some(json!({"id": "text.ext_shout", "version": "0.9.0", "sha256": sha})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{:?}", r.body);
+    assert!(r.body["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("changed in the tool store"));
+    let r = call(&t.app, Method::GET, "/api/v1/store/installed", &h, None).await;
+    assert_eq!(r.body["tools"], json!([]));
 
     let r = call(
         &t.app,
         Method::POST,
         "/api/v1/store/install",
         &h,
-        Some(json!({"id": "text.ext_shout"})),
+        Some(json!({"id": "text.ext_shout", "version": "1.0.0", "sha256": sha})),
     )
     .await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
