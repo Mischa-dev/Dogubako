@@ -248,7 +248,10 @@ expect = { text = "Queued, job Office-12", json = { "$.job_id" = "Office-12" } }
 ```
 
 `expect` checks `text`, `contains`, `json` paths, `files` or
-`error = "<code>"`. A test whose tool is unavailable here is reported
+`error = "<code>"`, and with a recorded `http` response the request `url`
+(exact) or `url_contains`. A tool that takes a folder gets a sample one from
+`dirs = { root = { "a.txt" = "...", sub = { "b.txt" = "" } } }`, created in
+the test's temp dir. A test whose tool is unavailable here is reported
 `skipped`, never passed. The full reference is
 [`docs/TOOL_DEVELOPMENT.md`](https://github.com/mischa-dev/dogubako/blob/main/docs/TOOL_DEVELOPMENT.md#declarative-extensions).
 

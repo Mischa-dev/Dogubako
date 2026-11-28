@@ -14,6 +14,12 @@ campaign are added here as they merge.
 
 ### Added
 
+- **Manifest tests check folders and request URLs**: `[[tests]]` can create a
+  sample folder for a text or folder parameter with `dirs = { root = { "a.txt"
+  = "..." } }` (inside the test's temp dir; other host paths stay refused), and
+  tests with a recorded HTTP response can assert the request with
+  `expect.url` or `url_contains`. The store's Weather tool now checks its saved
+  and overridden location, units and days.
 - **Agent skill for adding tools**: `dogubako skill` prints a short `SKILL.md`
   that takes an agent from "I want my agents to do X" to a working tool: it
   checks installed tools, packs and the store first, then writes a manifest
