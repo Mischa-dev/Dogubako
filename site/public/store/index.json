@@ -65,7 +65,7 @@
       ],
       "category": "system",
       "version": "1.0.1",
-      "sha256": "b02c05a76b28f96bbe4cdcc60a616cc58f749f1521bb280d1e34f7d31f88188d",
+      "sha256": "4b43405bcceef0a5d8ae5cc713a9a5399cc0047e448daf8f31efa5adde28a169",
       "permissions": [
         "network"
       ],

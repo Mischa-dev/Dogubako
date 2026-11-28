@@ -6,9 +6,9 @@ description = "Send a PDF to a CUPS printer queue. Returns the job ID once the j
 version = "1.0.1"
 min_dogubako = "0.1.0-alpha.3"
 keywords = ["print", "printer", "cups", "lp", "pdf", "paper"]
-# lp reaches the host's CUPS server (/etc/cups/client.conf, else
-# localhost:631) inside the sandbox; CUPS traffic is outside the destination
-# policy.
+# lp reaches the host's CUPS server (/etc/cups/client.conf, else the local
+# cupsd socket or localhost:631) inside the sandbox; CUPS traffic is outside
+# the destination policy.
 permissions = ["network"]
 platforms = ["linux", "macos"]
 requires = ["cups"]
