@@ -620,7 +620,6 @@ fn gif_frames() -> Arc<dyn Tool> {
         "Extract Animation Frames",
         Category::Image,
     )
-    .optional_requires(&["imagemagick"])
     .describe(
         "Extract the frames of an animated GIF, WebP or APNG as PNG images, with their delays",
     )

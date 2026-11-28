@@ -72,7 +72,6 @@ fn svg_to_raster() -> Arc<dyn Tool> {
         "SVG to PNG/JPEG/WebP",
         Category::Image,
     )
-    .optional_requires(&["imagemagick"])
     .describe("Rasterize SVG files to PNG, JPEG, WebP or other formats at any size or scale")
     .keywords(&["svg", "rasterize", "png", "vector", "render", "export"])
     .param(

@@ -110,6 +110,7 @@ pub fn parse_tsv(tsv: &str, min_conf: f64) -> (String, Vec<Value>, Option<f64>) 
 
 fn ocr() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.ocr", "Extract Text (OCR)", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Recognize text in images with Tesseract OCR: plain text, word boxes with confidence, TSV or hOCR")
         .keywords(&["ocr", "text recognition", "extract text", "scan", "tesseract", "image to text", "read text"])
         .param(image_param())
@@ -197,6 +198,8 @@ fn ocr() -> Arc<dyn Tool> {
 
 fn remove_background() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.remove_background", "Remove Background", Category::Image)
+        .optional_requires(&["imagemagick"])
+        .optional_model("rembg")
         .describe("Cut out the subject and make the background transparent using local rembg (U²-Net / IS-Net models)")
         .keywords(&["remove background", "background eraser", "cutout", "transparent", "rembg", "remove bg", "segmentation"])
         .param(images_param())
