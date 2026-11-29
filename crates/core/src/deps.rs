@@ -447,6 +447,20 @@ impl DepRegistry {
         self.probes.write().unwrap().clear();
     }
 
+    /// Forget detected programs whose file is gone, so they are looked up
+    /// again; the rest stay cached.
+    pub fn forget_missing(&self) {
+        let gone = |p: &Path| !p.exists();
+        self.cache
+            .write()
+            .unwrap()
+            .retain(|_, s| !s.path.as_deref().is_some_and(gone));
+        self.probes
+            .write()
+            .unwrap()
+            .retain(|k, _| !k.split_once(':').is_some_and(|(_, p)| gone(Path::new(p))));
+    }
+
     #[cfg(test)]
     pub(crate) fn is_cached(&self, id: &str) -> bool {
         self.cache.read().unwrap().contains_key(id)
@@ -981,6 +995,21 @@ mod fallback_tests {
 #[cfg(test)]
 mod managed_tests {
     use super::*;
+
+    #[test]
+    fn forget_missing_drops_only_deleted_programs() {
+        let t = tempfile::tempdir().unwrap();
+        let bin = t.path().join(exe_name("qpdf"));
+        std::fs::write(&bin, b"").unwrap();
+        let reg = DepRegistry::new(vec![t.path().to_path_buf()]);
+        assert_eq!(reg.status("qpdf").path, Some(bin.clone()));
+        reg.forget_missing();
+        assert!(reg.is_cached("qpdf"), "still on disk");
+        std::fs::remove_file(&bin).unwrap();
+        reg.forget_missing();
+        assert!(!reg.is_cached("qpdf"));
+        assert_ne!(reg.status("qpdf").path, Some(bin));
+    }
 
     #[test]
     fn managed_engines_shadow_and_exclude_the_system() {

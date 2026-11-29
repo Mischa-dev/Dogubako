@@ -519,8 +519,8 @@ impl Engine {
     pub fn set_packs(&self, packs: PackSelection) -> ReloadReport {
         let _guard = self.reloading.lock().unwrap();
         *self.packs.write().unwrap() = packs;
-        // Engines may have been installed or removed (CLI cleanup) since detection was cached.
-        self.deps.refresh();
+        // The CLI's cleanup may have deleted engines since they were detected.
+        self.deps.forget_missing();
         let catalog = self.catalog().filtered(|_| true);
         let extensions = (*self.extensions()).clone();
         self.swap(catalog, extensions)
@@ -1723,14 +1723,8 @@ mod tests {
             e.sync_packs_from(&file).is_none(),
             "missing file = every pack"
         );
-        e.deps.status("imagemagick");
-        assert!(e.deps.is_cached("imagemagick"));
         PackSelection::only(["image"]).save(&file).unwrap();
         let r = e.sync_packs_from(&file).unwrap();
-        assert!(
-            !e.deps.is_cached("imagemagick"),
-            "engines may have been removed"
-        );
         assert_eq!(r.removed, vec!["text.upper"]);
         assert_eq!(
             e.not_installed("text.upper").unwrap().code(),
