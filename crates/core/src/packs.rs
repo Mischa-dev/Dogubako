@@ -189,6 +189,16 @@ pub struct PackEngine {
     pub name: String,
 }
 
+/// One engine or model download behind a pack's sizes.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct PackDownload {
+    /// `engine` or `model`.
+    pub kind: &'static str,
+    pub id: String,
+    pub download_bytes: u64,
+    pub disk_bytes: u64,
+}
+
 /// A pack as listed to clients.
 #[derive(Debug, Clone, Serialize)]
 pub struct PackInfo {
@@ -207,6 +217,9 @@ pub struct PackInfo {
     pub download_bytes: u64,
     /// Disk space those downloads take once installed.
     pub disk_bytes: u64,
+    /// The downloads summed in `download_bytes` / `disk_bytes`, so a
+    /// download several packs share can be counted once.
+    pub downloads: Vec<PackDownload>,
 }
 
 /// A downloaded engine or model that no turned-on tool uses any more.
