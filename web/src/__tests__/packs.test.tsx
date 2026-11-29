@@ -6,7 +6,7 @@ import { InstallChoice, ToolsSettings } from '../components/Packs';
 window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
 
 const pack = (id: string, name: string, over: Partial<PackInfo> = {}): PackInfo => ({
-  id, name, description: `${name} tools`, enabled: true, tools: 3, engines: [], models: [], download_bytes: 0, disk_bytes: 0, ...over,
+  id, name, description: `${name} tools`, enabled: true, tools: 3, engines: [], models: [], download_bytes: 0, disk_bytes: 0, downloads: [], ...over,
 });
 const state = (packs: PackInfo[], unused: PacksState['unused'] = []): PacksState => ({ packs, unused, unused_bytes: unused.reduce((a, u) => a + u.bytes, 0) });
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
@@ -30,6 +30,21 @@ describe('Settings → Tools', () => {
     fireEvent.click(screen.getByRole('button', { name: /Delete and free/ }));
     await flush();
     expect(backend.packsCleanup).toHaveBeenCalledWith(['whisper-base']);
+  });
+
+  it('refreshes when packs change elsewhere', async () => {
+    const backend = {
+      packs: vi.fn()
+        .mockResolvedValueOnce(state([pack('audio', 'Audio'), pack('text', 'Text')]))
+        .mockResolvedValueOnce(state([pack('audio', 'Audio', { enabled: false }), pack('text', 'Text')])),
+    } as unknown as Backend;
+    render(<ToolsSettings backend={backend} canManage />);
+    await flush();
+    expect(screen.getByLabelText('Audio pack').getAttribute('aria-checked')).toBe('true');
+    window.dispatchEvent(new Event('dgb:tools-changed'));
+    await flush();
+    expect(backend.packs).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText('Audio pack').getAttribute('aria-checked')).toBe('false');
   });
 
   it('is read-only for non-admins', async () => {
@@ -63,5 +78,17 @@ describe('First-run install choice', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await flush();
     expect(choosePacks).toHaveBeenCalledWith(['text', 'pdf']);
+  });
+
+  it('counts a download two chosen packs share once', () => {
+    const ffmpeg = { kind: 'engine' as const, id: 'ffmpeg', download_bytes: 80 * 1024 * 1024, disk_bytes: 200 * 1024 * 1024 };
+    const whisper = { kind: 'model' as const, id: 'whisper-base', download_bytes: 20 * 1024 * 1024, disk_bytes: 20 * 1024 * 1024 };
+    const sized = state([
+      pack('audio', 'Audio', { downloads: [ffmpeg], download_bytes: ffmpeg.download_bytes }),
+      pack('video', 'Video', { downloads: [ffmpeg, whisper], download_bytes: ffmpeg.download_bytes + whisper.download_bytes }),
+    ]);
+    render(<InstallChoice backend={{ choosePacks: vi.fn() } as unknown as Backend} initial={sized} onDone={() => {}} />);
+    fireEvent.click(screen.getByRole('radio', { name: /Custom/ }));
+    expect(screen.getByText(/up to 100 MB of optional downloads/)).toBeTruthy();
   });
 });

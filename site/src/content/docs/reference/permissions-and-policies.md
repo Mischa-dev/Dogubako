@@ -86,6 +86,17 @@ Network tools on a server also respect `allow_private_network` (off by
 default), which refuses private, loopback, link-local and other non-public
 addresses, including through redirects and DNS rebinding.
 
+That check covers the connections Dogubako's network tools open (HTTP and
+HTTPS requests, Port Checker). The CUPS print tools (`system.print`,
+`system.print_status`) are exempt: `lp` and `lpstat` talk to the host's CUPS
+server (`ServerName` in `/etc/cups/client.conf`, else the local cupsd socket
+or `localhost:631`; with `sandbox = "bwrap"` the socket under `/run` is not
+mounted, so without a `ServerName` they use `localhost:631`; `CUPS_SERVER` and a per-user
+`~/.cups/client.conf` are not passed to tools),
+and which queues and servers a print job may reach is CUPS's own
+configuration. Turn the tools off
+with a policy to keep a role from printing.
+
 ## Token scopes
 
 A token can carry a scope with the same shape as a policy. It can only narrow
