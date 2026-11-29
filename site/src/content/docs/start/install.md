@@ -18,13 +18,14 @@ side by side.
 
 ## Desktop app
 
-The current release is **0.1.0-alpha.2**, a test build. The desktop app is
-available for **macOS 15 (Sequoia) or newer on Apple silicon**. Installers for
+The current release is **0.1.0-alpha.3**, a test build. The desktop app is
+available for **macOS 15 (Sequoia) or newer on Apple silicon** and for
+**Linux on x86-64** (Debian 12+, Ubuntu 22.04+). Installers for
 Windows and Intel Macs aren't part of the alpha; you can
 [build those yourself](/develop/building/#desktop-app-tauri-2). For the Linux
 app, see [Linux](#linux) below.
 
-1. Download `Dogubako_0.1.0-alpha.2_aarch64.dmg` from the
+1. Download `Dogubako_0.1.0-alpha.3_aarch64.dmg` from the
    [GitHub release](https://github.com/mischa-dev/dogubako/releases), open it
    and drag **Dogubako** into **Applications**.
 2. Open Dogubako. If the build isn't signed yet, macOS refuses the first time;
@@ -36,14 +37,13 @@ app, see [Linux](#linux) below.
 
 ### Linux
 
-Starting with the release after 0.1.0-alpha.2, the
-[GitHub release](https://github.com/mischa-dev/dogubako/releases) also has
-the app for Linux on x86-64 as `Dogubako_<version>_amd64.deb`. It installs on
+The [GitHub release](https://github.com/mischa-dev/dogubako/releases) has
+the app for Linux on x86-64 as `Dogubako_0.1.0-alpha.3_amd64.deb`. It installs on
 Debian 12 or newer, Ubuntu 22.04 or newer, and distros based on them (Linux
 Mint 21+, Pop!_OS 22.04+, elementary OS 7+):
 
 ```sh
-sudo apt install ./Dogubako_<version>_amd64.deb   # then start Dogubako from the menu
+sudo apt install ./Dogubako_0.1.0-alpha.3_amd64.deb   # then start Dogubako from the menu
 ```
 
 apt pulls in WebKitGTK and GTK and the recommended engines. The app uses the

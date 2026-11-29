@@ -429,6 +429,7 @@
 .plat.is-you .plat-you { display: inline-block; }
 .dl-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
 .dl-note { padding: 22px 24px; border-radius: 20px; background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--divider); }
+.dl-note:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .dl-note p { margin-top: 8px; font-size: 14.5px; line-height: 1.6; color: var(--text-2); }
 .dl-note b { font-weight: 600; color: var(--text); }
 .follow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 64px); align-items: center; margin-top: clamp(56px, 7vw, 88px); }

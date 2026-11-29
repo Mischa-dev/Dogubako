@@ -8,9 +8,9 @@ as a desktop app, a self-hosted web service, a CLI, an HTTP API and an MCP serve
 
 ---
 
-> **Status: alpha.** The second alpha, `v0.1.0-alpha.2`, is for testers. The
-> desktop build is macOS on Apple silicon (macOS 15+) only, and expect rough
-> edges. See the [release notes](docs/releases/v0.1.0-alpha.2.md) and
+> **Status: alpha.** The third alpha, `v0.1.0-alpha.3`, is for testers. The
+> desktop builds are macOS on Apple silicon (macOS 15+) and a Linux `.deb`
+> (x86-64), and expect rough edges. See the [release notes](docs/releases/v0.1.0-alpha.3.md) and
 > [CHANGELOG](CHANGELOG.md).
 
 Dogubako replaces the dozens of single-purpose utility websites and small apps
@@ -60,16 +60,17 @@ The full, generated list with dependencies and platforms is in
 
 ### Desktop
 
-**macOS (Apple silicon, macOS 15+):** download `Dogubako_0.1.0-alpha.2_aarch64.dmg`
+**macOS (Apple silicon, macOS 15+):** download `Dogubako_0.1.0-alpha.3_aarch64.dmg`
 from [Releases](https://github.com/Mischa-dev/Dogubako/releases). The core engines
 (FFmpeg, qpdf, Poppler, ExifTool, 7-Zip) are inside the app. Heavier ones
 (ImageMagick, Tesseract, Ghostscript, Pandoc, whisper.cpp, Real-ESRGAN) download
 into the app's own folder the first time a tool needs them. See
 [docs/ENGINES.md](docs/ENGINES.md).
 
-**Linux (x86-64):** starting with the release after 0.1.0-alpha.2, a `.deb`
-for Debian 12+, Ubuntu 22.04+ and distros based on them; see
-[Install](https://docs.dogubako.app/start/install/#linux).
+**Linux (x86-64):** download `Dogubako_0.1.0-alpha.3_amd64.deb` for Debian 12+,
+Ubuntu 22.04+ and distros based on them, and install it with
+`sudo apt install ./Dogubako_0.1.0-alpha.3_amd64.deb`. It uses the engines
+installed on the system; see [Install](https://docs.dogubako.app/start/install/#linux).
 
 **Windows, Intel Macs:** no installer in this alpha yet. Build from source
 (see [docs/BUILD.md](docs/BUILD.md)):

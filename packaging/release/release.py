@@ -297,7 +297,7 @@ def release_assets(v: str) -> tuple[list[Asset], list[str]]:
                 errors.append(f"{rel}: job {name} builds an image, but its IMAGE or platforms are not where release.py looks")
                 continue
             assets.append(Asset("Homelab / server", f"{image.group(1)}:{v}",
-                                f"Docker or Podman, {platforms.group(1)}; every engine included"))
+                                f"Docker or Podman, {platforms.group(1)}; every engine except LibreOffice, rembg, Real-ESRGAN and yt-dlp"))
     text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
     if "engine_sources.py" in text:
         assets.append(Asset("Engine sources", f"engine-sources-{v}.tar", "Corresponding source for the GPL/LGPL/AGPL/MPL engines"))
