@@ -15,7 +15,7 @@ them.
 |---|---|---|
 | macOS app | `Dogubako_0.1.0-alpha.3_aarch64.dmg` | Apple silicon, macOS 15 (Sequoia) or newer |
 | Linux app | `Dogubako_0.1.0-alpha.3_amd64.deb` | x86-64, Debian 12+, Ubuntu 22.04+ and distros based on them. Uses the engines installed on the system |
-| Homelab / server | `ghcr.io/mischa-dev/dogubako:0.1.0-alpha.3` | Docker, linux/amd64, every engine except LibreOffice and rembg. Private for now: [build it yourself](/self-hosting/docker/) |
+| Homelab / server | `ghcr.io/mischa-dev/dogubako:0.1.0-alpha.3` | Docker, linux/amd64, every engine except LibreOffice, rembg, Real-ESRGAN and yt-dlp. Private for now: [build it yourself](/self-hosting/docker/) |
 | CLI | `dogubako-<target>` for Linux x86-64, macOS Apple silicon and Windows x86-64 | Uses the engines installed on the system. Linux needs glibc 2.28+ (Debian 10+, Ubuntu 20.04+, RHEL 8+) |
 | Checksums | `SHA256SUMS.txt` | |
 | Engine sources | `engine-sources-0.1.0-alpha.3.tar` | Corresponding source for the GPL, LGPL, AGPL and MPL engines |
