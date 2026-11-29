@@ -38,8 +38,8 @@
         "open-meteo"
       ],
       "category": "data",
-      "version": "1.1.0",
-      "sha256": "7a2f937b1e45a8f7b9e4fe510133f7579dcb15ef4ea170474a3ef75ad18a4f0d",
+      "version": "1.2.0",
+      "sha256": "7236d138214ce0a3f99ab476a571845716ec37e2ebf9c66fc857a4b0ac932042",
       "permissions": [
         "network"
       ],

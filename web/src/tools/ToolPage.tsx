@@ -90,6 +90,7 @@ function ToolPageInner({ tool, jobId, removed }: { tool: ToolInfo; jobId: string
       ) : (
         <GenericTool tool={tool} jobId={jobId} head={head} meta={<ToolMeta tool={tool} />} />
       )}
+      {Special && !staged && <ToolMeta tool={tool} />}
     </div>
   );
 }

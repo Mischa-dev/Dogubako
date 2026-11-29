@@ -496,6 +496,7 @@ fn qr_generate() -> Arc<dyn Tool> {
 
 fn qr_style() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("design.qr_style", "Styled QR Code", Category::Design)
+        .optional_requires(&["imagemagick"])
         .describe("Design branded QR codes: colors, rounded or dot modules, styled eyes and a center logo (uses high error correction)")
         .keywords(&["qr", "qr code", "logo", "branded", "custom", "styled", "dots", "rounded"])
         .params(qr_common_params())
@@ -608,6 +609,7 @@ fn decoded_output(codes: &[Decoded], what: &str) -> ToolResult<ToolOutput> {
 
 fn qr_read() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("dev.qr_read", "QR Code Reader", Category::Dev)
+        .optional_requires(&["imagemagick"])
         .describe("Decode one or more QR codes from an image or screenshot")
         .keywords(&["qr", "scan", "read", "decode", "qr code reader", "scanner"])
         .param(image_param())
@@ -782,6 +784,7 @@ fn barcode_generate() -> Arc<dyn Tool> {
 
 fn barcode_read() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("dev.barcode_read", "Barcode Reader", Category::Dev)
+        .optional_requires(&["imagemagick"])
         .describe("Read 1D and 2D barcodes (EAN, UPC, Code 128/39/93, ITF, Codabar, QR, Data Matrix, PDF417, Aztec) from an image")
         .keywords(&["barcode", "scan", "read", "decode", "ean", "upc", "datamatrix", "pdf417", "scanner"])
         .param(image_param())

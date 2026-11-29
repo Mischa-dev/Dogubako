@@ -215,6 +215,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 600,
    "reports_progress": true,
@@ -516,6 +519,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 600,
    "reports_progress": true,
@@ -655,6 +661,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 600,
    "reports_progress": true,
@@ -816,6 +825,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 900,
    "reports_progress": true,
@@ -899,6 +911,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": false,
@@ -1362,6 +1377,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": true,
@@ -1507,6 +1525,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": true,
@@ -1814,6 +1835,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": true,
@@ -2009,6 +2033,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": true,
@@ -2280,6 +2307,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 600,
    "reports_progress": true,
@@ -2701,6 +2731,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 600,
    "reports_progress": true,
@@ -2905,6 +2938,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 600,
    "reports_progress": true,
@@ -3148,6 +3184,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": true,
@@ -3302,6 +3341,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": true,
@@ -3476,6 +3518,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 900,
    "reports_progress": true,
@@ -3633,6 +3678,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": true,
@@ -3882,6 +3930,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": false,
@@ -4087,6 +4138,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 900,
    "reports_progress": true,
@@ -4645,6 +4699,9 @@
    ],
    "requires": [],
    "requires_model": "face-detection",
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 300,
    "reports_progress": false,
@@ -4844,6 +4901,9 @@
    ],
    "requires": [],
    "requires_model": "face-detection",
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 900,
    "reports_progress": true,
@@ -5018,6 +5078,9 @@
    "requires": [
     "tesseract"
    ],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 600,
    "reports_progress": false,
@@ -5157,6 +5220,12 @@
     "windows"
    ],
    "requires": [
+    "rembg"
+   ],
+   "optional_requires": [
+    "imagemagick"
+   ],
+   "optional_models": [
     "rembg"
    ],
    "permissions": [],
@@ -5316,6 +5385,9 @@
    "requires": [
     "realesrgan"
    ],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 3600,
    "reports_progress": true,
@@ -5408,6 +5480,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": false,
@@ -13909,6 +13984,9 @@
     "ffprobe"
    ],
    "requires_model": "whisper",
+   "optional_models": [
+    "whisper-vad"
+   ],
    "permissions": [],
    "timeout_secs": 21600,
    "reports_progress": true,
@@ -14435,6 +14513,9 @@
     "ffprobe"
    ],
    "requires_model": "whisper",
+   "optional_models": [
+    "whisper-vad"
+   ],
    "permissions": [],
    "timeout_secs": 21600,
    "reports_progress": true,
@@ -15420,6 +15501,14 @@
    ],
    "requires": [
     "ytdlp"
+   ],
+   "optional_requires": [
+    "whisper",
+    "ffmpeg",
+    "ffprobe"
+   ],
+   "optional_models": [
+    "whisper"
    ],
    "permissions": [
     "network"
@@ -23073,6 +23162,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": false,
@@ -23331,6 +23423,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": false,
@@ -30598,6 +30693,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": false,
@@ -31109,6 +31207,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": true,
@@ -31425,6 +31526,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": false,
@@ -31767,6 +31871,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "imagemagick"
+   ],
    "permissions": [],
    "timeout_secs": 120,
    "reports_progress": false,

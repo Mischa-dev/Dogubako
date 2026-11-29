@@ -111,11 +111,13 @@ impl McpBackend for LocalBackend {
     fn not_installed(&self, name: &str) -> Option<ToolError> {
         self.engine.not_installed(name)
     }
-    fn available_tools(&self) -> Vec<dogubako_core::store::AvailableTool> {
-        let ext = dogubako_core::paths::AppDirs::default_local().extensions;
-        let index = dogubako_core::store::local_url()
-            .and_then(|u| dogubako_core::store::cached_index(&u, &ext));
-        dogubako_core::store::available(&self.engine, index.as_ref(), |s| self.permitted(s))
+    async fn available_tools(&self) -> Vec<dogubako_core::store::AvailableTool> {
+        use dogubako_core::store;
+        let index = match store::local_url() {
+            Some(u) => store::index_for_search(&u, &Self::ext_dir(), &self.engine.config.net).await,
+            None => None,
+        };
+        store::available(&self.engine, index.as_ref(), |s| self.permitted(s))
     }
     fn file_mode(&self) -> &'static str {
         "path"
@@ -167,14 +169,18 @@ impl McpBackend for LocalBackend {
         Ok(self.visible_extensions(id))
     }
 
-    async fn store_install(&self, id: &str) -> Result<ExtensionReport, ToolError> {
+    async fn store_install(
+        &self,
+        id: &str,
+        pin: &dogubako_core::store::Pin,
+    ) -> Result<ExtensionReport, ToolError> {
         use dogubako_core::store;
         self.author_allowed()?;
         let url = store::local_url().ok_or_else(store::disabled_error)?;
         let dir = Self::ext_dir();
         let index = store::load_index(&url, &dir, &self.engine.config.net).await?;
         // Checked against the fetched manifest, not the index's summary.
-        store::install_if(&self.engine, &dir, &index, id, &|spec| {
+        store::install_if(&self.engine, &dir, &index, id, pin, &|spec| {
             if self.permitted(spec) {
                 Ok(())
             } else {

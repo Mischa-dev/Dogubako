@@ -549,7 +549,8 @@ pub fn parse_detected(line: &str) -> Option<(String, f64)> {
 }
 
 fn whisper_params(spec: ToolSpec) -> ToolSpec {
-    spec.param(model_param())
+    spec.optional_model("whisper-vad")
+        .param(model_param())
         .param(language_param())
         .param(ParamSpec::boolean("translate").describe("Translate the speech to English"))
         .param(

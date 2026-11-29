@@ -261,3 +261,9 @@ mark.match.alt { background: var(--mark-2); box-shadow: 0 0 0 1px color-mix(in s
 .stale-notice svg { margin-top: 2px; flex: none; }
 .is-stale .result, .is-stale .qr-preview, .is-stale .dash, .is-stale.tool-stage { opacity: 0.45; filter: grayscale(0.6); transition: opacity 160ms var(--ease); }
 .run-msg-error { color: var(--danger); font-weight: 500; }
+
+/* ---------------------------------------------------------------- live note */
+.live-note { flex-basis: 100%; display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; color: var(--text-3); }
+.live-note svg { flex: none; margin-top: 2px; }
+.live-note strong { font-weight: 600; color: var(--text-2); }
+.is-special > .tool-meta { margin-top: 8px; }

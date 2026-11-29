@@ -144,6 +144,7 @@ fn regions_json(faces: &[Face]) -> Vec<Value> {
 
 fn face_detect() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.face_detect", "Detect Faces", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Find faces in a photo locally (SeetaFace model) and return their bounding boxes with an annotated preview")
         .keywords(&["face", "detect", "faces", "find faces", "privacy", "people"])
         .param(image_param())
@@ -174,6 +175,7 @@ fn face_detect() -> Arc<dyn Tool> {
 
 fn face_blur() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.face_blur", "Blur Faces", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Automatically detect and blur, pixelate or black out faces in photos; returns the regions for review")
         .keywords(&["blur faces", "anonymize", "privacy", "pixelate faces", "censor", "gdpr", "redact"])
         .param(images_param())

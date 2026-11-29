@@ -6,6 +6,7 @@
 //! validation, isolated scratch directories, timeouts and cancellation.
 
 use crate::deps::{DepRegistry, Unmet};
+use crate::engines::ManagedEngines;
 use crate::error::{ToolError, ToolResult};
 use crate::models::ModelRegistry;
 use crate::packs::{PackEngine, PackInfo, PackSelection, UnusedDownload};
@@ -547,9 +548,15 @@ impl Engine {
         Ok(self.set_packs(next))
     }
 
-    /// Engines and model groups a tool uses.
+    /// Engines and model groups a tool uses, including the ones it uses
+    /// only in some cases.
     fn uses(spec: &ToolSpec) -> (BTreeSet<String>, BTreeSet<String>) {
-        let mut deps: BTreeSet<String> = spec.requires.iter().cloned().collect();
+        let mut deps: BTreeSet<String> = spec
+            .requires
+            .iter()
+            .chain(&spec.optional_requires)
+            .cloned()
+            .collect();
         for r in spec.params.iter().filter_map(|p| p.requires.as_ref()) {
             deps.insert(match r {
                 Requirement::MagickWrite { .. } => "imagemagick".to_string(),
@@ -557,7 +564,13 @@ impl Engine {
                 Requirement::Program { dependency, .. } => dependency.clone(),
             });
         }
-        (deps, spec.requires_model.iter().cloned().collect())
+        let models = spec
+            .requires_model
+            .iter()
+            .chain(&spec.optional_models)
+            .cloned()
+            .collect();
+        (deps, models)
     }
 
     /// Every built-in pack, with its tool count, state, what it uses and
@@ -618,6 +631,13 @@ impl Engine {
     /// turning a pack off can free. Anything a turned-on tool (or an
     /// extension) uses is never listed.
     pub fn unused_downloads(&self) -> Vec<UnusedDownload> {
+        self.unused_downloads_in(self.deps.managed())
+    }
+
+    /// [`Engine::unused_downloads`] with the downloaded engines of `managed`
+    /// (e.g. [`ManagedEngines::downloaded`] for the desktop app's folder)
+    /// instead of this engine's own.
+    pub fn unused_downloads_in(&self, managed: &ManagedEngines) -> Vec<UnusedDownload> {
         let tools = self.snapshot();
         let (mut used_deps, mut used_models) = (BTreeSet::new(), BTreeSet::new());
         for s in tools.installed.specs() {
@@ -640,13 +660,13 @@ impl Engine {
             off_models.extend(m);
         }
         let mut out = vec![];
-        for e in self.deps.managed().list() {
+        for e in managed.list() {
             if e.tier == "on_demand"
                 && e.installed
                 && e.deps.iter().any(|d| off_deps.contains(d))
                 && !e.deps.iter().any(|d| used_deps.contains(d))
             {
-                let bytes = dir_size(&self.deps.managed().install_root().join(&e.id));
+                let bytes = dir_size(&managed.install_root().join(&e.id));
                 out.push(UnusedDownload {
                     kind: "engine",
                     name: e
@@ -680,15 +700,25 @@ impl Engine {
     /// `None`); ids that a turned-on tool still uses are skipped. Returns
     /// what was removed.
     pub fn remove_unused(&self, ids: Option<&[String]>) -> ToolResult<Vec<UnusedDownload>> {
+        self.remove_unused_in(self.deps.managed(), ids)
+    }
+
+    /// [`Engine::remove_unused`] for the downloaded engines of `managed`
+    /// (see [`Engine::unused_downloads_in`]).
+    pub fn remove_unused_in(
+        &self,
+        managed: &ManagedEngines,
+        ids: Option<&[String]>,
+    ) -> ToolResult<Vec<UnusedDownload>> {
         let mut removed = vec![];
-        for u in self.unused_downloads() {
+        for u in self.unused_downloads_in(managed) {
             if ids.is_some_and(|ids| !ids.contains(&u.id)) {
                 continue;
             }
-            let path = self.deps.managed().install_root().join(&u.id);
+            let path = managed.install_root().join(&u.id);
             let left = match u.kind {
                 "engine" => {
-                    self.deps.managed().remove(&u.id)?;
+                    managed.remove(&u.id)?;
                     dir_size(&path)
                 }
                 _ => {
@@ -1605,6 +1635,97 @@ mod tests {
         assert_eq!(removed, unused);
         assert!(!e.models.is_installed(model.id));
         assert!(e.unused_downloads().is_empty());
+    }
+
+    fn optional_deps_engine() -> Engine {
+        let mut reg = Registry::new();
+        reg.register_all(vec![
+            sync_tool(
+                ToolSpec::new("text.upper", "Upper", Category::Text).describe("upper"),
+                |_c, _p| Ok(ToolOutput::text("A")),
+            ),
+            sync_tool(
+                ToolSpec::new("design.overlay", "Overlay", Category::Design)
+                    .describe("overlay")
+                    .optional_requires(&["imagemagick"]),
+                |_c, _p| Ok(ToolOutput::text("o")),
+            ),
+            sync_tool(
+                ToolSpec::new("speech.transcribe", "Transcribe", Category::Speech)
+                    .describe("transcribe")
+                    .requires(&["whisper"])
+                    .requires_model("whisper")
+                    .optional_model("whisper-vad"),
+                |_c, _p| Ok(ToolOutput::text("t")),
+            ),
+        ]);
+        Engine::new(reg, EngineConfig::local(Environment::Cli), vec![])
+    }
+
+    #[test]
+    fn packs_list_optional_engines_and_models() {
+        let e = optional_deps_engine();
+        let packs = e.packs();
+        let design = packs.iter().find(|p| p.id == "design").unwrap();
+        assert_eq!(
+            design
+                .engines
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>(),
+            ["imagemagick"]
+        );
+        let speech = packs.iter().find(|p| p.id == "speech").unwrap();
+        assert_eq!(speech.models, ["whisper", "whisper-vad"]);
+        let vad = crate::models::recommended_model("whisper-vad").unwrap();
+        let whisper = crate::models::recommended_model("whisper").unwrap();
+        assert_eq!(speech.download_bytes, vad.size_bytes + whisper.size_bytes);
+
+        // Optional dependencies never make a tool unavailable.
+        let spec = e.registry().get("design.overlay").unwrap().spec().clone();
+        assert_eq!(spec.execution, crate::spec::Execution::Native);
+        assert!(spec.requires.is_empty());
+    }
+
+    fn write_downloaded(root: &std::path::Path, id: &str, version: &str, deps: &[&str]) {
+        let dir = root.join(id).join(version);
+        std::fs::create_dir_all(&dir).unwrap();
+        let meta = serde_json::json!({
+            "id": id, "deps": deps, "version": version,
+            "binaries": [], "license": "test",
+        });
+        std::fs::write(dir.join("engine.json"), meta.to_string()).unwrap();
+        std::fs::write(dir.join("payload"), b"1234567").unwrap();
+    }
+
+    #[test]
+    fn unused_downloads_in_cleans_another_apps_engines() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("engines");
+        write_downloaded(&root, "whisper", "1.8.2", &["whisper"]);
+        let downloaded = crate::engines::ManagedEngines::downloaded(root.clone());
+        let mut e = optional_deps_engine();
+        e.models = Arc::new(crate::models::ModelRegistry::new(dir.path().join("models")));
+        assert!(e.unused_downloads().is_empty(), "own engines are disabled");
+        assert!(
+            e.unused_downloads_in(&downloaded).is_empty(),
+            "speech is on"
+        );
+
+        e.set_packs(PackSelection::only(["text", "design"]));
+        let unused = e.unused_downloads_in(&downloaded);
+        assert_eq!(unused.len(), 1);
+        assert_eq!(
+            (unused[0].kind, unused[0].id.as_str()),
+            ("engine", "whisper")
+        );
+        assert!(unused[0].bytes >= 7);
+        let removed = e.remove_unused_in(&downloaded, None).unwrap();
+        assert_eq!(removed, unused);
+        assert!(!root.join("whisper").exists());
+        assert!(crate::engines::ManagedEngines::downloaded(root)
+            .list()
+            .is_empty());
     }
 
     #[test]

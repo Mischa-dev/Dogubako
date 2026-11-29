@@ -9,7 +9,7 @@ import { ArtifactList } from '../../results/Artifacts';
 import { ErrorView } from '../../results/ErrorView';
 import { Warnings } from '../../results/Warnings';
 import { Spinner, cx } from '../../components/ui';
-import { ResetButton } from '../RunBar';
+import { RunBar } from '../RunBar';
 import { StaleNotice } from '../../results/Stale';
 import { qrCapacityError } from '../../lib/qr';
 import type { FileItem, FormErrors, FormValues } from '../../lib/schema';
@@ -48,7 +48,7 @@ export default function Qr({ tool, jobId }: { tool: ToolInfo; jobId?: string | n
     <div className="tool-body tool-live special special-qr">
       <div className="tool-input">
         <ParamForm resetKey={form.resetKey} params={tool.params} values={form.values} errors={form.shownErrors} onChange={form.setValue} idPrefix="qr" />
-        <ResetButton form={form} />
+        <RunBar form={form} label="Run now" live disabled={!tool.availability.available} />
       </div>
       <div className={cx('tool-output', form.stale && 'is-stale')}>
         <StaleNotice stale={form.stale} />

@@ -5,7 +5,8 @@ use crate::engine::{Engine, RunRequest};
 use crate::error::{ToolError, ToolResult};
 use crate::manifest::{
     json_path_get, load_dev_extensions, load_extensions, parse_manifest, sha256_hex, DevAuthors,
-    ExtensionStatus, ManifestTest, SettingsStore, TrustStore, DEV_DIR, LOCAL_AUTHOR,
+    DirEntry, ExtensionStatus, ManifestTest, SettingsStore, TestExpect, TrustStore, DEV_DIR,
+    LOCAL_AUTHOR,
 };
 use crate::params::LocalFileResolver;
 use crate::policy::NetPolicy;
@@ -15,6 +16,7 @@ use crate::spec::ToolSpec;
 use crate::tool::{Tool, ToolOutput};
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -361,9 +363,11 @@ pub fn uninstall(
     let was_trusted = trust.trusted.remove(id).is_some();
     // Drop any ownership entry so a later draft with this id starts fresh;
     // a damaged file only blocks removing a draft.
+    let mut dev_author = None;
     match dev_authors(dir) {
         Ok(mut authors) => {
-            if authors.authors.remove(id).is_some() {
+            dev_author = authors.authors.remove(id);
+            if dev_author.is_some() {
                 authors
                     .save(dir)
                     .map_err(|e| ToolError::failed(format!("saving dev authors: {e}")))?;
@@ -390,6 +394,10 @@ pub fn uninstall(
         .map_err(|e| ToolError::failed(format!("saving trust: {e}")))?;
     if purge {
         SettingsStore::for_extensions(dir).remove(id)?;
+        if !dev_files.is_empty() {
+            let author = dev_author.as_deref().unwrap_or(LOCAL_AUTHOR);
+            SettingsStore::for_dev(dir, author).remove(id)?;
+        }
     }
     crate::store::forget(dir, id);
     engine.reload();
@@ -657,7 +665,9 @@ pub async fn promote(engine: &Engine, dir: &Path, id: &str) -> ToolResult<Extens
             let _ = authors.save(dir);
         }
     };
+    let dev_settings = SettingsStore::for_dev(dir, old_author.as_deref().unwrap_or(LOCAL_AUTHOR));
     let write = (|| -> ToolResult<()> {
+        SettingsStore::for_extensions(dir).adopt(&dev_settings, id)?;
         let tmp = dir.join(format!(".{id}.toml.tmp"));
         std::fs::write(&tmp, &text)
             .and_then(|_| std::fs::rename(&tmp, &target))
@@ -696,6 +706,7 @@ pub async fn promote(engine: &Engine, dir: &Path, id: &str) -> ToolResult<Extens
     r.sha256 = sha;
     r.trusted = true;
     r.loaded = true;
+    let _ = dev_settings.remove(id);
     drop(guard);
     let src = Source {
         dir,
@@ -854,6 +865,54 @@ async fn run_tests(
     out
 }
 
+/// Tests see their own sample files plus the folders path settings point at,
+/// when the engine's policy allows those.
+fn test_roots(
+    engine: &Engine,
+    src: &Source<'_>,
+    spec: &ToolSpec,
+    t: &ManifestTest,
+    work: &Path,
+) -> Vec<PathBuf> {
+    // A test's own `settings` replace the saved ones, as in the run.
+    let stored = match &t.settings {
+        Some(s) => s.clone().into_iter().collect(),
+        None => SettingsStore::for_spec(src.dir, spec).values(&spec.id),
+    };
+    let mut roots = vec![work.to_path_buf()];
+    for p in &spec.settings {
+        if !matches!(p.kind, crate::spec::ParamKind::Path { .. }) {
+            continue;
+        }
+        let v = stored.get(&p.name).or(p.default.as_ref());
+        if let Some(s) = v.and_then(|v| v.as_str()) {
+            if let Ok(path) = engine.config.fs.check(&p.name, Path::new(s)) {
+                roots.push(path);
+            }
+        }
+    }
+    roots
+}
+
+/// Configure extension `id` if `allow` accepts its current entry; the check
+/// and the write happen under the lifecycle lock, so a promote or uninstall
+/// cannot change who owns the tool in between.
+pub fn configure_as<E: From<ToolError>>(
+    dir: &Path,
+    id: &str,
+    changes: &serde_json::Map<String, serde_json::Value>,
+    fs: &FsPolicy,
+    allow: impl FnOnce(&crate::manifest::ExtensionSettings) -> Result<(), E>,
+) -> Result<crate::manifest::ExtensionSettings, E> {
+    let _guard = lifecycle_lock();
+    let entry = crate::manifest::extension_settings(dir)
+        .into_iter()
+        .find(|e| e.id == id)
+        .ok_or_else(|| ToolError::NotFound { id: id.to_string() })?;
+    allow(&entry)?;
+    Ok(crate::manifest::configure_extension(dir, id, changes, fs)?)
+}
+
 async fn run_test(
     engine: &Engine,
     src: &Source<'_>,
@@ -868,13 +927,14 @@ async fn run_test(
         error,
         duration_ms: started.elapsed().as_millis() as u64,
     };
+    let recorded = t.http.as_ref().map(|fixture| fixture.response());
     let tool: Arc<dyn Tool> = if t.http.is_some() || t.settings.is_some() || t.command.is_some() {
         let own = parse_manifest(src.text, src.file)
             .map_err(|e| ToolError::invalid("manifest", e))
             .and_then(|tool| {
-                let tool = tool.with_settings_store(SettingsStore::for_extensions(src.dir));
-                let tool = match &t.http {
-                    Some(fixture) => tool.with_recorded_response(fixture.response()),
+                let tool = tool.with_settings_store(SettingsStore::for_spec(src.dir, spec));
+                let tool = match &recorded {
+                    Some(response) => tool.with_recorded_response(response.clone()),
                     None => tool,
                 };
                 let tool = match &t.command {
@@ -953,8 +1013,31 @@ async fn run_test(
         }
         params.insert(param.clone(), Value::String(path.to_string_lossy().into()));
     }
+    let folders = work.path().join("folders");
+    for (i, (param, entries)) in t.dirs.iter().enumerate() {
+        let name = params
+            .get(param)
+            .and_then(Value::as_str)
+            .unwrap_or(param.as_str())
+            .to_string();
+        if !crate::manifest::plain_name(&name) {
+            return result(
+                TestStatus::Failed,
+                Some(format!("'{name}' is not a plain folder name")),
+            );
+        }
+        // One parent per fixture, so two folders with the same name stay apart.
+        let path = folders.join(i.to_string()).join(name);
+        if let Err(e) = write_sample_dir(&path, entries) {
+            return result(
+                TestStatus::Failed,
+                Some(format!("writing sample folder: {e}")),
+            );
+        }
+        params.insert(param.clone(), Value::String(path.to_string_lossy().into()));
+    }
     // Tests only see their own sample files, never other host paths.
-    let fs = FsPolicy::roots(vec![work.path().to_path_buf()]);
+    let fs = FsPolicy::roots(test_roots(engine, src, spec, t, work.path()));
     let resolver = LocalFileResolver { policy: fs.clone() };
     let run = engine
         .run_tool(
@@ -978,10 +1061,57 @@ async fn run_test(
             return result(TestStatus::Skipped, Some(err.to_string()));
         }
     }
-    match check(t, run.map(|(o, _)| o)) {
+    let urls = recorded.map(|r| r.requests()).unwrap_or_default();
+    let run_error = run.as_ref().err().map(ToString::to_string);
+    let url_check = check_request_url(&t.expect, &urls, run_error.as_deref());
+    match url_check.and_then(|()| check(t, run.map(|(o, _)| o))) {
         Ok(()) => result(TestStatus::Passed, None),
         Err(e) => result(TestStatus::Failed, Some(e)),
     }
+}
+
+/// Create a test's sample folder. Names were checked to be plain when the
+/// manifest was parsed, so every entry stays inside `dir`.
+fn write_sample_dir(dir: &Path, entries: &BTreeMap<String, DirEntry>) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    for (name, entry) in entries {
+        let path = dir.join(name);
+        match entry {
+            DirEntry::File(contents) => std::fs::write(&path, contents)?,
+            DirEntry::Dir(sub) => write_sample_dir(&path, sub)?,
+        }
+    }
+    Ok(())
+}
+
+/// Compare the last request URL of a recorded-response test with
+/// `expect.url` / `expect.url_contains`. `run_error` explains a run that
+/// failed before making its request.
+pub fn check_request_url(
+    e: &TestExpect,
+    requests: &[String],
+    run_error: Option<&str>,
+) -> Result<(), String> {
+    if e.url.is_none() && e.url_contains.is_empty() {
+        return Ok(());
+    }
+    let Some(url) = requests.last() else {
+        return Err(match run_error {
+            Some(err) => format!("expected a request, but the run failed first: {err}"),
+            None => "expected a request, but none was made".into(),
+        });
+    };
+    if let Some(want) = &e.url {
+        if url != want {
+            return Err(format!("expected request URL {want:?}, got {url:?}"));
+        }
+    }
+    for s in &e.url_contains {
+        if !url.contains(s.as_str()) {
+            return Err(format!("request URL does not contain {s:?}: {url:?}"));
+        }
+    }
+    Ok(())
 }
 
 /// Compare a run's result with a test's expectations.
@@ -1286,6 +1416,166 @@ http = { json = {} }
         assert!(r.passed);
     }
 
+    #[tokio::test]
+    async fn http_tests_can_check_the_request_url() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = engine(dir.path());
+        let m = HTTP_M.replacen(
+            "expect = { json = { \"$.temp\" = 21.5 } }",
+            "expect = { json = { \"$.temp\" = 21.5 }, url = \"https://api.example.com/v1/forecast?lat=40.0&q=Boulder\" }\n\
+             [[tests]]\nname = \"contains\"\nparams = { city = \"New York\" }\nsettings = { lat = \"40.7\" }\n\
+             http = { json = { current = { temp = 1 } } }\nexpect = { url_contains = [\"lat=40.7\", \"q=New%20York\"] }\n\
+             [[tests]]\nname = \"wrong url\"\nparams = { city = \"x\" }\nsettings = { lat = \"1\" }\n\
+             http = { json = { current = { temp = 1 } } }\nexpect = { url_contains = [\"lat=2\"] }",
+            1,
+        );
+        let r = install(&e, dir.path(), &m, InstallOptions::default())
+            .await
+            .unwrap();
+        let by_name = |n: &str| r.tests.iter().find(|t| t.name == n).unwrap();
+        assert_eq!(
+            by_name("maps the recorded response").status,
+            TestStatus::Passed,
+            "{:?}",
+            r.tests
+        );
+        assert_eq!(
+            by_name("contains").status,
+            TestStatus::Passed,
+            "{:?}",
+            r.tests
+        );
+        let wrong = by_name("wrong url");
+        assert_eq!(wrong.status, TestStatus::Failed);
+        assert!(
+            wrong.error.as_deref().unwrap().contains("lat=1"),
+            "{wrong:?}"
+        );
+        assert!(!r.passed);
+
+        let no_fixture = M.replacen(
+            "expect = { text = \"hi\", contains = [\"h\"] }",
+            "expect = { url_contains = [\"x\"] }",
+            1,
+        );
+        assert!(parse_manifest(&no_fixture, "x")
+            .map(|_| ())
+            .unwrap_err()
+            .contains("recorded http response"));
+    }
+
+    #[test]
+    fn url_checks_need_a_matching_last_request() {
+        let expect = |toml: &str| -> TestExpect { toml::from_str(toml).unwrap() };
+        let urls = ["https://a.test/?q=1".to_string()];
+        assert!(check_request_url(&expect(""), &[], None).is_ok());
+        assert!(check_request_url(&expect("url = \"https://a.test/?q=1\""), &urls, None).is_ok());
+        assert!(check_request_url(&expect("url = \"https://a.test/?q=2\""), &urls, None).is_err());
+        assert!(check_request_url(&expect("url_contains = [\"q=1\"]"), &urls, None).is_ok());
+        assert!(
+            check_request_url(&expect("url_contains = [\"q=1\", \"z\"]"), &urls, None).is_err()
+        );
+        assert!(
+            check_request_url(&expect("url_contains = [\"q\"]"), &[], None)
+                .unwrap_err()
+                .contains("none was made")
+        );
+        assert!(
+            check_request_url(&expect("url = \"x\""), &[], Some("bad city"))
+                .unwrap_err()
+                .contains("the run failed first: bad city")
+        );
+    }
+
+    const DIR_M: &str = r#"
+[tool]
+id = "text.ext_tree"
+name = "Tree"
+category = "text"
+version = "1.0.0"
+[command]
+program = "ls"
+args = ["-R", "{root}"]
+[output]
+stdout = "text/plain"
+[[params]]
+name = "root"
+type = "path"
+kind = "dir"
+required = true
+"#;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn tests_get_sample_folders_but_no_other_host_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = engine(dir.path());
+        let m = format!(
+            "{DIR_M}\
+             [[tests]]\nname = \"lists the sample folder\"\n\
+             dirs = {{ root = {{ \"a.txt\" = \"x\", sub = {{ \"b.txt\" = \"y\" }} }} }}\n\
+             expect = {{ contains = [\"a.txt\", \"sub\", \"b.txt\"] }}\n\
+             [[tests]]\nname = \"named folder\"\nparams = {{ root = \"photos\" }}\n\
+             dirs = {{ root = {{ \"c.txt\" = \"\" }} }}\nexpect = {{ contains = [\"c.txt\"] }}\n\
+             [[tests]]\nname = \"host path\"\nparams = {{ root = \"{}\" }}\n\
+             expect = {{ error = \"permission_denied\" }}\n",
+            dir.path().display()
+        );
+        let r = install(&e, dir.path(), &m, InstallOptions::default())
+            .await
+            .unwrap();
+        assert!(r.passed, "{:?}", r.tests);
+        assert!(
+            r.tests.iter().all(|t| t.status == TestStatus::Passed),
+            "{:?}",
+            r.tests
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn same_named_sample_folders_stay_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = engine(dir.path());
+        let m = DIR_M.replace("\"{root}\"]", "\"{root}\", \"{other}\"]")
+            + "[[params]]\nname = \"other\"\ntype = \"path\"\nkind = \"dir\"\n\
+               [[tests]]\nparams = { root = \"photos\", other = \"photos\" }\n\
+               dirs = { root = { \"a.txt\" = \"\" }, other = { \"b.txt\" = \"\" } }\n\
+               expect = { contains = [\"0/photos:\\nb.txt\\n\\n\", \"1/photos:\\na.txt\"] }\n";
+        let r = install(&e, dir.path(), &m, InstallOptions::default())
+            .await
+            .unwrap();
+        assert!(r.passed, "{:?}", r.tests);
+    }
+
+    #[test]
+    fn sample_folder_names_stay_inside_the_test_dir() {
+        let with = |t: &str| format!("{DIR_M}[[tests]]\n{t}\n");
+        let err = |t: &str| parse_manifest(&with(t), "x").map(|_| ()).unwrap_err();
+        assert!(
+            parse_manifest(&with("dirs = { root = { a = { \"b.txt\" = \"\" } } }"), "x").is_ok()
+        );
+        for bad in ["..", "../x", "a/b", "a\\\\b", "", ".", "c:x"] {
+            let e = err(&format!(
+                "dirs = {{ root = {{ sub = {{ \"{bad}\" = \"\" }} }} }}"
+            ));
+            assert!(e.contains("plain"), "{bad}: {e}");
+            let e = err(&format!(
+                "params = {{ root = \"{bad}\" }}\ndirs = {{ root = {{}} }}"
+            ));
+            assert!(e.contains("plain folder name"), "{bad}: {e}");
+        }
+        assert!(err("dirs = { nope = {} }").contains("not a text or folder path parameter"));
+        let file_param = DIR_M.replace("type = \"path\"\nkind = \"dir\"", "type = \"file\"");
+        assert!(parse_manifest(
+            &format!("{file_param}[[tests]]\ndirs = {{ root = {{}} }}\n"),
+            "x"
+        )
+        .map(|_| ())
+        .unwrap_err()
+        .contains("not a text or folder path parameter"));
+    }
+
     #[test]
     fn http_fixtures_are_only_for_http_manifests() {
         let cmd = M.replacen("[[tests]]", "[[tests]]\nhttp = { body = \"x\" }", 1);
@@ -1537,6 +1827,59 @@ http = { json = {} }
             u.removed,
             vec!["text.ext_echo.toml", "dev/text.ext_echo.toml"]
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn dev_tool_settings_are_discovered_and_survive_promotion() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let e = engine(dir);
+        let m = M
+            .replace("args = [\"{word}\"]", "args = [\"{settings.queue}\"]")
+            .replace(
+                "[[tests]]\nname = \"says hi\"\nparams = { word = \"hi\" }\nexpect = { text = \"hi\", contains = [\"h\"] }",
+                "[[settings]]\nname = \"queue\"\ntype = \"text\"\nrequired = true\n[[tests]]\nsettings = { queue = \"hi\" }\nexpect = { text = \"hi\" }",
+            );
+        let m = &m[..m.find("[[tests]]\nparams").unwrap()];
+        let r = install_dev(&e, dir, m, "token:t1", InstallOptions::default())
+            .await
+            .unwrap();
+        assert!(r.dev && r.passed, "{r:?}");
+        let found = crate::manifest::extension_settings(dir);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].dev && !found[0].settings[0].set);
+        assert_eq!(found[0].author.as_deref(), Some("token:t1"));
+        let tool = || e.registry().get("text.ext_echo").unwrap().clone();
+        assert!(!e.availability(tool().spec()).available);
+        let changes = serde_json::json!({"queue": "lab"});
+        let changes = changes.as_object().unwrap();
+        let fs = crate::policy::FsPolicy::unrestricted();
+        let saved =
+            crate::manifest::configure_extension(dir, "text.ext_echo", changes, &fs).unwrap();
+        assert!(saved.dev && saved.settings[0].set);
+        assert!(e.availability(tool().spec()).available);
+
+        promote(&e, dir, "text.ext_echo").await.unwrap();
+        assert!(!tool().spec().dev);
+        assert!(e.availability(tool().spec()).available);
+        let found = crate::manifest::extension_settings(dir);
+        assert_eq!(found.len(), 1);
+        assert!(!found[0].dev && found[0].author.is_none());
+        assert_eq!(found[0].settings[0].value, Some(serde_json::json!("lab")));
+
+        // A later draft with this id does not see the values kept for it.
+        uninstall(&e, dir, "text.ext_echo", false).unwrap();
+        install_dev(&e, dir, m, "token:t2", InstallOptions::default())
+            .await
+            .unwrap();
+        let found = crate::manifest::extension_settings(dir);
+        assert!(found[0].dev && !found[0].settings[0].set);
+        assert_eq!(found[0].settings[0].value, None);
+        // Promoting it keeps the draft's (empty) configuration.
+        promote(&e, dir, "text.ext_echo").await.unwrap();
+        let found = crate::manifest::extension_settings(dir);
+        assert!(!found[0].dev && !found[0].settings[0].set);
     }
 
     #[test]

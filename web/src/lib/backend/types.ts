@@ -1,4 +1,4 @@
-import type { AvailableTool, ExtensionReport, ExtensionSettings, StoreResult } from '../types';
+import type { AvailableTool, ExtensionReport, ExtensionSettings, StorePin, StoreResult } from '../types';
 import type {
   Artifact, Category, DepInfo, JobView, Me, ModelDownload, ModelInfo, Status, ToolErrorView, ToolInfo,
 } from '../types';
@@ -93,7 +93,7 @@ export interface Backend {
   /** Tools installed from the store, with their version and available updates. */
   storeInstalled?(): Promise<StoreResult>;
   /** Install a store tool (SHA-256 checked against the index, then trusted and tested). */
-  storeInstall?(id: string): Promise<ExtensionReport>;
+  storeInstall?(id: string, pin?: StorePin): Promise<ExtensionReport>;
   /** Update store tools with a newer version (one, or all). */
   storeUpdate?(id?: string): Promise<{ updated: ExtensionReport[] }>;
 

@@ -14,18 +14,25 @@ import type { FileItem } from '../lib/schema';
 
 export const MONO_CATEGORIES = new Set(['dev', 'data', 'network']);
 
-/** Ctrl/Cmd+Enter runs; paste of files anywhere on the page goes to the first file param. */
-export function useToolShortcuts(form: ToolForm, enabled = true) {
+/** Ctrl/Cmd+Enter runs (`onRun` when the page records runs its own way); paste of files anywhere on the page goes to the first file param. */
+export function useToolShortcuts(form: ToolForm, enabled = true, onRun?: () => void) {
   const fileParam = form.tool.params.find((p) => p.type === 'file') as (ToolInfo['params'][number] & { type: 'file' }) | undefined;
   const add = useFileAdder((fileParam ?? { name: '', label: '', type: 'file' }) as any, form.setValue);
   const formRef = useRef(form);
   formRef.current = form;
+  const onRunRef = useRef(onRun);
+  onRunRef.current = onRun;
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        // Already handled, or meant for a dialog over the tool (e.g. the command palette).
+        if (e.defaultPrevented || (e.target as Element | null)?.closest?.('[aria-modal="true"]')) return;
         e.preventDefault();
-        if (!formRef.current.job.running && formRef.current.tool.availability.available) void formRef.current.run();
+        const { job, tool } = formRef.current;
+        if ((job.running && !job.live) || !tool.availability.available) return;
+        if (onRunRef.current) onRunRef.current();
+        else void formRef.current.run();
       }
     };
     const onPaste = (e: ClipboardEvent) => {
@@ -121,6 +128,7 @@ export function GenericTool({ tool, jobId, head, meta }: { tool: ToolInfo; jobId
         <RunBar
           form={form}
           label={tool.action ?? (live ? 'Run now' : 'Run')}
+          live={live}
           disabled={!available}
           disabledReason={!available ? (tool.availability.reason ?? 'Unavailable until the missing dependency is installed') : undefined}
         />

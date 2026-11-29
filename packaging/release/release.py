@@ -232,6 +232,13 @@ def version_key(v: str) -> tuple:
     return (tuple(int(n) for n in core.split(".")), not pre, ids)
 
 
+def deb_version(v: str) -> str:
+    """The .deb's Version: dpkg reads 0.1.0-alpha.3 as 0.1.0 plus a Debian
+    revision, which sorts above 0.1.0. A `~` sorts below the release."""
+    core, sep, pre = v.partition("-")
+    return f"{core}~{pre.replace('-', '.')}" if sep else v
+
+
 class Asset:
     """One thing a release offers. `download` ones are files people install."""
 
@@ -576,6 +583,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("current", help="print the version on this checkout")
+    d = sub.add_parser("deb-version", help="print the .deb's Version for a release (default: this checkout's)")
+    d.add_argument("version", nargs="?")
     b = sub.add_parser("bump", help="set a new version everywhere and scaffold its changelog entry and notes")
     b.add_argument("version")
     r = sub.add_parser("regen", help="regenerate docs from the tool registry (needs a built CLI)")
@@ -590,6 +599,9 @@ def main() -> int:
 
     if a.cmd == "current":
         print(current())
+        return 0
+    if a.cmd == "deb-version":
+        print(deb_version(a.version.removeprefix("v") if a.version else current()))
         return 0
     if a.cmd == "bump":
         new, old = a.version.removeprefix("v"), current()

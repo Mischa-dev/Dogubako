@@ -98,13 +98,26 @@ impl McpBackend for ServerBackend {
         }
         tools.not_installed(name)
     }
-    fn available_tools(&self) -> Vec<dogubako_core::store::AvailableTool> {
+    async fn available_tools(&self) -> Vec<dogubako_core::store::AvailableTool> {
+        use dogubako_core::store;
         let perms = self.principal.permissions(self.state.host_fs_enabled());
-        let index =
-            self.state.cfg.store_url().and_then(|u| {
-                dogubako_core::store::cached_index(&u, &self.state.cfg.extensions_dir())
-            });
-        dogubako_core::store::available(&self.state.engine, index.as_ref(), |s| {
+        // Like REST discovery: scoped tokens never see store metadata.
+        let url = self
+            .state
+            .cfg
+            .store_url()
+            .filter(|_| self.principal.token_scope.is_none());
+        let index = match url {
+            Some(u) => {
+                let (ext, net) = (
+                    self.state.cfg.extensions_dir(),
+                    &self.state.engine.config.net,
+                );
+                store::index_for_search(&u, &ext, net).await
+            }
+            None => None,
+        };
+        store::available(&self.state.engine, index.as_ref(), |s| {
             self.principal.can_use(s) && perms.missing(&s.permissions).is_empty()
         })
     }
@@ -177,7 +190,11 @@ impl McpBackend for ServerBackend {
         Ok(self.visible_extensions(id))
     }
 
-    async fn store_install(&self, id: &str) -> Result<ExtensionReport, ToolError> {
+    async fn store_install(
+        &self,
+        id: &str,
+        pin: &dogubako_core::store::Pin,
+    ) -> Result<ExtensionReport, ToolError> {
         use dogubako_core::store;
         self.author_allowed()?;
         let url = self
@@ -195,7 +212,7 @@ impl McpBackend for ServerBackend {
         // Installed store tools are visible to everyone the policy allows;
         // an author may only add one it could run itself, judged by the
         // fetched manifest rather than the index's summary.
-        let r = store::install_if(&self.state.engine, &dir, &index, id, &|spec| {
+        let r = store::install_if(&self.state.engine, &dir, &index, id, pin, &|spec| {
             if self.usable(spec) {
                 Ok(())
             } else {

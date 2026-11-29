@@ -182,6 +182,49 @@ fn mcp_stdio_roundtrip() {
 }
 
 #[test]
+fn mcp_search_fetches_the_store_index_on_a_fresh_install() {
+    let h = tempfile::tempdir().unwrap();
+    let index = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join("site/public/store/index.json");
+    let url = format!(
+        "file://{}{}",
+        if cfg!(windows) { "/" } else { "" },
+        index.display().to_string().replace('\\', "/")
+    );
+    let input = concat!(
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#,
+        "\n",
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"dogubako_search_tools","arguments":{"query":"weather","include_available":true}}}"#,
+        "\n",
+    );
+    let out = cmd(&h)
+        .env("DOGUBAKO_STORE_URL", url)
+        .args(["mcp", "serve"])
+        .write_stdin(input)
+        .timeout(std::time::Duration::from_secs(30))
+        .output()
+        .unwrap();
+    let res = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .find(|l| l["id"] == 2)
+        .unwrap();
+    let sc = &res["result"]["structuredContent"];
+    let weather = sc["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == "data.weather")
+        .unwrap_or_else(|| panic!("no data.weather: {res}"));
+    assert_eq!(weather["installed"], false);
+    assert_eq!(weather["source"], "store");
+    assert!(sc["total"].as_u64().unwrap() >= 1, "{res}");
+}
+
+#[test]
 fn jq_runs_in_a_worker_process() {
     let h = tempfile::tempdir().unwrap();
     // Through the CLI (which sets itself as the worker executable).
@@ -414,6 +457,59 @@ fn packs_command_turns_packs_on_and_off() {
         .args(["packs", "disable", "nope"])
         .assert()
         .failure();
+}
+
+#[test]
+fn packs_remove_unused_cleans_desktop_downloaded_engines() {
+    let h = tempfile::tempdir().unwrap();
+    let dir = h.path().join("engines/whisper/1.8.2");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("engine.json"),
+        r#"{"id":"whisper","deps":["whisper"],"version":"1.8.2","binaries":["whisper-cli"],"license":"MIT"}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("whisper-cli"), vec![0u8; 4096]).unwrap();
+
+    let out = cmd(&h)
+        .args(["packs", "disable", "speech", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let unused = v["unused"].as_array().unwrap();
+    assert!(
+        unused
+            .iter()
+            .any(|u| u["kind"] == "engine" && u["id"] == "whisper"),
+        "{v}"
+    );
+    assert!(dir.exists(), "listed, not removed, without --remove-unused");
+
+    let out = cmd(&h)
+        .args(["packs", "disable", "speech", "--remove-unused", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(
+        v["removed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|u| u["kind"] == "engine" && u["id"] == "whisper"),
+        "{v}"
+    );
+    assert!(v["freed_bytes"].as_u64().unwrap() >= 4096);
+    assert!(!h.path().join("engines/whisper").exists());
 }
 
 /// The agent skill names only commands and MCP tools this build has, and its

@@ -72,7 +72,8 @@ use crate::manifest_http::{HttpOutputDecl, HttpRequest, HttpSection, PickDecl, T
 use crate::params::Params;
 use crate::policy::FsPolicy;
 use crate::spec::{
-    Category, Execution, OutputKind, ParamKind, ParamSpec, Permission, Platform, ToolSpec,
+    Category, Execution, OutputKind, ParamKind, ParamSpec, PathKind, Permission, Platform,
+    ToolSpec, RESERVED_MCP_PREFIX,
 };
 use crate::tool::{Tool, ToolContext, ToolOutput};
 use serde::{Deserialize, Serialize};
@@ -151,6 +152,10 @@ enum ArgItem {
 struct CommandSection {
     program: String,
     args: Vec<ArgItem>,
+    /// Environment variables for the program, e.g. `API_KEY = "{settings.key}"`:
+    /// the way to hand it a secret without putting it in its arguments.
+    #[serde(default)]
+    env: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -234,6 +239,10 @@ pub struct ManifestTest {
     /// Contents of sample input files, keyed by file parameter.
     #[serde(default)]
     pub files: BTreeMap<String, String>,
+    /// Sample folders, keyed by text or path parameter: file name -> contents,
+    /// or a nested table for a subfolder.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dirs: BTreeMap<String, BTreeMap<String, DirEntry>>,
     /// Setting values used instead of the installation's settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<serde_json::Map<String, Value>>,
@@ -246,6 +255,32 @@ pub struct ManifestTest {
     /// instead of running it (the arguments are still built and checked).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<CommandFixture>,
+}
+
+/// An entry of a test's sample folder: a file's contents or a subfolder.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum DirEntry {
+    File(String),
+    Dir(BTreeMap<String, DirEntry>),
+}
+
+/// A plain file or folder name: one path component, never `.`, `..`, a
+/// separator or a drive.
+pub(crate) fn plain_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0'])
+}
+
+fn check_dir_names(entries: &BTreeMap<String, DirEntry>) -> Result<(), String> {
+    for (name, entry) in entries {
+        if !plain_name(name) {
+            return Err(format!("'{name}' is not a plain file or folder name"));
+        }
+        if let DirEntry::Dir(sub) = entry {
+            check_dir_names(sub)?;
+        }
+    }
+    Ok(())
 }
 
 /// A recorded program run for a manifest test.
@@ -310,6 +345,12 @@ pub struct TestExpect {
     /// The run must fail with this error code (e.g. `invalid_input`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// For tests with a recorded HTTP response: the exact request URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// For tests with a recorded HTTP response: substrings of the request URL.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub url_contains: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -329,6 +370,7 @@ pub struct ExternalTool {
     /// registry.
     dep: Option<(String, String)>,
     args: Vec<ArgItem>,
+    env: BTreeMap<String, String>,
     output: OutputSection,
     http: Option<HttpRequest>,
     store: Option<SettingsStore>,
@@ -362,14 +404,9 @@ fn parse_settings(decls: Vec<SettingDecl>) -> Result<Vec<ParamSpec>, String> {
             return Err(format!("setting '{name}' is declared twice"));
         }
         match &p.kind {
-            ParamKind::File { .. } | ParamKind::Json { .. } | ParamKind::Path { .. } => {
+            ParamKind::File { .. } | ParamKind::Json { .. } => {
                 return Err(format!(
-                    "setting '{name}': file, path and json types cannot be settings"
-                ))
-            }
-            ParamKind::Enum { multi: true, .. } => {
-                return Err(format!(
-                    "setting '{name}': multi-choice enums cannot be settings"
+                    "setting '{name}': file and json types cannot be settings"
                 ))
             }
             ParamKind::Text { .. } | ParamKind::Secret if d.secret => p.kind = ParamKind::Secret,
@@ -500,6 +537,10 @@ pub fn parse_manifest(text: &str, source: &str) -> Result<ExternalTool, String> 
             }
         }
     }
+    for (k, v) in &command.env {
+        check_env_name(k)?;
+        check(v).map_err(|e| format!("[command.env] {k}: {e}"))?;
+    }
     if let Some(f) = &m.output.file {
         check(f)?;
     }
@@ -559,6 +600,7 @@ pub fn parse_manifest(text: &str, source: &str) -> Result<ExternalTool, String> 
         program: command.program,
         dep,
         args: command.args,
+        env: command.env,
         output: m.output,
         http: None,
         store: None,
@@ -593,6 +635,12 @@ fn base_spec(
     let mut spec = ToolSpec::new(&m.tool.id, &m.tool.name, category)
         .describe(&m.tool.description)
         .execution(execution);
+    if spec.mcp_name().starts_with(RESERVED_MCP_PREFIX) {
+        return Err(format!(
+            "tool id '{}' is reserved: MCP names starting with '{RESERVED_MCP_PREFIX}' belong to Dogubako's own MCP tools; pick an id outside the 'dogubako' namespace",
+            spec.id
+        ));
+    }
     spec.version = m.tool.version.clone();
     spec.keywords = m.tool.keywords.clone();
     spec.params = m.params.clone();
@@ -649,6 +697,32 @@ fn validate_tests(tests: &mut [ManifestTest], spec: &ToolSpec, http: bool) -> Re
                 return Err(format!("{}: '{k}' is not a file parameter", t.name));
             }
         }
+        for (k, entries) in &t.dirs {
+            let folder_param = params.iter().any(|p| {
+                p.name == *k
+                    && matches!(
+                        p.kind,
+                        ParamKind::Text { .. }
+                            | ParamKind::Path {
+                                kind: PathKind::Dir | PathKind::Any
+                            }
+                    )
+            });
+            if !folder_param {
+                return Err(format!(
+                    "{}: '{k}' is not a text or folder path parameter",
+                    t.name
+                ));
+            }
+            check_dir_names(entries).map_err(|e| format!("{}: dirs.{k}: {e}", t.name))?;
+            let named = t.params.get(k).map_or(Some(k.as_str()), Value::as_str);
+            if !named.is_some_and(plain_name) {
+                return Err(format!(
+                    "{}: the sample folder for '{k}' needs a plain folder name (from params.{k} or the parameter name)",
+                    t.name
+                ));
+            }
+        }
         for k in t.settings.iter().flat_map(|m| m.keys()) {
             if !spec.settings.iter().any(|p| p.name == *k) {
                 return Err(format!("{}: unknown setting '{k}'", t.name));
@@ -660,6 +734,12 @@ fn validate_tests(tests: &mut [ManifestTest], spec: &ToolSpec, http: bool) -> Re
         if t.command.is_some() && http {
             return Err(format!(
                 "{}: [tests.command] is only for [command] manifests",
+                t.name
+            ));
+        }
+        if (t.expect.url.is_some() || !t.expect.url_contains.is_empty()) && t.http.is_none() {
+            return Err(format!(
+                "{}: expect.url and url_contains need a recorded http response",
                 t.name
             ));
         }
@@ -721,6 +801,7 @@ fn parse_http_manifest(
         program: String::new(),
         dep: None,
         args: vec![],
+        env: BTreeMap::new(),
         output: OutputSection::default(),
         http: Some(request),
         store: None,
@@ -787,13 +868,107 @@ fn regex_placeholders(s: &str) -> Vec<String> {
     .collect()
 }
 
+/// `[command.env]` may not replace the variables the runner sets itself or
+/// ones that change how programs are loaded.
+fn check_env_name(k: &str) -> Result<(), String> {
+    let valid = k
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if !valid {
+        return Err(format!(
+            "[command.env] '{k}': names use only letters, digits and _ and do not start with a digit"
+        ));
+    }
+    let upper = k.to_ascii_uppercase();
+    if crate::process::ENV_RUNNER
+        .iter()
+        .chain(crate::process::ENV_PASSTHROUGH)
+        .any(|p| p.eq_ignore_ascii_case(k))
+        || upper.starts_with("LD_")
+        || upper.starts_with("DYLD_")
+    {
+        return Err(format!(
+            "[command.env] '{k}' is set by Dogubako and cannot be changed"
+        ));
+    }
+    Ok(())
+}
+
 /// Whether a `{ when = .. }` argument group is included.
 fn arg_group_on(cond: Option<&Value>) -> bool {
     match cond {
         Some(Value::Bool(b)) => *b,
         Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(a)) => !a.is_empty(),
         Some(Value::Null) | None => false,
         Some(_) => true,
+    }
+}
+
+/// A setting value that clears the setting: null, "" or no choices.
+/// A command's arguments and the extra environment variables it gets.
+type CommandLine = (Vec<String>, Vec<(String, String)>);
+
+/// A stored value checked against the current declaration: choices a manifest
+/// update removed are dropped (a single choice becomes unset).
+fn fit_choices(p: &ParamSpec, v: &Value) -> Option<Value> {
+    let ParamKind::Enum { options, multi } = &p.kind else {
+        return Some(v.clone());
+    };
+    let known = |s: &str| options.iter().any(|o| o.value == s);
+    match v {
+        Value::Array(a) if *multi => Some(Value::Array(
+            a.iter()
+                .filter(|x| x.as_str().is_some_and(known))
+                .cloned()
+                .collect(),
+        )),
+        Value::String(s) if !*multi && known(s) => Some(v.clone()),
+        _ => None,
+    }
+}
+
+/// The value a setting has: its stored value if still valid, else the default.
+/// An empty choice list stored over a default means "none".
+fn effective_setting(p: &ParamSpec, stored: Option<&Value>) -> Option<Value> {
+    stored
+        .and_then(|v| fit_choices(p, v))
+        .or_else(|| p.default.clone())
+        .filter(|v| !v.is_null())
+}
+
+fn is_empty_choice(v: &Value) -> bool {
+    v.as_array().is_some_and(|a| a.is_empty())
+}
+
+fn is_multi(p: &ParamSpec) -> bool {
+    matches!(p.kind, ParamKind::Enum { multi: true, .. })
+}
+
+/// `\\?\C:\x` as `C:\x`: canonical Windows paths in the extended-length form
+/// do not accept `/` in a templated suffix.
+#[cfg(windows)]
+fn plain_windows_path(s: String) -> String {
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = s
+        .strip_prefix(r"\\?\")
+        .filter(|r| r.as_bytes().get(1) == Some(&b':'))
+    {
+        rest.to_string()
+    } else {
+        s
+    }
+}
+
+fn is_cleared(v: &Value) -> bool {
+    match v {
+        Value::Null => true,
+        Value::String(s) => s.is_empty(),
+        Value::Array(a) => a.is_empty(),
+        _ => false,
     }
 }
 
@@ -897,15 +1072,19 @@ impl ExternalTool {
     ) -> ToolResult<Self> {
         let mut fixed = BTreeMap::new();
         for (name, v) in values {
-            if v.is_null() || v.as_str() == Some("") {
-                continue;
-            }
             let p = self
                 .spec
                 .settings
                 .iter()
                 .find(|p| &p.name == name)
                 .ok_or_else(|| ToolError::invalid(name, "is not a setting of this tool"))?;
+            if is_multi(p) && is_empty_choice(v) {
+                fixed.insert(name.clone(), Value::Array(vec![]));
+                continue;
+            }
+            if is_cleared(v) {
+                continue;
+            }
             fixed.insert(
                 name.clone(),
                 crate::params::coerce(p, v.clone(), &FsPolicy::unrestricted())?,
@@ -913,6 +1092,27 @@ impl ExternalTool {
         }
         self.fixed_settings = Some(fixed);
         Ok(self)
+    }
+
+    /// Effective setting values for a run. Path settings are checked again
+    /// against this run's filesystem policy: roots may have changed since
+    /// the value was saved.
+    fn run_settings(&self, ctx: &ToolContext) -> ToolResult<BTreeMap<String, Value>> {
+        let mut settings = self.setting_values();
+        for p in &self.spec.settings {
+            if let (ParamKind::Path { .. }, Some(v)) = (&p.kind, settings.get_mut(&p.name)) {
+                *v = crate::params::coerce(p, v.clone(), ctx.fs_policy()).map_err(|e| {
+                    ToolError::NotConfigured {
+                        message: format!("{} ({}: {e})", setup_message(&self.spec.name), p.name),
+                    }
+                })?;
+                #[cfg(windows)]
+                if let Value::String(s) = v {
+                    *s = plain_windows_path(std::mem::take(s));
+                }
+            }
+        }
+        Ok(settings)
     }
 
     /// Effective setting values: stored values, then manifest defaults.
@@ -928,13 +1128,7 @@ impl ExternalTool {
         self.spec
             .settings
             .iter()
-            .filter_map(|p| {
-                stored
-                    .get(&p.name)
-                    .or(p.default.as_ref())
-                    .filter(|v| !v.is_null())
-                    .map(|v| (p.name.clone(), v.clone()))
-            })
+            .filter_map(|p| effective_setting(p, stored.get(&p.name)).map(|v| (p.name.clone(), v)))
             .collect()
     }
 
@@ -985,24 +1179,7 @@ impl ExternalTool {
             Some(t) => Some(ctx.output_path(&self.expand(t, params, settings, &None, ctx)?)),
             None => None,
         };
-        for a in &self.args {
-            let parts: &[String] = match a {
-                ArgItem::Plain(s) => std::slice::from_ref(s),
-                ArgItem::Group { args, .. } => args,
-            };
-            if let ArgItem::Group { when, .. } = a {
-                let cond = match when.strip_prefix("settings.") {
-                    Some(n) => settings.get(n),
-                    None => params.get(when),
-                };
-                if !arg_group_on(cond) {
-                    continue;
-                }
-            }
-            for s in parts {
-                self.expand(s, params, settings, &output_path, ctx)?;
-            }
-        }
+        self.command_line(params, settings, &output_path, ctx)?;
         if fixture.exit_code != 0 {
             return Err(ToolError::External {
                 program: self.program.clone(),
@@ -1016,6 +1193,44 @@ impl ExternalTool {
             ));
         }
         self.stdout_result(&fixture.stdout, params, settings)
+    }
+
+    /// The program's arguments and extra environment. Settings used only in
+    /// `[command.env]` never appear in the arguments.
+    fn command_line(
+        &self,
+        params: &Params,
+        settings: &BTreeMap<String, Value>,
+        output_path: &Option<PathBuf>,
+        ctx: &ToolContext,
+    ) -> ToolResult<CommandLine> {
+        let mut argv: Vec<String> = vec![];
+        for a in &self.args {
+            match a {
+                ArgItem::Plain(s) => {
+                    argv.push(self.expand(s, params, settings, output_path, ctx)?)
+                }
+                ArgItem::Group { when, args } => {
+                    let cond = match when.strip_prefix("settings.") {
+                        Some(n) => settings.get(n),
+                        None => params.get(when),
+                    };
+                    if arg_group_on(cond) {
+                        for s in args {
+                            argv.push(self.expand(s, params, settings, output_path, ctx)?);
+                        }
+                    }
+                }
+            }
+        }
+        let mut env = vec![];
+        for (k, v) in &self.env {
+            env.push((
+                k.clone(),
+                self.expand(v, params, settings, output_path, ctx)?,
+            ));
+        }
+        Ok((argv, env))
     }
 
     fn expand(
@@ -1099,13 +1314,13 @@ impl Tool for ExternalTool {
         self.spec
             .settings
             .iter()
-            .filter(|p| p.required && !values.contains_key(&p.name))
+            .filter(|p| p.required && !values.get(&p.name).is_some_and(|v| !is_empty_choice(v)))
             .map(|p| p.name.clone())
             .collect()
     }
 
     async fn run(&self, ctx: ToolContext, params: Params) -> ToolResult<ToolOutput> {
-        let settings = self.setting_values();
+        let settings = self.run_settings(&ctx)?;
         if let Some(http) = &self.http {
             // `{a|settings.b}` takes the first alternative that has a value.
             let lookup = |ph: &str| -> ToolResult<String> {
@@ -1162,26 +1377,25 @@ impl Tool for ExternalTool {
             }
             None => None,
         };
-        let mut argv: Vec<String> = vec![];
-        for a in &self.args {
-            match a {
-                ArgItem::Plain(s) => {
-                    argv.push(self.expand(s, &params, &settings, &output_path, &ctx)?)
-                }
-                ArgItem::Group { when, args } => {
-                    let cond = match when.strip_prefix("settings.") {
-                        Some(n) => settings.get(n),
-                        None => params.get(when),
-                    };
-                    if arg_group_on(cond) {
-                        for s in args {
-                            argv.push(self.expand(s, &params, &settings, &output_path, &ctx)?);
-                        }
-                    }
-                }
+        let (argv, env) = self.command_line(&params, &settings, &output_path, &ctx)?;
+        cmd = cmd.args(&argv);
+        for (k, v) in &env {
+            cmd = cmd.env(k, v);
+        }
+        // Saved folders and files are reachable inside the sandbox: writable
+        // only when the tool may modify host files.
+        let writable = self.spec.permissions.contains(&Permission::HostFsWrite);
+        for p in &self.spec.settings {
+            if let (ParamKind::Path { .. }, Some(Value::String(path))) =
+                (&p.kind, settings.get(&p.name))
+            {
+                cmd = if writable {
+                    cmd.writable(path)
+                } else {
+                    cmd.readable(path)
+                };
             }
         }
-        cmd = cmd.args(&argv);
         if self.spec.permissions.contains(&Permission::Network) {
             cmd = cmd.allow_network();
         }
@@ -1258,6 +1472,29 @@ impl SettingsStore {
     /// The store for an extensions directory: `<dir>/settings`.
     pub fn for_extensions(extensions_dir: &Path) -> Self {
         Self::new(extensions_dir.join("settings"))
+    }
+
+    /// A dev author's own store for their drafts, `<dir>/settings/dev/<author>`:
+    /// a draft never sees values kept for another tool with its id.
+    pub fn for_dev(extensions_dir: &Path, author: &str) -> Self {
+        let key = sha256_hex(author.as_bytes());
+        Self::new(extensions_dir.join("settings").join("dev").join(&key[..16]))
+    }
+
+    /// Where a tool's settings live: its author's dev store for a draft.
+    pub fn for_spec(extensions_dir: &Path, spec: &ToolSpec) -> Self {
+        match (spec.dev, &spec.author) {
+            (true, Some(a)) => Self::for_dev(extensions_dir, a),
+            (true, None) => Self::for_dev(extensions_dir, LOCAL_AUTHOR),
+            _ => Self::for_extensions(extensions_dir),
+        }
+    }
+
+    /// Replace this store's values for `id` with `from`'s (for promotion):
+    /// values left by an earlier tool with this id do not come back.
+    pub fn adopt(&self, from: &SettingsStore, id: &str) -> ToolResult<()> {
+        self.write(id, true, &from.read(id, true))?;
+        self.write(id, false, &from.read(id, false))
     }
 
     /// Delete every stored value, plain and secret, for `id`.
@@ -1339,11 +1576,13 @@ impl SettingsStore {
     }
 
     /// Validate and store `changes`; a null or empty value clears a setting.
+    /// Path settings must lie within `fs`.
     pub fn set(
         &self,
         id: &str,
         decls: &[ParamSpec],
         changes: &serde_json::Map<String, Value>,
+        fs: &FsPolicy,
     ) -> ToolResult<()> {
         let mut plain = self.read(id, false);
         let mut secret = self.read(id, true);
@@ -1367,10 +1606,15 @@ impl SettingsStore {
                 (&mut plain, &mut secret)
             };
             other.remove(k);
-            if v.is_null() || v.as_str() == Some("") {
+            let none_over_default = is_multi(decl)
+                && is_empty_choice(v)
+                && decl.default.as_ref().is_some_and(|d| !is_empty_choice(d));
+            if none_over_default {
+                target.insert(k.clone(), Value::Array(vec![]));
+            } else if is_cleared(v) {
                 target.remove(k);
             } else {
-                let coerced = crate::params::coerce(decl, v.clone(), &FsPolicy::unrestricted())?;
+                let coerced = crate::params::coerce(decl, v.clone(), fs)?;
                 target.insert(k.clone(), coerced);
             }
         }
@@ -1388,15 +1632,16 @@ impl SettingsStore {
             .map(|d| {
                 // Anything in the secrets file stays hidden, whatever the declaration says.
                 let secret = d.is_secret() || secrets.contains_key(&d.name);
-                let value = if secret {
-                    secrets.get(&d.name).or(d.default.as_ref()).cloned()
+                let stored = if secret {
+                    secrets.get(&d.name)
                 } else {
-                    plain.get(&d.name).or(d.default.as_ref()).cloned()
+                    plain.get(&d.name)
                 };
+                let value = effective_setting(d, stored);
                 SettingView {
                     spec: d.clone(),
                     secret,
-                    set: value.is_some(),
+                    set: value.as_ref().is_some_and(|v| !is_empty_choice(v)),
                     value: if secret { None } else { value },
                 }
             })
@@ -1409,45 +1654,62 @@ impl SettingsStore {
 pub struct ExtensionSettings {
     pub id: String,
     pub name: String,
+    /// A dev-slot draft: on a server only its author may see or change it.
+    pub dev: bool,
+    /// Who installed a dev draft (see [`DevAuthors`]); `None` for trusted slots.
+    #[serde(skip)]
+    pub author: Option<String>,
     pub settings: Vec<SettingView>,
 }
 
-/// Every valid manifest in `dir` that declares settings (trusted or not, so a
-/// tool can be set up before or after it is trusted).
-pub fn extension_settings(dir: &Path) -> Vec<ExtensionSettings> {
-    let store = SettingsStore::for_extensions(dir);
+/// Every valid manifest in `dir` and its dev slot that declares settings
+/// (trusted or not, so a tool can be set up before or after it is trusted).
+/// Both slots share one store, so settings survive promoting a dev tool.
+fn settings_specs(dir: &Path) -> Vec<ToolSpec> {
     let (tools, _) = load_extensions(dir, true);
-    tools
+    let mut specs: Vec<ToolSpec> = tools.iter().map(|t| t.spec().clone()).collect();
+    let (dev, _) = load_dev_extensions(dir);
+    for t in dev {
+        if !specs.iter().any(|s| s.id == t.spec().id) {
+            specs.push(t.spec().clone());
+        }
+    }
+    specs.retain(|s| !s.settings.is_empty());
+    specs
+}
+
+fn settings_entry(dir: &Path, s: &ToolSpec) -> ExtensionSettings {
+    let store = SettingsStore::for_spec(dir, s);
+    ExtensionSettings {
+        id: s.id.clone(),
+        name: s.name.clone(),
+        dev: s.dev,
+        author: s.author.clone(),
+        settings: store.view(&s.id, &s.settings),
+    }
+}
+
+pub fn extension_settings(dir: &Path) -> Vec<ExtensionSettings> {
+    settings_specs(dir)
         .iter()
-        .map(|t| t.spec())
-        .filter(|s| !s.settings.is_empty())
-        .map(|s| ExtensionSettings {
-            id: s.id.clone(),
-            name: s.name.clone(),
-            settings: store.view(&s.id, &s.settings),
-        })
+        .map(|s| settings_entry(dir, s))
         .collect()
 }
 
-/// Validate and store settings for extension `id` in `dir`.
+/// Validate and store settings for extension `id` in `dir`; path settings
+/// must lie within `fs`.
 pub fn configure_extension(
     dir: &Path,
     id: &str,
     changes: &serde_json::Map<String, Value>,
+    fs: &FsPolicy,
 ) -> ToolResult<ExtensionSettings> {
-    let (tools, _) = load_extensions(dir, true);
-    let spec = tools
-        .iter()
-        .map(|t| t.spec())
+    let spec = settings_specs(dir)
+        .into_iter()
         .find(|s| s.id == id)
         .ok_or_else(|| ToolError::NotFound { id: id.to_string() })?;
-    let store = SettingsStore::for_extensions(dir);
-    store.set(id, &spec.settings, changes)?;
-    Ok(ExtensionSettings {
-        id: spec.id.clone(),
-        name: spec.name.clone(),
-        settings: store.view(id, &spec.settings),
-    })
+    SettingsStore::for_spec(dir, &spec).set(id, &spec.settings, changes, fs)?;
+    Ok(settings_entry(dir, &spec))
 }
 
 /// A step in a test's JSON path: an object key or an array index.
@@ -1625,7 +1887,6 @@ pub fn load_extensions(dir: &Path, trust_all: bool) -> (Vec<Arc<dyn Tool>>, Vec<
 /// the main folder's store so they survive promotion.
 pub fn load_dev_extensions(dir: &Path) -> (Vec<Arc<dyn Tool>>, Vec<ExtensionStatus>) {
     let authors = DevAuthors::load(dir).ok();
-    let settings = SettingsStore::for_extensions(dir);
     let mut tools: Vec<Arc<dyn Tool>> = vec![];
     let mut status = vec![];
     for path in manifest_files(&dir.join(DEV_DIR), "authors.toml") {
@@ -1652,9 +1913,10 @@ pub fn load_dev_extensions(dir: &Path) -> (Vec<Arc<dyn Tool>>, Vec<ExtensionStat
                 t.spec.dev = true;
                 t.spec.author = Some(author.clone());
                 st.id = Some(t.spec.id.clone());
+                let settings = SettingsStore::for_dev(dir, &author);
                 st.author = Some(author);
                 st.loaded = true;
-                tools.push(Arc::new(t.with_settings_store(settings.clone())));
+                tools.push(Arc::new(t.with_settings_store(settings)));
             }
             Err(e) => st.error = Some(e),
         }
@@ -1707,6 +1969,22 @@ type = "boolean"
             .contains("placeholder"));
         let bad = M.replace("category = \"text\"", "category = \"bogus\"");
         assert!(parse_manifest(&bad, "x").is_err());
+    }
+
+    #[test]
+    fn rejects_ids_that_map_to_meta_tool_names() {
+        let http = "[tool]\nid = \"dogubako.search_tools\"\nname = \"S\"\ncategory = \"text\"\n\
+                    [http]\nurl = \"https://example.com/\"\n";
+        for bad in [
+            M.replace("text.ext_head", "dogubako.list_files"),
+            M.replace("text.ext_head", "dogubako.anything_new"),
+            M.replace("text.ext_head", "dogubako-store.install"),
+            http.to_string(),
+        ] {
+            let err = parse_manifest(&bad, "x").err().unwrap();
+            assert!(err.contains("is reserved"), "{err}");
+        }
+        assert!(parse_manifest(&M.replace("text.ext_head", "text.dogubako_x"), "x").is_ok());
     }
 
     #[cfg(unix)]
@@ -2128,11 +2406,12 @@ secret = true
             err(S.replace("secret = true", "secret = true\ndefault = \"k\"")).contains("default")
         );
         let extra = |t: &str| format!("{S}[[settings]]\nname = \"x\"\n{t}\n");
-        assert!(err(extra("type = \"path\"\nkind = \"dir\"")).contains("path"));
-        assert!(err(extra(
-            "type = \"enum\"\nmulti = true\noptions = [{ value = \"a\", label = \"A\" }]"
-        ))
-        .contains("multi"));
+        assert!(err(extra("type = \"file\"")).contains("file"));
+        assert!(err(extra("type = \"json\"")).contains("json"));
+        assert!(err(extra("type = \"path\"\nkind = \"dir\"\nsecret = true")).contains("secret"));
+        let ok = |t: &str| parse_manifest(&extra(t), "x").map(|_| ()).unwrap();
+        ok("type = \"path\"\nkind = \"dir\"");
+        ok("type = \"enum\"\nmulti = true\noptions = [{ value = \"a\", label = \"A\" }]");
     }
 
     #[cfg(unix)]
@@ -2158,7 +2437,14 @@ secret = true
 
         let store = SettingsStore::for_extensions(dir.path());
         let decls = parse_manifest(S, "x").unwrap().spec.settings;
-        let set = |v: serde_json::Value| store.set("text.ext_say", &decls, v.as_object().unwrap());
+        let set = |v: serde_json::Value| {
+            store.set(
+                "text.ext_say",
+                &decls,
+                v.as_object().unwrap(),
+                &FsPolicy::unrestricted(),
+            )
+        };
         set(serde_json::json!({"queue": "a b; $(id)", "loud": "true"})).unwrap();
         assert!(h.available("text.ext_say"));
         let out = h
@@ -2186,6 +2472,7 @@ secret = true
                 serde_json::json!({"queue": "q1", "token": "s3cret"})
                     .as_object()
                     .unwrap(),
+                &FsPolicy::unrestricted(),
             )
             .unwrap();
         // The manifest is untouched, so it stays trusted.
@@ -2214,7 +2501,12 @@ secret = true
         let plain_token = [ParamSpec::text("token")];
         let set = |decls: &[ParamSpec], v: serde_json::Value| {
             store
-                .set("text.ext_say", decls, v.as_object().unwrap())
+                .set(
+                    "text.ext_say",
+                    decls,
+                    v.as_object().unwrap(),
+                    &FsPolicy::unrestricted(),
+                )
                 .unwrap()
         };
         let read = |rel: &str| {
@@ -2238,6 +2530,7 @@ secret = true
                 "text.ext_say",
                 &decls,
                 serde_json::json!({"token": "s3cret"}).as_object().unwrap(),
+                &FsPolicy::unrestricted(),
             )
             .unwrap();
         #[cfg(unix)]
@@ -2249,7 +2542,14 @@ secret = true
                 .mode();
             assert_eq!(mode & 0o077, 0);
         }
-        assert!(store.set("../x", &decls, &Default::default()).is_err());
+        assert!(store
+            .set(
+                "../x",
+                &decls,
+                &Default::default(),
+                &FsPolicy::unrestricted()
+            )
+            .is_err());
     }
 
     #[tokio::test]
@@ -2263,6 +2563,7 @@ secret = true
                     "text.ext_say",
                     &decls,
                     serde_json::json!({"queue": q}).as_object().unwrap(),
+                    &FsPolicy::unrestricted(),
                 )
                 .unwrap();
         }
@@ -2272,5 +2573,301 @@ secret = true
         let rb = hb.run("text.ext_say", serde_json::json!({})).await.unwrap();
         assert_eq!(ra.text.as_deref(), Some("hi --to=first x\n"));
         assert_eq!(rb.text.as_deref(), Some("hi --to=second x\n"));
+    }
+
+    fn run_req<'a>(
+        id: &'a str,
+        resolver: &'a crate::params::LocalFileResolver,
+        out_dir: PathBuf,
+    ) -> crate::engine::RunRequest<'a> {
+        std::fs::create_dir_all(&out_dir).unwrap();
+        crate::engine::RunRequest {
+            tool_id: id,
+            params: Default::default(),
+            resolver,
+            out_dir,
+            permissions: crate::policy::PermissionSet::all(),
+            authorize: None,
+            progress: None,
+            cancel: Default::default(),
+            timeout: None,
+            fs: None,
+        }
+    }
+
+    /// An engine with `tool` whose host filesystem is limited to `roots`,
+    /// optionally inside bubblewrap.
+    fn rooted_engine(
+        tool: ExternalTool,
+        roots: Vec<PathBuf>,
+        sandbox: bool,
+        tmp: &Path,
+    ) -> crate::engine::Engine {
+        let mut reg = crate::registry::Registry::new();
+        reg.register_all(vec![Arc::new(tool) as Arc<dyn Tool>]);
+        let mut cfg = crate::engine::EngineConfig::local(crate::tool::Environment::Cli);
+        cfg.temp_root = tmp.join("tmp");
+        cfg.fs = FsPolicy::roots(roots);
+        if sandbox {
+            cfg.limits.sandbox = crate::policy::SandboxMode::Bwrap;
+        }
+        crate::engine::Engine::new(reg, cfg, vec![])
+    }
+
+    #[test]
+    fn command_env_names_and_placeholders_are_checked() {
+        let m = |env: &str| {
+            format!(
+                "[tool]\nid = \"text.ext_env\"\nname = \"Env\"\ncategory = \"text\"\n\
+                 [command]\nprogram = \"echo\"\nargs = []\nenv = {{ {env} }}\n\
+                 [output]\nstdout = \"text/plain\"\n\
+                 [[settings]]\nname = \"key\"\ntype = \"text\"\nsecret = true\n"
+            )
+        };
+        assert!(parse_manifest(&m("API_KEY = \"{settings.key}\""), "x").is_ok());
+        for bad in [
+            "PATH = \"{settings.key}\"",
+            "LD_PRELOAD = \"x\"",
+            "HOME = \"x\"",
+            "OMP_THREAD_LIMIT = \"64\"",
+            "UserProfile = \"x\"",
+            "LC_ALL = \"x\"",
+            "\"1X\" = \"x\"",
+            "\"A-B\" = \"x\"",
+            "API_KEY = \"{settings.nope}\"",
+        ] {
+            assert!(parse_manifest(&m(bad), "x").is_err(), "{bad}");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn secret_settings_reach_the_program_through_env_not_argv() {
+        let m = |program: &str, args: &str| {
+            format!(
+                "[tool]\nid = \"text.ext_env\"\nname = \"Env\"\ncategory = \"text\"\n\
+                 [command]\nprogram = \"{program}\"\nargs = [{args}]\n\
+                 env = {{ API_KEY = \"{{settings.key}}\" }}\n\
+                 [output]\nstdout = \"text/plain\"\n\
+                 [[settings]]\nname = \"key\"\ntype = \"text\"\nsecret = true\nrequired = true\n"
+            )
+        };
+        let values = serde_json::json!({"key": "s3cret-k3y"});
+        let values = values.as_object().unwrap();
+        let printenv = parse_manifest(&m("printenv", "\"API_KEY\""), "x")
+            .unwrap()
+            .with_setting_values(values)
+            .unwrap();
+        let h = crate::testing::TestHarness::new(vec![Arc::new(printenv)]);
+        let out = h.run("text.ext_env", serde_json::json!({})).await.unwrap();
+        assert_eq!(out.text.as_deref(), Some("s3cret-k3y\n"));
+        // The same manifest's argv, read back by the program itself.
+        let cat = parse_manifest(&m("cat", "\"/proc/self/cmdline\""), "x")
+            .unwrap()
+            .with_setting_values(values)
+            .unwrap();
+        let h = crate::testing::TestHarness::new(vec![Arc::new(cat)]);
+        let out = h.run("text.ext_env", serde_json::json!({})).await.unwrap();
+        let argv = out.text.unwrap();
+        assert!(argv.contains("/proc/self/cmdline"), "{argv:?}");
+        assert!(!argv.contains("s3cret"), "{argv:?}");
+    }
+
+    #[test]
+    fn stored_choices_follow_the_manifest() {
+        let decls = |options: &str| {
+            let text = format!(
+                "[tool]\nid = \"text.ext_tags\"\nname = \"Tags\"\ncategory = \"text\"\n\
+                 [command]\nprogram = \"echo\"\nargs = []\n[output]\nstdout = \"text/plain\"\n\
+                 [[settings]]\nname = \"tags\"\ntype = \"enum\"\nmulti = true\ndefault = [\"red\"]\n\
+                 options = [{options}]\n\
+                 [[settings]]\nname = \"one\"\ntype = \"enum\"\noptions = [{options}]\n"
+            );
+            parse_manifest(&text, "x").unwrap().spec.settings
+        };
+        let all = decls(r#"{ value = "red", label = "Red" }, { value = "blue", label = "Blue" }"#);
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::for_extensions(dir.path());
+        let set = |d: &[ParamSpec], v: serde_json::Value| {
+            store
+                .set(
+                    "text.ext_tags",
+                    d,
+                    v.as_object().unwrap(),
+                    &FsPolicy::unrestricted(),
+                )
+                .unwrap()
+        };
+        // An empty selection stays empty instead of falling back to the default.
+        set(&all, serde_json::json!({"tags": []}));
+        let v = store.view("text.ext_tags", &all);
+        assert_eq!(v[0].value, Some(serde_json::json!([])));
+        assert!(!v[0].set);
+        set(
+            &all,
+            serde_json::json!({"tags": ["red", "blue"], "one": "blue"}),
+        );
+        // Choices a manifest update removed are dropped.
+        let fewer = decls(r#"{ value = "red", label = "Red" }"#);
+        let v = store.view("text.ext_tags", &fewer);
+        assert_eq!(v[0].value, Some(serde_json::json!(["red"])));
+        assert_eq!(v[1].value, None);
+        assert!(!v[1].set);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn multi_choice_settings_expand_to_one_argument() {
+        let text = r#"
+[tool]
+id = "text.ext_tags"
+name = "Tags"
+category = "text"
+[command]
+program = "printf"
+args = ["[%s]", { when = "settings.tags", args = ["{settings.tags}"] }]
+[output]
+stdout = "text/plain"
+[[settings]]
+name = "tags"
+type = "enum"
+multi = true
+options = [{ value = "red", label = "Red" }, { value = "green", label = "Green" }, { value = "blue", label = "Blue" }]
+"#;
+        let decls = parse_manifest(text, "x").unwrap().spec.settings;
+        assert!(matches!(decls[0].kind, ParamKind::Enum { multi: true, .. }));
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::for_extensions(dir.path());
+        let set = |v: serde_json::Value| {
+            store.set(
+                "text.ext_tags",
+                &decls,
+                v.as_object().unwrap(),
+                &FsPolicy::unrestricted(),
+            )
+        };
+        set(serde_json::json!({"tags": ["red", "blue"]})).unwrap();
+        assert_eq!(
+            store.view("text.ext_tags", &decls)[0].value,
+            Some(serde_json::json!(["red", "blue"]))
+        );
+        assert!(set(serde_json::json!({"tags": ["red", "pink"]})).is_err());
+        let run = || async {
+            let tool = parse_manifest(text, "x")
+                .unwrap()
+                .with_settings_store(store.clone());
+            let h = crate::testing::TestHarness::new(vec![Arc::new(tool)]);
+            let out = h.run("text.ext_tags", serde_json::json!({})).await.unwrap();
+            out.text.unwrap()
+        };
+        // printf repeats its format per argument: one bracket pair, one argument.
+        assert_eq!(run().await, "[red,blue]");
+        // No choices clears the setting and drops its argument group.
+        set(serde_json::json!({"tags": []})).unwrap();
+        assert!(!store.values("text.ext_tags").contains_key("tags"));
+        assert_eq!(run().await, "[]");
+    }
+
+    const FOLDER: &str = r#"
+[tool]
+id = "text.ext_folder"
+name = "Folder"
+category = "text"
+[command]
+program = "cat"
+args = ["{settings.folder}/note.txt"]
+[output]
+stdout = "text/plain"
+[[settings]]
+name = "folder"
+type = "path"
+kind = "dir"
+required = true
+"#;
+
+    #[test]
+    fn path_settings_must_lie_within_the_roots_when_saved() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (inside, outside) = (tmp.path().join("in"), tmp.path().join("out"));
+        std::fs::create_dir_all(&inside).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let tool = parse_manifest(FOLDER, "x").unwrap();
+        assert!(tool.spec.permissions.contains(&Permission::HostFsRead));
+        let decls = tool.spec.settings;
+        let store = SettingsStore::for_extensions(&tmp.path().join("ext"));
+        let fs = FsPolicy::roots(vec![inside.clone()]);
+        let set = |p: &Path, fs: &FsPolicy| {
+            store.set(
+                "text.ext_folder",
+                &decls,
+                serde_json::json!({"folder": p}).as_object().unwrap(),
+                fs,
+            )
+        };
+        let err = set(&outside, &fs).unwrap_err();
+        assert_eq!(err.code(), "permission_denied", "{err}");
+        assert!(set(&outside, &FsPolicy::deny_all()).is_err());
+        assert!(set(&inside.join("missing"), &fs).is_err());
+        set(&inside, &fs).unwrap();
+        assert_eq!(
+            store.values("text.ext_folder")["folder"],
+            serde_json::json!(std::fs::canonicalize(&inside).unwrap())
+        );
+        // Files, json and http requests still cannot take one.
+        let file = FOLDER.replace("type = \"path\"\nkind = \"dir\"", "type = \"file\"");
+        assert!(parse_manifest(&file, "x").is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn path_settings_are_rechecked_at_run_time_and_mounted_in_the_sandbox() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (inside, outside) = (tmp.path().join("in"), tmp.path().join("out"));
+        for d in [&inside, &outside] {
+            std::fs::create_dir_all(d).unwrap();
+            std::fs::write(d.join("note.txt"), format!("from {}", d.display())).unwrap();
+        }
+        let resolver = crate::params::LocalFileResolver::unrestricted();
+        let with = |p: &Path| {
+            parse_manifest(FOLDER, "x")
+                .unwrap()
+                .with_setting_values(serde_json::json!({"folder": p}).as_object().unwrap())
+                .unwrap()
+        };
+        // Saved before the roots changed: refused, the program never runs.
+        let e = rooted_engine(with(&outside), vec![inside.clone()], false, tmp.path());
+        let err = e
+            .run(run_req("text.ext_folder", &resolver, tmp.path().join("o1")))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "not_configured", "{err}");
+        assert!(err.to_string().contains("folder"), "{err}");
+
+        let bwrap_works = std::process::Command::new("bwrap")
+            .args([
+                "--ro-bind",
+                "/",
+                "/",
+                "--dev",
+                "/dev",
+                "--proc",
+                "/proc",
+                "true",
+            ])
+            .status()
+            .is_ok_and(|s| s.success());
+        if !bwrap_works {
+            eprintln!("skipping the sandbox half: bubblewrap is unavailable");
+            return;
+        }
+        let e = rooted_engine(with(&inside), vec![inside.clone()], true, tmp.path());
+        let (out, _) = e
+            .run(run_req("text.ext_folder", &resolver, tmp.path().join("o2")))
+            .await
+            .unwrap();
+        assert_eq!(
+            out.text.as_deref(),
+            Some(format!("from {}", inside.display()).as_str())
+        );
     }
 }

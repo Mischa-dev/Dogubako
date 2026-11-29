@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -51,6 +52,19 @@ class WorkflowAssets(unittest.TestCase):
     def test_version_order(self):
         order = ["0.1.0-alpha.1", "0.1.0-alpha.2", "0.1.0-alpha.10", "0.1.0-beta", "0.1.0-beta.1", "0.1.0", "0.2.0", "1.0.0"]
         self.assertEqual(sorted(reversed(order), key=release.version_key), order)
+
+    def test_deb_version(self):
+        self.assertEqual(release.deb_version("0.1.0-alpha.3"), "0.1.0~alpha.3")
+        self.assertEqual(release.deb_version("0.1.0-rc-1"), "0.1.0~rc.1")
+        self.assertEqual(release.deb_version("0.1.0"), "0.1.0")
+
+    @unittest.skipUnless(shutil.which("dpkg"), "needs dpkg")
+    def test_deb_versions_sort_like_releases(self):
+        order = ["0.1.0-alpha.1", "0.1.0-alpha.2", "0.1.0-alpha.10", "0.1.0-beta", "0.1.0-beta.1", "0.1.0", "0.1.1-alpha.1",
+                 "0.1.1", "1.0.0"]
+        for older, newer in zip(order, order[1:]):
+            a, b = release.deb_version(older), release.deb_version(newer)
+            self.assertEqual(subprocess.run(["dpkg", "--compare-versions", a, "lt", b]).returncode, 0, f"{a} < {b}")
 
     def test_unknown_cli_target_is_an_error(self):
         wf_text = """jobs:

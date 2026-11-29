@@ -4,7 +4,7 @@ import { ParamForm } from '../../form/ParamForm';
 import { useToolForm } from '../useToolForm';
 import { useLiveRun, useToolShortcuts } from '../GenericTool';
 import { ResultView } from '../../results/ResultView';
-import { ResetButton, RunBar } from '../RunBar';
+import { RunBar } from '../RunBar';
 import { cx } from '../../components/ui';
 import { StaleNotice } from '../../results/Stale';
 
@@ -25,7 +25,7 @@ export default function DiffTool({ tool, jobId }: { tool: ToolInfo; jobId?: stri
       </div>
       <div className="diff-options">
         <ParamForm resetKey={form.resetKey} params={tool.params} exclude={pair.map((p) => p.name)} values={form.values} errors={form.shownErrors} onChange={form.setValue} idPrefix="diff" />
-        {textMode ? <ResetButton form={form} /> : <RunBar form={form} label="Compare" disabled={!tool.availability.available} />}
+        <RunBar form={form} label={textMode ? 'Run now' : 'Compare'} live={textMode} disabled={!tool.availability.available} />
       </div>
       <div className={cx('tool-output', form.stale && 'is-stale')}>
         <StaleNotice stale={form.stale} />

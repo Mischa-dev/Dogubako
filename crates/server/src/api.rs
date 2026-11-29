@@ -16,7 +16,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use dogubako_core::engine::ToolInfo;
 use dogubako_core::error::ToolError;
-use dogubako_core::manifest::ExtensionStatus;
+use dogubako_core::manifest::{ExtensionSettings, ExtensionStatus};
 use dogubako_core::spec::{Category, Permission};
 use dogubako_mcp::FileView;
 use dogubako_mcp::{JobView, ResultView};
@@ -71,6 +71,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/extensions", get(extensions))
         .route("/admin/reload", post(admin_reload))
         .route("/tools/events", get(tools_events))
+        .route("/extensions/settings", get(extension_settings_list))
         .route("/extensions/{id}/settings", put(extension_configure))
         .route("/extensions/install", post(extension_install))
         .route("/extensions/{id}", delete(extension_uninstall))
@@ -390,10 +391,7 @@ async fn available_tools(State(s): State<AppState>, p: Principal) -> Json<Value>
     let url = s.cfg.store_url().filter(|_| p.token_scope.is_none());
     let index = url.as_deref().and_then(|u| store::cached_index(u, &ext));
     if let Some(url) = url.filter(|u| store::cache_is_stale(u, &ext, STORE_REFRESH_SECS)) {
-        let (ext, net) = (ext.clone(), s.engine.config.net.clone());
-        tokio::spawn(async move {
-            let _ = store::load_index(&url, &ext, &net).await;
-        });
+        store::refresh_in_background(&url, &ext, &s.engine.config.net);
     }
     let perms = p.permissions(s.host_fs_enabled());
     let store_ok = p.is_admin() && s.cfg.allow_extension_install;
@@ -1346,20 +1344,58 @@ async fn model_delete(
     Ok(Json(json!({"ok": true})))
 }
 
-async fn extensions(State(s): State<AppState>, Admin(_): Admin) -> Json<Value> {
+/// Extension settings this principal may see: installed extensions' for
+/// admins, a dev tool's only for its author (admin or not).
+fn visible_settings(p: &Principal, dir: &std::path::Path) -> Vec<ExtensionSettings> {
+    dogubako_core::manifest::extension_settings(dir)
+        .into_iter()
+        .filter(|e| {
+            if e.dev {
+                p.is_author_key(e.author.as_deref())
+            } else {
+                p.is_admin()
+            }
+        })
+        .collect()
+}
+
+async fn extensions(State(s): State<AppState>, Admin(p): Admin) -> Json<Value> {
     let dir = s.cfg.extensions_dir();
-    let settings = dogubako_core::manifest::extension_settings(&dir);
+    let settings = visible_settings(&p, &dir);
     Json(json!({"extensions": *s.engine.extensions(), "dir": dir, "settings": settings}))
 }
 
+/// Settings for any signed-in user: dev tool authors who are not admins
+/// configure their own drafts here.
+async fn extension_settings_list(State(s): State<AppState>, p: Principal) -> Json<Value> {
+    Json(json!({"settings": visible_settings(&p, &s.cfg.extensions_dir())}))
+}
+
 /// Store an extension's settings. Secret values are accepted but never returned.
+/// Installed extensions need an admin; a dev tool only its author, and it
+/// stays hidden from everyone else.
 async fn extension_configure(
     State(s): State<AppState>,
-    Admin(p): Admin,
+    p: Principal,
     Path(id): Path<String>,
     Json(changes): Json<Map<String, Value>>,
 ) -> ApiResult<Json<Value>> {
-    let ext = dogubako_core::manifest::configure_extension(&s.cfg.extensions_dir(), &id, &changes)?;
+    let dir = s.cfg.extensions_dir();
+    let ext = dogubako_core::extensions::configure_as(
+        &dir,
+        &id,
+        &changes,
+        &s.engine.config.fs,
+        |e| -> Result<(), ApiError> {
+            if e.dev && !p.is_author_key(e.author.as_deref()) {
+                Err(ToolError::NotFound { id: id.clone() }.into())
+            } else if !e.dev && !p.is_admin() {
+                Err(ApiError::forbidden("administrator privileges required"))
+            } else {
+                Ok(())
+            }
+        },
+    )?;
     let keys: Vec<&str> = changes.keys().map(String::as_str).collect();
     s.db.audit(
         &p.username,
@@ -1594,9 +1630,13 @@ async fn store_installed(State(s): State<AppState>, Admin(_): Admin) -> ApiResul
 #[derive(Deserialize)]
 struct StoreInstallBody {
     id: String,
+    /// The version / SHA-256 the admin reviewed; refused once the index differs.
+    #[serde(flatten)]
+    pin: dogubako_core::store::Pin,
 }
 
-/// Install a store tool after checking its SHA-256 against the index.
+/// Install a store tool after checking its SHA-256 against the index (and
+/// the version / SHA-256 the admin reviewed, when sent).
 async fn store_install(
     State(s): State<AppState>,
     Admin(p): Admin,
@@ -1605,9 +1645,15 @@ async fn store_install(
 ) -> ApiResult<Json<Value>> {
     install_allowed(&s)?;
     let index = store_index(&s).await?;
-    let r =
-        dogubako_core::store::install(&s.engine, &s.cfg.extensions_dir(), &index, &body.id, false)
-            .await;
+    let r = dogubako_core::store::install_pinned(
+        &s.engine,
+        &s.cfg.extensions_dir(),
+        &index,
+        &body.id,
+        false,
+        &body.pin,
+    )
+    .await;
     let outcome = match &r {
         Ok(r) if r.passed => "ok",
         Ok(_) => "tests_failed",
