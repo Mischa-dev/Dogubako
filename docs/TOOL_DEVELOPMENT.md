@@ -177,6 +177,11 @@ Or cases: the first whose regex matches gives its value; no regex is the fallbac
 state = [{ regex = '(?m)^printer \S+ now printing {job_id}\.', value = "printing" }, { value = "not found" }]
 ```
 
+`when = "param"` (or `"settings.x"`) on a case tries it only when that value is
+true / non-empty, and a field with no case left is omitted. `text` can be a
+list of `{ when, text }` cases too, the first whose `when` is set (or that has
+none) winning; `system.print_status` uses both to take a job ID or a queue.
+
 A field nothing matches fails the run. `[tool] destructive = true` marks a tool
 whose run has an effect outside Dogubako (agents ask first, MCP sets
 `destructiveHint`), and `action = "Print"` relabels its Run button.

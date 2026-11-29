@@ -54,7 +54,7 @@
     {
       "id": "system.print",
       "name": "Print",
-      "description": "Send a PDF to a CUPS printer queue. Returns the job ID once the job is queued, not when the page is printed; check it with print_status before retrying.",
+      "description": "Send a PDF to a CUPS printer queue. Returns the job ID once the job is queued, not when the page is printed; check it with print_status before retrying. If it times out with no job ID, list the queue's latest jobs with print_status and look for this one (by time) before retrying.",
       "keywords": [
         "print",
         "printer",
@@ -64,8 +64,8 @@
         "paper"
       ],
       "category": "system",
-      "version": "1.0.0",
-      "sha256": "4476af20e85682818ef6dac89e445624759df818a98abf8a12da1c2e2e785f7d",
+      "version": "1.0.1",
+      "sha256": "4b43405bcceef0a5d8ae5cc713a9a5399cc0047e448daf8f31efa5adde28a169",
       "permissions": [
         "network"
       ],
@@ -76,12 +76,13 @@
         "linux",
         "macos"
       ],
-      "url": "system.print/manifest.toml"
+      "url": "system.print/manifest.toml",
+      "min_dogubako": "0.1.0-alpha.3"
     },
     {
       "id": "system.print_status",
       "name": "Print status",
-      "description": "Check a print job by the ID print returned: queued, printing, completed (CUPS finished with it, including canceled) or not found. Check before retrying a print that timed out.",
+      "description": "Check a print job by the ID print returned: queued, printing, completed (CUPS finished with it, including canceled) or not found. When print timed out without a job ID, give the queue instead to list its latest jobs (ID, user, size, time) and check before retrying.",
       "keywords": [
         "print",
         "printer",
@@ -92,8 +93,8 @@
         "queue"
       ],
       "category": "system",
-      "version": "1.0.0",
-      "sha256": "366b98e9e6d12daf1f8143e1d5b8f21a355ded8a5b1b3a2361bbadca17cc7f3f",
+      "version": "1.1.0",
+      "sha256": "212927727cfe92e0612ea9dbdaeaeb0e0553a44e7ecdecb5738691f307b7737f",
       "permissions": [
         "network"
       ],
@@ -104,7 +105,8 @@
         "linux",
         "macos"
       ],
-      "url": "system.print_status/manifest.toml"
+      "url": "system.print_status/manifest.toml",
+      "min_dogubako": "0.1.0-alpha.3"
     },
     {
       "id": "text.define",
