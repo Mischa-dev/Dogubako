@@ -81,6 +81,24 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Changed
 
+- **Extension settings**: a manifest's `[command]` can pass settings as
+  environment variables (`env = { NAME = "{settings.api_key}" }`), so secrets
+  stay out of the command line. Settings can be `path` or multi-choice `enum`,
+  and tools in the dev slot have settings too, which each author configures for
+  their own tools. (#102)
+- **Store installs match what was reviewed**: installing from the store
+  (Settings, palette, `POST /api/v1/store/install`, MCP, `dogubako store install
+  --expect-version/--sha256`) refuses when the entry's version or SHA-256 has
+  changed since it was shown. A tool your policy hides tells you so after
+  install instead of opening. (#98)
+- **MCP store search** fetches the store index on a fresh install, refreshes it
+  hourly, and counts store matches in `total`. (#101)
+- **Pack inventories list optional engines and models** (ImageMagick for HEIC
+  decoding, Silero VAD, Whisper for caption-less URLs), and `dogubako packs
+  disable --remove-unused` also cleans engines the desktop app downloaded. (#103)
+- **Live tools** (QR, Regex, colours, Diff, system dashboards) have a **Run now**
+  button and Ctrl/Cmd+Enter that save a run to History; live updates still
+  don't. (#97)
 - dogubako.app, the README and the docs say how many tools there are from the
   tool list itself (250, not 249), and `release.py` fails a release or pull
   request whose websites disagree with it on tool counts or downloads. The
