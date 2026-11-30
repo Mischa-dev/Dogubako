@@ -82,6 +82,8 @@ try {
   if (engine === chromium) await smokeFolders(page, url);
   await page.goto(url + '#/history');
   await page.getByText('Change Case', { exact: true }).last().waitFor();
+  const qrRun = page.locator('.history-item').filter({ hasText: 'QR Code Generator' });
+  await qrRun.filter({ hasText: 'succeeded' }).getByText('2 files', { exact: true }).waitFor();
   const documentRun = page.locator('.history-item').filter({ hasText: 'Convert Markup Documents' });
   await documentRun.getByRole('button', { name: 'Delete run' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
