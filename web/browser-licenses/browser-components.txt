@@ -1,0 +1,44 @@
+Browser components and source distributions
+
+Dogubako's own source revision appears in SOURCES.txt. The npm archive URLs
+in that file identify the precise packages used for this build. The original
+license files declared or shipped by npm packages are under npm/. The Rust
+worker's source archives and notices, including the SeetaFace model license
+from rustface 0.1.7, are listed in Rust-dependencies.txt.
+
+FFmpeg 5.1.4 and @ffmpeg/core 0.12.10
+https://github.com/ffmpegwasm/ffmpeg.wasm/tree/71aa99d37c02a7b4c435275ca9ef50e612f6efa1
+The single-threaded encoder and included codecs are described in ffmpeg-core.txt.
+
+ImageMagick (magick-wasm 0.0.46)
+https://github.com/dlemstra/magick-wasm/tree/137a421b5d5f87747fb2d411c6c7d6db95e6065f
+Its compiled delegates and notices are listed in npm/@imagemagick/magick-wasm/NOTICE.
+
+Poppler 26.11.0 (@ai-ecoverse/wasm-poppler 26.11.0-1)
+https://poppler.freedesktop.org/poppler-26.11.0.tar.xz
+https://github.com/ai-ecoverse/homescoop/tree/9d7bed0895c81f581d6a28fdee451add043c2f3b/packages/poppler
+The URW fonts and font exception are covered by npm/@ai-ecoverse/wasm-poppler/share/fonts/COPYING.
+
+QPDF 12.4.2 (@mssio/qpdf-wasm 1.1.0)
+https://github.com/qpdf/qpdf/tree/v12.4.2
+https://github.com/mssio/qpdf-wasm/tree/5c774fe36c5398e7472e63a6c7d3f965cd5d84a9
+Its dependent libraries are described in npm/@mssio/qpdf-wasm/THIRD_PARTY_NOTICES.md.
+
+Pandoc 3.10 (pandoc-wasm 1.1.0)
+https://github.com/pandoc/pandoc-wasm/tree/8955473ea57f4b9c3f5a6b3c3c9d2564e411deed
+https://hackage.haskell.org/package/pandoc-3.10/pandoc-3.10.tar.gz
+The wrapper license and Pandoc terms are in npm/pandoc-wasm/LICENSE and GPL-3.0.txt.
+
+Tesseract.js Core 6.1.2 and English OCR model (@tesseract.js-data/eng 1.0.0)
+https://github.com/naptha/tesseract.js-core/tree/3d12e9b2d4e0e9e64bd0793e2c55b2d8f6404884
+https://github.com/naptha/tessdata/tree/b86746569320a6103cea84cc2b8d9ee74f0f45d3
+This build includes the 4.0.0_best_int English model. The corpus license is
+Apache-2.0, available with the engine in npm/tesseract.js-core/LICENSE.
+
+WASI JavaScript host (browser_wasi_shim 0.4.2)
+https://github.com/bjorn3/browser_wasi_shim/tree/4a55f2a519d0ddfa7e4609c42e0c9769c37c9ae8
+
+Fonts
+Dogubako's interface uses Instrument Sans and DM Mono. Their licenses are under
+npm/@fontsource-variable/instrument-sans and npm/@fontsource/dm-mono.
+The media and image tools' DejaVu Sans license is in fonts/DejaVuSans-LICENSE.txt.

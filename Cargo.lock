@@ -1475,6 +1475,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "dogubako-browser"
+version = "0.1.0-alpha.3"
+dependencies = [
+ "dogubako-core",
+ "dogubako-tools-docs",
+ "dogubako-tools-files",
+ "dogubako-tools-image",
+ "dogubako-tools-media",
+ "dogubako-tools-net",
+ "dogubako-tools-text",
+ "futures",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dogubako-cli"
 version = "0.1.0-alpha.3"
 dependencies = [
@@ -1628,6 +1644,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "sevenz-rust2",
  "sha1",
  "sha2 0.11.1",
  "sha3",
@@ -3632,6 +3649,12 @@ checksum = "f1c46f3fcd2e888afdb01a07efc071cb21300e07c68d32c3e8b01b5c8cb1fcaa"
 dependencies = [
  "sha2 0.11.1",
 ]
+
+[[package]]
+name = "lzma-rust2"
+version = "0.26.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c7861572250348d13073a9035c6a83f3e583ec9a76a65ce92f338fe1107d8f5"
 
 [[package]]
 name = "mach2"
@@ -5907,6 +5930,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "sevenz-rust2"
+version = "0.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e668242e054ba8b7360918104c30c6685bdedf847909a784cf267d002f40a6a"
+dependencies = [
+ "aes",
+ "bzip2",
+ "cbc",
+ "crc32fast",
+ "flate2",
+ "getrandom 0.4.3",
+ "js-sys",
+ "lzma-rust2 0.26.0",
+ "ppmd-rust",
+ "sha2 0.11.1",
+ "wasm-bindgen",
+ "zstd",
+]
+
+[[package]]
 name = "sha1"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7859,7 +7902,7 @@ dependencies = [
  "getrandom 0.4.3",
  "hmac 0.13.0",
  "indexmap",
- "lzma-rust2",
+ "lzma-rust2 0.23.0",
  "memchr",
  "nix",
  "pbkdf2",

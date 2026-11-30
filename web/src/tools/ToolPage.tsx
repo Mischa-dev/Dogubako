@@ -159,11 +159,13 @@ function DevNotice({ tool }: { tool: ToolInfo }) {
 
 /** Where it runs and what it touches: kept, but quiet, under the run button. */
 function ToolMeta({ tool }: { tool: ToolInfo }) {
-  const { status, isServer } = useApp();
+  const { status, isServer, backend } = useApp();
   const items: { icon: typeof Server; text: string; title: string; warn?: boolean }[] = [
     isServer
       ? { icon: Server, text: `Runs on ${status.instance_name && status.instance_name !== 'Dogubako' ? status.instance_name : 'this server'}`, title: 'Your files are uploaded to and processed by this server' }
-      : { icon: Cpu, text: 'Runs on this device', title: 'Nothing leaves this computer' },
+      : backend.mode === 'browser'
+        ? { icon: Cpu, text: 'Runs in your browser', title: 'Inputs and outputs stay in this tab' }
+        : { icon: Cpu, text: 'Runs on this device', title: 'Nothing leaves this computer' },
   ];
   if (tool.permissions.includes('network')) items.push({ icon: Globe, text: 'Uses network', title: 'This tool makes outbound network requests' });
   if (tool.execution === 'model') items.push({ icon: Brain, text: 'Local model', title: `Uses a locally installed ${tool.requires_model ?? ''} model` });

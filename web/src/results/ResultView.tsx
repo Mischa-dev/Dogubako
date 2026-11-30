@@ -36,7 +36,7 @@ export const ResultView = memo(function ResultView({ job, tool, input, live, hid
       )}
       <Warnings warnings={r.warnings} />
       {dataFirst && !hideData && <DataViews data={r.data} input={input} />}
-      {hasText && <TextOutput text={r.text!} mime={r.text_mime ?? tool.output.text_mime} filename={filename} live={live} />}
+      {hasText && <TextOutput text={r.text!} mime={r.text_mime ?? tool.output.text_mime} filename={filename} live={live} localOnly={tool.execution === 'browser'} />}
       {!dataFirst && !hideData && <DataViews data={r.data} input={input} />}
       {hasArtifacts && <ArtifactList artifacts={r.artifacts} jobId={job.id || undefined} inputImage={input?.imageUrl} collapsed={collapseArtifacts} />}
       {!hasText && !hasArtifacts && (r.data == null || (typeof r.data === 'object' && Object.keys(r.data as object).length === 0)) && (

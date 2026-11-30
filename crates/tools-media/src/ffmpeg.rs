@@ -2,8 +2,10 @@
 //! capability (encoder / filter / hwaccel) detection, encoder selection and
 //! small utilities used by every media tool.
 
+#[cfg(target_os = "wasi")]
+pub(crate) use crate::browser_ffmpeg::MediaCommands;
 use dogubako_core::prelude::*;
-use dogubako_core::process::parse_timestamp;
+use dogubako_core::util::parse_timestamp;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -577,7 +579,15 @@ pub async fn need_filter(ctx: &ToolContext, filter: &str, purpose: &str) -> Tool
 /// Major version of the detected FFmpeg (`9.0.2`, `n7.1`, `6.1.1-3ubuntu5`);
 /// `None` for unversioned (git) builds or when it cannot be determined.
 pub fn ffmpeg_major(ctx: &ToolContext) -> Option<u32> {
-    parse_major(&ctx.deps().status("ffmpeg").version?)
+    #[cfg(not(target_os = "wasi"))]
+    {
+        parse_major(&ctx.deps().status("ffmpeg").version?)
+    }
+    #[cfg(target_os = "wasi")]
+    {
+        let _ = ctx;
+        Some(5) // @ffmpeg/core 0.12.10 builds FFmpeg n5.1.4.
+    }
 }
 
 pub fn parse_major(v: &str) -> Option<u32> {
@@ -602,7 +612,10 @@ pub async fn need_encoder(ctx: &ToolContext, encoder: &str) -> ToolResult<()> {
 }
 
 pub async fn caps(ctx: &ToolContext) -> ToolResult<Arc<Caps>> {
+    #[cfg(not(target_os = "wasi"))]
     let key = ctx.deps().path("ffmpeg").unwrap_or_default();
+    #[cfg(target_os = "wasi")]
+    let key = PathBuf::from("ffmpeg.wasm");
     if let Some(c) = caps_cache().lock().unwrap().get(&key) {
         return Ok(c.clone());
     }

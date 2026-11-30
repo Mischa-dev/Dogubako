@@ -29,12 +29,12 @@ export interface ToolForm {
   /** Changes on every reset, so form chrome (Advanced) can return to its initial state. */
   resetKey: number;
   job: ReturnType<typeof useJob>;
-  run: (opts?: { silent?: boolean; live?: boolean; overrides?: Record<string, unknown>; toolId?: string }) => Promise<JobView | null>;
+  run: (opts?: { silent?: boolean; live?: 'preview' | 'poll'; overrides?: Record<string, unknown>; toolId?: string }) => Promise<JobView | null>;
   reset: () => void;
   input: InputContext;
 }
 
-function initialValues(tool: ToolInfo): FormValues {
+function initialValues(tool: ToolInfo, local: boolean): FormValues {
   const base = defaultValues(tool);
   const pending = pendingInput.value;
   if (pending) {
@@ -47,10 +47,10 @@ function initialValues(tool: ToolInfo): FormValues {
     }
   }
   if (prefs.get().rememberParams) {
-    const saved = loadToolParams(tool.id);
+    const saved = loadToolParams(tool.id, local);
     if (saved) {
       for (const p of tool.params) {
-        if (p.type !== 'file' && p.type !== 'secret' && p.name in saved) base[p.name] = saved[p.name];
+        if (p.type !== 'file' && p.type !== 'secret' && !(local && p.type === 'path') && p.name in saved) base[p.name] = saved[p.name];
       }
     }
   }
@@ -74,7 +74,8 @@ export function useToolForm(
   opts: { jobId?: string | null; provided?: readonly string[]; check?: (values: FormValues) => FormErrors } = {},
 ): ToolForm {
   const { backend } = useApp();
-  const [values, setValues] = useState<FormValues>(() => initialValues(tool));
+  const local = backend.mode === 'browser';
+  const [values, setValues] = useState<FormValues>(() => initialValues(tool, local));
   const [attempted, setAttempted] = useState(false);
   const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
   const [resetKey, setResetKey] = useState(0);
@@ -172,9 +173,12 @@ export function useToolForm(
 
   const valuesRef = useRef(values);
   valuesRef.current = values;
+  const lastSubmission = useRef<{ values: FormValues; running: boolean } | null>(null);
 
   const run = useCallback<ToolForm['run']>(async (o = {}) => {
     const vals = valuesRef.current;
+    // A queued preview may fire after Run now, even if the submission already finished.
+    if (o.live === 'preview' && (lastSubmission.current?.running || lastSubmission.current?.values === vals)) return null;
     const errs = { ...precheckRef.current, ...validateAll(vals) };
     for (const k of Object.keys(o.overrides ?? {})) delete errs[k];
     if (Object.keys(errs).length) {
@@ -189,15 +193,22 @@ export function useToolForm(
     }
     setServerErrors({});
     const params = { ...toRunParams(tool, vals), ...(o.overrides ?? {}) };
-    if (prefs.get().rememberParams) saveToolParams(tool.id, persistableValues(tool, vals));
-    const result = await runJob(o.toolId ?? tool.id, params, o.live ? { wait: 15, supersede: true } : {});
+    if (prefs.get().rememberParams) saveToolParams(tool.id, persistableValues(tool, vals, local), local);
+    const submission = o.live ? null : { values: vals, running: true };
+    if (submission) lastSubmission.current = submission;
+    let result: JobView | null;
+    try {
+      result = await runJob(o.toolId ?? tool.id, params, o.live ? { wait: 15, supersede: true } : {});
+    } finally {
+      if (submission) submission.running = false;
+    }
     const e = result?.error;
     if (e?.code === 'invalid_input' && e.param && tool.params.some((p) => p.name === e.param)) {
       setServerErrors({ [e.param]: e.message ?? 'Invalid value' });
       setAttempted(true);
     }
     return result;
-  }, [tool, runJob, validateAll]);
+  }, [tool, local, runJob, validateAll]);
 
   const reset = useCallback(() => {
     setValues(defaultValues(tool));
@@ -205,9 +216,9 @@ export function useToolForm(
     setTouched(new Set());
     setServerErrors({});
     setResetKey((k) => k + 1);
-    clearToolParams(tool.id);
+    clearToolParams(tool.id, local);
     resetJob();
-  }, [tool, resetJob]);
+  }, [tool, local, resetJob]);
 
   const inputFile = useMemo(() => {
     for (const p of tool.params) {

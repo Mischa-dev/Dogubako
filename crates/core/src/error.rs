@@ -79,6 +79,7 @@ impl ToolError {
         }
     }
     /// A built-in tool whose pack is turned off on this install.
+    #[cfg(not(target_os = "wasi"))]
     pub fn not_installed(id: &str, pack: &str) -> Self {
         let name = crate::packs::builtin_pack(pack)
             .map(|p| p.name)

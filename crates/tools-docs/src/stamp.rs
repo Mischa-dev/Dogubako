@@ -2,7 +2,6 @@
 
 use crate::common::*;
 use crate::images::embed_image;
-use crate::structure::pdf_inputs;
 use dogubako_core::prelude::*;
 use lopdf::{Dictionary, Object};
 

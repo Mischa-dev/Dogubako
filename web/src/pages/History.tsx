@@ -36,7 +36,12 @@ export default function HistoryPage() {
   }, [jobs, q, toolMap]);
 
   const remove = async (j: JobView) => {
-    if (isServer && !(await confirm({ title: 'Delete this run?', message: 'Its output files will be deleted from the server too.', confirm: 'Delete', danger: true }))) return;
+    const hasBrowserOutputs = backend.mode === 'browser' && !!j.result?.artifacts.length;
+    if (isServer || hasBrowserOutputs) {
+      const message = isServer ? 'Its output files will be deleted from the server too.'
+        : 'This also removes its output files from this tab. Download any files you want to keep first.';
+      if (!(await confirm({ title: 'Delete this run?', message, confirm: 'Delete', danger: true }))) return;
+    }
     try {
       await backend.deleteJob(j.id);
       setJobs((js) => js?.filter((x) => x.id !== j.id) ?? null);
@@ -48,7 +53,7 @@ export default function HistoryPage() {
       <PageHeader
         icon={HistoryIcon}
         title="History"
-        subtitle={isServer ? 'Your recent runs on this server. Outputs are kept for a limited time.' : 'Runs on this device, stored locally.'}
+        subtitle={backend.mode === 'browser' ? 'Runs and output files stay in this tab until you reload or close it.' : isServer ? 'Your recent runs on this server. Outputs are kept for a limited time.' : 'Runs on this device, stored locally.'}
         actions={<Button size="sm" variant="ghost" icon={RefreshCw} onClick={load}>Refresh</Button>}
       />
       {!isServer && !p.history && <Callout tone="info">Run history is turned off in Settings. New runs aren't recorded.</Callout>}

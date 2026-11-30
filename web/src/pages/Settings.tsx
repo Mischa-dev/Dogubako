@@ -3,6 +3,7 @@ import {
   Settings as SettingsIcon, SlidersHorizontal, Package, Brain, Info, Sun, Moon, Monitor, RefreshCw, CircleCheck, CircleDashed,
   Download, Trash2, ExternalLink, ChevronRight, Sparkles, Puzzle, Wrench, Store, Search,
 } from 'lucide-react';
+import { OfflineAccess } from '../components/OfflineAccess';
 import { AssistantSettingsPanel } from '../components/ModelPicker';
 import { ToolsSettings } from '../components/Packs';
 import type { DepInfo, ExtensionSetting, ExtensionSettings, ModelDownload, ModelInfo, StoreResult, StoreTool } from '../lib/types';
@@ -28,13 +29,15 @@ const SECTIONS = [
 ] as const;
 
 export default function SettingsPage({ section = 'general' }: { section?: string }) {
-  const cur = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0];
+  const { backend } = useApp();
+  const sections = backend.mode === 'browser' ? SECTIONS.filter((s) => s.id === 'general' || s.id === 'about') : SECTIONS;
+  const cur = sections.find((s) => s.id === section) ?? sections[0];
   return (
     <div className="page page-settings">
       <PageHeader icon={SettingsIcon} title="Settings" />
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
-          {SECTIONS.map((s) => (
+          {sections.map((s) => (
             <a key={s.id} href={href.settings(s.id === 'general' ? '' : s.id)} className={cx('settings-link', cur.id === s.id && 'is-active')} aria-current={cur.id === s.id ? 'page' : undefined}>
               <s.icon size={15} aria-hidden />{s.label}
             </a>
@@ -71,7 +74,7 @@ function General() {
   const p = useStore(prefs);
   const favs = useStore(favorites);
   const recs = useStore(recents);
-  const { isServer } = useApp();
+  const { backend, isServer } = useApp();
   const [confirm, confirmNode] = useConfirm();
   return (
     <>
@@ -89,13 +92,19 @@ function General() {
           </Row>
         </div>
       </Section>
+      {import.meta.env.MODE === 'browser' && isServer && <Section title="Browser tools">
+        <Row label="Run tools in this browser" desc="Open the tools that process files locally in a separate tab.">
+          <a className="btn btn-secondary btn-sm" href="?mode=browser#/" target="_blank" rel="noopener noreferrer">Open browser tools</a>
+        </Row>
+      </Section>}
+      {import.meta.env.PROD && import.meta.env.MODE === 'browser' && backend.mode === 'browser' && <OfflineAccess />}
       <Section title="Behavior">
         <div className="settings-card">
           <Row label="Remember tool options" desc="Restore each tool's last settings (never files or secrets)." htmlFor="pref-remember">
             <Switch id="pref-remember" checked={p.rememberParams} onChange={(v) => setPref('rememberParams', v)} />
           </Row>
           {!isServer && (
-            <Row label="Keep run history" desc="Store a local list of past runs on this device." htmlFor="pref-history">
+            <Row label="Keep run history" desc={backend.mode === 'browser' ? 'Keep a list of runs until this page is reloaded or closed.' : 'Store a local list of past runs on this device.'} htmlFor="pref-history">
               <Switch id="pref-history" checked={p.history} onChange={(v) => setPref('history', v)} />
             </Row>
           )}
@@ -110,7 +119,7 @@ function General() {
             <Button size="sm" variant="secondary" disabled={!recs.length} onClick={() => recents.set([])}>Clear</Button>
           </Row>
           <Row label="Remembered options" desc="Forget saved settings for every tool.">
-            <Button size="sm" variant="secondary" onClick={() => { clearAllToolParams(); toast.success('Saved tool options cleared'); }}>Clear</Button>
+            <Button size="sm" variant="secondary" onClick={() => { clearAllToolParams(backend.mode === 'browser'); toast.success('Saved tool options cleared'); }}>Clear</Button>
           </Row>
         </div>
       </Section>
@@ -348,27 +357,27 @@ function Models() {
 }
 
 function About() {
-  const { status, visibleTools, isServer } = useApp();
+  const { status, visibleTools, isServer, backend } = useApp();
   return (
     <Section title="About">
       <div className="about">
         <LogoMark size={44} tile />
         <div>
           <div className="about-name">Dogubako <span className="muted">道具箱</span></div>
-          <div className="muted small">Version {status.version} · {isServer ? `server “${status.instance_name}”` : 'desktop'} · {visibleTools.length} tools</div>
+          <div className="muted small">Version {status.version} · {isServer ? `server “${status.instance_name}”` : backend.mode} · {visibleTools.length} tools</div>
         </div>
       </div>
       <div className="settings-card">
         <Row label="License" desc="Free and open-source software."><span className="mono small">AGPL-3.0-or-later</span></Row>
-        <Row label="Privacy" desc={isServer ? 'Files are processed by this server only and deleted after the retention period.' : 'Everything runs on this device; nothing is uploaded.'}><span /></Row>
+        <Row label="Privacy" desc={backend.mode === 'browser' ? 'Files stay in this tab. Download any outputs you want to keep before reloading or closing it.' : isServer ? 'Files are processed by this server only and deleted after the retention period.' : 'Everything runs on this device; nothing is uploaded.'}><span /></Row>
         {isServer && <Row label="API" desc="Automate tools over HTTP or connect AI agents via MCP."><a className="link-sm" href="api/v1/openapi.json" target="_blank" rel="noopener noreferrer">OpenAPI <ExternalLink size={12} aria-hidden /></a></Row>}
         <Row label="Source code & docs"><a className="link-sm" href="https://github.com/mischa-dev/dogubako" target="_blank" rel="noopener noreferrer">GitHub <ExternalLink size={12} aria-hidden /></a></Row>
       </div>
-      <p className="muted small about-notice">
+      {backend.mode !== 'browser' && <p className="muted small about-notice">
         Dogubako builds on many open-source projects. External programs (such as FFmpeg, ImageMagick, Ghostscript or Tesseract) are separate works
         used under their own licenses and are not bundled unless stated by your distribution. Downloadable models are distributed under the
         licenses listed in Settings → Models. Full third-party notices ship with each release.
-      </p>
+      </p>}
     </Section>
   );
 }

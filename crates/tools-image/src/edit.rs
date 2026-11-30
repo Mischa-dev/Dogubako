@@ -43,20 +43,7 @@ fn format_param() -> ParamSpec {
 }
 
 /// Parse "16:9", "16/9", "1.777" into a ratio.
-pub fn parse_ratio(s: &str) -> Option<f64> {
-    let s = s.trim();
-    let r = if let Some((a, b)) = s.split_once([':', '/', 'x']) {
-        let a: f64 = a.trim().parse().ok()?;
-        let b: f64 = b.trim().parse().ok()?;
-        if b == 0.0 {
-            return None;
-        }
-        a / b
-    } else {
-        s.parse().ok()?
-    };
-    (r.is_finite() && r > 0.0).then_some(r)
-}
+pub use crate::util::parse_ratio;
 
 fn crop() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.crop", "Crop Image", Category::Image)

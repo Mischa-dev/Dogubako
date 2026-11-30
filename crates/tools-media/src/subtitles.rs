@@ -1104,6 +1104,11 @@ pub(crate) async fn burn_subtitles(
         )
         .await?;
         let mut filter = format!("subtitles=filename={name}");
+        #[cfg(target_os = "wasi")]
+        {
+            crate::browser_ffmpeg::prepare_font()?;
+            filter.push_str(":fontsdir=/tmp/fonts");
+        }
         if !is_ass || style.force {
             let align = match style.position.as_str() {
                 "top" => 8,

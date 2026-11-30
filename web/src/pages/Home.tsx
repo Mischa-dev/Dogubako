@@ -39,7 +39,8 @@ export function HomePage({ onSearch }: { onSearch: (query?: string) => void }) {
   const items = useMemo(() => benchItems(jobs ?? [], 6), [jobs]);
   const tip = useMemo(() => suggestion(items, toolMap), [items, toolMap]);
   const recent = useMemo(() => (jobs ?? []).slice(0, 5), [jobs]);
-  const where = !isServer ? 'this device' : status.instance_name && status.instance_name !== 'Dogubako' ? status.instance_name : 'this server';
+  const host = isServer ? status.instance_name && status.instance_name !== 'Dogubako' ? status.instance_name : 'this server' : 'this device';
+  const where = backend.mode === 'browser' ? 'in this browser' : `on ${host}`;
 
   const pinnedTools = pinned.map((id) => toolMap.get(id)).filter((t): t is NonNullable<typeof t> => !!t).slice(0, 8);
 
@@ -120,7 +121,7 @@ export function HomePage({ onSearch }: { onSearch: (query?: string) => void }) {
     <div className="page page-home">
       <section className="home-hero">
         <div className="home-label-row">
-          <label className="home-label" htmlFor="home-q">{visibleTools.length} tools on {where}</label>
+          <label className="home-label" htmlFor="home-q">{visibleTools.length} tools {where}</label>
           <button type="button" className="link-sm home-customize" onClick={() => setCustomize(true)} aria-haspopup="dialog">
             <SlidersHorizontal size={13} aria-hidden />Customize
           </button>

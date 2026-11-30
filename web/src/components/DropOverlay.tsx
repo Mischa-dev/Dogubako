@@ -19,7 +19,7 @@ let backendRef: Backend | null = null;
 /** Show the drop screen for these files. */
 export function openFiles(refs: FileRef[]) {
   if (!refs.length) return;
-  setDropped(refs.map(({ ref, name, size, mime }) => ({ ref, name, size, mime })));
+  setDropped(refs.map(({ ref, name, size, mime }) => ({ ref, name, size, mime })), backendRef?.mode !== 'browser');
   navigate(`${href.open}?v=${Date.now().toString(36)}`);
 }
 
@@ -79,7 +79,7 @@ export function DropOverlay() {
   useEffect(() => {
     if (backend.onNativeDrop) return; // the desktop webview never sees file drags
     // A page with its own file box (a tool) takes drops there; the sheet would only get in the way.
-    const hasField = () => !!document.querySelector('.file-field');
+    const hasField = () => !!document.querySelector('.file-field, .browser-folder-field');
     const enter = (e: DragEvent) => { if (!hasFiles(e)) return; depth.current++; if (!hasField()) setOver(true); };
     const leave = (e: DragEvent) => { if (!hasFiles(e)) return; depth.current = Math.max(0, depth.current - 1); if (!depth.current) setOver(false); };
     const overH = (e: DragEvent) => { if (!hasFiles(e) || e.defaultPrevented) return; e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; };
@@ -113,7 +113,7 @@ export function DropOverlay() {
         {up ? (
           <>
             <p className="drop-title">Bringing in {up.count === 1 ? 'your file' : `${up.count} files`}…</p>
-            <ProgressBar value={up.fraction} label="Upload progress" />
+            <ProgressBar value={up.fraction} label={backend.mode === 'browser' ? 'Opening files' : 'Upload progress'} />
           </>
         ) : (
           <>
