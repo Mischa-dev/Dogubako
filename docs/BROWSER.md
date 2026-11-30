@@ -1,6 +1,6 @@
 # Standalone browser edition
 
-The browser edition runs 208 tools with individual files or pasted input. Browsers with a read-only directory picker can run eight more, for 216 of the 250 built-ins. Files, history and outputs belong to the current tab. Use **Save** or **Download all (.zip)** before reloading. The **Files** page lets you reuse an output as the input to another tool and remove files to free space.
+With individual files or pasted input, the browser edition can run 208 of the built-in tools. Browsers with a read-only directory picker can run eight more, for 216 of the 250 built-ins. Files, history and outputs belong to the current tab. Use **Save** or **Download all (.zip)** before reloading. The **Files** page lets you reuse an output as the input to another tool and remove files to free space.
 
 ## Open a build
 
@@ -61,4 +61,4 @@ npx playwright-core install chromium
 node scripts/smoke-browser.mjs
 ```
 
-The smoke test mounts the built app beneath a URL prefix on a GET-only static host. It checks a text transformation, a QR code ZIP download, reusing the PNG in the QR reader, a Pandoc conversion and clearing history on reload. Any API or external request fails the test. The WASM fixtures exercise the compiled engines, including file contents and round trips. Engine source references, third-party notices and licenses ship alongside the distribution in `licenses/`.
+The smoke test mounts the built app beneath a URL prefix on a GET-only static host. It checks a text transformation, a QR code ZIP download, reusing the PNG in the QR reader, a Pandoc conversion and clearing history on reload. Chromium also scans a real directory and checks the downloaded CSV manifest. Any API or external request fails the test. The WASM fixtures exercise the compiled engines, including file contents and round trips. Engine source references, third-party notices and licenses ship alongside the distribution in `licenses/`.

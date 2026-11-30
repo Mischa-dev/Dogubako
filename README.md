@@ -98,7 +98,7 @@ See [docs/CLI.md](docs/CLI.md).
 
 ### Standalone browser edition
 
-Run up to 216 tools in a browser tab, including video conversion, searchable PDF OCR,
+Run up to 216 of the built-in tools in a browser tab, including video conversion, searchable PDF OCR,
 encrypted archives, image editing and spreadsheets. Download the **dogubako-browser**
 artifact from a successful CI run and serve the extracted folder on a static host.
 **Settings → General → Offline access** can save the whole edition for disconnected use.
