@@ -48,7 +48,7 @@ export default function HistoryPage() {
       <PageHeader
         icon={HistoryIcon}
         title="History"
-        subtitle={isServer ? 'Your recent runs on this server. Outputs are kept for a limited time.' : 'Runs on this device, stored locally.'}
+        subtitle={backend.mode === 'browser' ? 'Runs and output files stay in this tab until you reload or close it.' : isServer ? 'Your recent runs on this server. Outputs are kept for a limited time.' : 'Runs on this device, stored locally.'}
         actions={<Button size="sm" variant="ghost" icon={RefreshCw} onClick={load}>Refresh</Button>}
       />
       {!isServer && !p.history && <Callout tone="info">Run history is turned off in Settings. New runs aren't recorded.</Callout>}

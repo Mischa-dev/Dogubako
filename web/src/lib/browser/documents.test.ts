@@ -1,0 +1,168 @@
+// @vitest-environment node
+import { createQpdf } from '@mssio/qpdf-wasm';
+import { existsSync, readFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { textHandlers } from './text';
+import { documentsHandlers, finishBrowserPdfForm, refineDocuments } from './documents';
+import { pdfPages, qpdfRange } from './pdfRanges';
+import { browserCatalog } from '../browserCatalog';
+
+// Assemble a valid, searchable fixture with a different page width on each page
+// and a text form field, so ordering, page rotation, and flattening are observable.
+function fixture() {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] /NeedAppearances true /DR << /Font << /Helv 7 0 R >> >> /DA (/Helv 12 Tf 0 g) >> >>',
+    '<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R 5 0 R] >>',
+    ...[0, 1, 2].map(i => `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${100 + i} 200] /Resources <<>>${i === 0 ? ' /Annots [6 0 R]' : ''} >>`),
+    '<< /Type /Annot /Subtype /Widget /FT /Tx /T (Name) /V (Dogubako) /P 3 0 R /Rect [2 2 99 40] /F 4 >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let pdf = '%PDF-1.5\n';
+  const xref = ['0000000000 65535 f '];
+  for (const [i, obj] of objects.entries()) {
+    xref.push(String(pdf.length).padStart(10, '0') + ' 00000 n ');
+    pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+  }
+  const start = pdf.length;
+  pdf += `xref\n0 ${xref.length}\n${xref.join('\n')}\ntrailer\n<< /Size ${xref.length} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
+  return new File([pdf], 'sample.pdf', { type: 'application/pdf' });
+}
+
+const input = fixture();
+const ctx = { file: (ref: unknown) => {
+  if (!(ref instanceof File)) throw Error('unknown file');
+  return ref;
+} };
+function run(id: string, params: Record<string, unknown>) {
+  return documentsHandlers['pdf.' + id]({ input, ...params }, ctx);
+}
+
+describe('local qpdf tools with the shipped WASM engine', () => {
+  let inspect: Awaited<ReturnType<typeof createQpdf>>;
+  beforeAll(async () => { inspect = await createQpdf({ inline: true }); });
+
+  async function pages(blob: Blob) {
+    const result = await inspect.run(['--json', '--json-key=pages', '--json-key=qpdf', 'doc.pdf'], { files: { 'doc.pdf': blob } });
+    expect(result.exitCode).toBe(0);
+    const data = JSON.parse(result.stdout);
+    return (data.pages as { object: string }[]).map(page => data.qpdf[1]['obj:' + page.object].value);
+  }
+
+  it('preserves Dogubako range grammar including position-based parity and duplicate pages', () => {
+    expect(pdfPages('z-1:even, r1, 2,2', 4, 'pages')).toEqual([3, 1, 4, 2, 2]);
+    expect(qpdfRange([3, 2, 1, 1])).toBe('3-1,1');
+    for (const spec of ['', 'r0', '-3', '4-5', '2:even', '1:odd:', '1--3', '2,,1']) {
+      expect(() => pdfPages(spec, 4, 'pages')).toThrow();
+    }
+  });
+
+  it('extracts, reorders and deletes the requested pages', async () => {
+    const extracted = await run('extract_pages', { pages: '2-z' });
+    expect((await pages(extracted.artifacts![0].blob)).map(p => p['/MediaBox'][2])).toEqual([101, 102]);
+    const reversed = await run('reorder', { order: '2,1,2', reverse: true });
+    expect((await pages(reversed.artifacts![0].blob)).map(p => p['/MediaBox'][2])).toEqual([101, 100, 101]);
+    const deleted = await run('delete_pages', { pages: '1,1,3' });
+    expect(deleted.data).toEqual({ deleted: 2, remaining: 1 });
+    await expect(run('delete_pages', { pages: '1-z' })).rejects.toMatchObject({ param: 'pages' });
+  });
+
+  it('merges selected pages and splits at intervals and at selected ranges', async () => {
+    const merged = await run('merge', { input: [input, input], ranges: '\n3-2', output_name: 'joined' });
+    expect(merged.artifacts![0].name).toBe('joined.pdf');
+    expect((await pages(merged.artifacts![0].blob)).map(p => p['/MediaBox'][2])).toEqual([100, 101, 102, 102, 101]);
+    const split = await run('split', { mode: 'every', every: 2 });
+    expect(split.artifacts?.map(a => a.name)).toEqual(['sample-p1-2.pdf', 'sample-p3-3.pdf']);
+    const custom = await run('split', { mode: 'ranges', ranges: '3-1:odd;2' });
+    expect(custom.data).toEqual({ pages: 3, parts: 2 });
+    expect(await pages(custom.artifacts![0].blob)).toHaveLength(2);
+    await expect(run('merge', { input: [input] })).rejects.toMatchObject({ param: 'input' });
+  });
+
+  it('rotates selected pages with relative and absolute rotation, and produces linearized files', async () => {
+    const rotated = await run('rotate', { pages: '2', angle: '270' });
+    expect((await pages(rotated.artifacts![0].blob)).map(p => p['/Rotate'] ?? 0)).toEqual([0, 270, 0]);
+    const file = new File([rotated.artifacts![0].blob], 'rotated.pdf');
+    const absolute = await run('rotate', { input: [file], pages: '2', angle: '90', absolute: true });
+    expect((await pages(absolute.artifacts![0].blob))[1]['/Rotate']).toEqual(90);
+    const web = await run('linearize', {});
+    expect(await web.artifacts![0].blob.slice(0, 512).text()).toContain('/Linearized');
+  });
+
+  it('rewrites, flattens, and compresses actual PDFs', async () => {
+    const rewrite = await run('repair', {});
+    expect(await pages(rewrite.artifacts![0].blob)).toHaveLength(3);
+    const flat = await run('flatten', { which: 'all' });
+    expect((await pages(flat.artifacts![0].blob))[0]['/Annots']).toBeUndefined();
+    const out = await run('compress', { preset: 'lossless' });
+    expect(out.artifacts![0].blob.size).toBeLessThanOrEqual(input.size);
+    expect(await pages(out.artifacts![0].blob)).toHaveLength(3);
+    expect(refineDocuments(browserCatalog(['pdf.compress'])[0]).params.find(p => p.name === 'preset')?.default).toBe('lossless');
+    await expect(run('compress', { preset: 'screen' })).rejects.toMatchObject({ param: 'preset' });
+  });
+
+  it('completes the Rust form filler using qpdf appearance generation and optional flattening', async () => {
+    const intermediate = { data: { filled: 1, flattened: false }, artifacts: [{ name: 'filled.pdf', blob: input }] };
+    const editable = await finishBrowserPdfForm(intermediate, false);
+    expect((await pages(editable.artifacts![0].blob))[0]['/Annots']).toHaveLength(1);
+    const flat = await finishBrowserPdfForm(intermediate, true);
+    expect(flat.data).toEqual({ filled: 1, flattened: true });
+    expect((await pages(flat.artifacts![0].blob))[0]['/Annots']).toBeUndefined();
+  });
+
+  it('round-trips a password-protected PDF including owner and user permissions', async () => {
+    const output = await run('protect', { owner_password: 'owner', user_password: 'reader', allow: ['copy'] });
+    const file = new File([output.artifacts![0].blob], 'protected.pdf');
+    const report = await inspect.run(['--password=reader', '--json', '--json-key=encrypt', 'protected.pdf'], { files: { 'protected.pdf': file } });
+    const { encrypt } = JSON.parse(report.stdout);
+    expect(encrypt.encrypted).toBe(true);
+    expect(encrypt.parameters.bits).toBe(256);
+    expect(encrypt.capabilities.extract).toBe(true);
+    expect(encrypt.capabilities.printlow).toBe(false);
+    await expect(run('unlock', { input: [file], password: 'wrong' })).rejects.toMatchObject({ param: 'password' });
+    const unlocked = await run('unlock', { input: [file], password: 'reader' });
+    expect(await pages(unlocked.artifacts![0].blob)).toHaveLength(3);
+  });
+});
+
+const rustAsset = 'src/lib/browser/assets/dogubako.wasm';
+describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WASI engine', () => {
+  beforeAll(() => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!url.endsWith('/dogubako.wasm')) throw Error('Unexpected network request ' + url);
+      return new Response(new Uint8Array(readFileSync(rustAsset)));
+    }));
+  });
+  afterAll(() => vi.unstubAllGlobals());
+
+  it('edits and completely removes metadata', async () => {
+    const edited = await textHandlers['pdf.metadata_edit']({ input: ['pdf'], author: 'Café', title: 'Local' }, { file: () => input });
+    expect(edited.data).toMatchObject({ metadata: { Author: 'Café', Title: 'Local' } });
+    const file = new File([edited.artifacts![0].blob], 'tagged.pdf');
+    const clean = await textHandlers['pdf.metadata_edit']({ input: ['pdf'], clear_all: true }, { file: () => file });
+    expect(clean.data).toEqual({ metadata: {} });
+  });
+  it('fills and inspects a real AcroForm including the qpdf finalization step', async () => {
+    const run = (tool: string, file: File, params = {}) => textHandlers[tool]({ input: 'pdf', ...params }, { file: () => file });
+    expect((await run('pdf.form_fields', input)).data).toMatchObject({ fill_template: { Name: 'Dogubako' } });
+    const filled = await run('pdf.form_fill', input, { values: { Name: 'Hello' } });
+    const named = new File([filled.artifacts![0].blob], 'filled.pdf');
+    expect((await run('pdf.form_fields', named)).data).toMatchObject({ fill_template: { Name: 'Hello' } });
+    const flattened = await run('pdf.form_fill', input, { values: { Name: 'Hello' }, flatten: true });
+    expect(flattened.data).toMatchObject({ flattened: true });
+    expect((await run('pdf.form_fields', new File([flattened.artifacts![0].blob], 'flat.pdf'))).data).toMatchObject({ count: 0 });
+  });
+  it('creates a PDF from a PNG and applies page numbers and a watermark', async () => {
+    const png = new File([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAIAAAACDbGyAAAAFElEQVR4nGP8//8/AxJgYkAFpPIB6vYDBxf2tWQAAAAASUVORK5CYII=', 'base64')], 'image.png');
+    const fromImage = await textHandlers['pdf.from_images']({ input: ['image'] }, { file: () => png });
+    expect(fromImage.data).toMatchObject({ pages: 1 });
+    const doc = new File([fromImage.artifacts![0].blob], 'photo.pdf');
+    const numbered = await textHandlers['pdf.page_numbers']({ input: ['pdf'], format: 'Page {n} of {total}' }, { file: () => doc });
+    const stamped = await textHandlers['pdf.watermark']({ input: ['pdf'], text: 'DRAFT' }, {
+      file: () => new File([numbered.artifacts![0].blob], 'numbered.pdf'),
+    });
+    expect(stamped.artifacts![0].name).toBe('numbered-watermarked.pdf');
+    const qpdf = await createQpdf({ inline: true });
+    expect((await qpdf.info(stamped.artifacts![0].blob)).pageCount).toBe(1);
+    qpdf.terminate();
+  });
+});

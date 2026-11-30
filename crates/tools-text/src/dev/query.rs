@@ -167,6 +167,7 @@ fn check_match_fanout(query: &str, doc: &Value) -> ToolResult<()> {
 /// without yielding (`range(0; 1e12) | select(false)`), so only a process
 /// can be stopped on cancel/timeout. Without a worker (tests, embedders)
 /// it runs in-process.
+#[cfg(not(target_os = "wasi"))]
 async fn jq_eval(
     ctx: &ToolContext,
     program: &str,
@@ -191,6 +192,17 @@ async fn jq_eval(
         .and_then(|r| r.as_array())
         .cloned()
         .unwrap_or_default())
+}
+
+// The whole WASI instance already runs in a killable Web Worker.
+#[cfg(target_os = "wasi")]
+async fn jq_eval(
+    _ctx: &ToolContext,
+    program: &str,
+    input: &Value,
+    max_out: usize,
+) -> ToolResult<Vec<Value>> {
+    run_jq(program, input, max_out)
 }
 
 /// Entry point of the `jq` worker: request JSON on stdin, reply on stdout.

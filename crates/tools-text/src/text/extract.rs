@@ -2,6 +2,8 @@
 
 use crate::util::*;
 use dogubako_core::prelude::*;
+#[cfg(target_os = "wasi")]
+use dogubako_core::wasm_poppler::PopplerCommands;
 use quick_xml::events::Event;
 use std::io::{Read, Seek};
 

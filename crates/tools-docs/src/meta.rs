@@ -1,7 +1,6 @@
 //! Document metadata editing (Info dictionary + XMP).
 
 use crate::common::*;
-use crate::structure::pdf_inputs;
 use dogubako_core::prelude::*;
 use lopdf::{Dictionary, Object};
 

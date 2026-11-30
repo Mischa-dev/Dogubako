@@ -1,7 +1,6 @@
 //! OCR scanned PDFs with Tesseract.
 
 use crate::common::*;
-use crate::structure::pdf_inputs;
 use dogubako_core::prelude::*;
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {

@@ -26,10 +26,51 @@ jobs:
         working-directory: web
       - run: npm run build
         working-directory: web
+      - run: node web/scripts/check-browser-licenses.mjs native
       - uses: actions/upload-artifact@v4
         with:
           name: web-dist
           path: web/dist
+
+  browser:
+    name: Standalone browser (WASM + Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: browser-wasi
+      - run: npm ci
+        working-directory: web
+      - name: Install WASI C toolchain
+        run: |
+          sdk=$(bash web/scripts/install-wasi-sdk.sh "$RUNNER_TEMP/wasi-sdk")
+          echo "WASI_SDK_PATH=$sdk" >> "$GITHUB_ENV"
+      - run: npm run build:browser
+        working-directory: web
+      - run: node web/scripts/check-browser-licenses.mjs browser
+      - run: git diff --exit-code -- web/src/lib/browser/assets/wasm-tools.json
+      - run: npx playwright-core install --with-deps chromium
+        working-directory: web
+      - name: Exercise the WASM engines and offline installation
+        working-directory: web
+        run: |
+          export CHROMIUM_PATH="$(node --input-type=module -e "import { chromium } from 'playwright-core'; console.log(chromium.executablePath())")"
+          npx vitest run --maxWorkers=2
+      - run: node scripts/smoke-browser.mjs
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dogubako-browser
+          path: web/dist-browser
 
   rust:
     name: Rust (${{ matrix.os }})

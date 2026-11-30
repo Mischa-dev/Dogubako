@@ -4,7 +4,7 @@
 
 <p align="center"><b>道具箱 — a local-first, open-source utility toolbox.</b><br>
 250 tools for images, video, audio, speech, PDFs, files, text, developers, data, networks, design and system info —<br>
-as a desktop app, a self-hosted web service, a CLI, an HTTP API and an MCP server.</p>
+as a desktop app, a self-hosted web service, a CLI, an HTTP API and an MCP server. A standalone browser edition runs compatible tools locally.</p>
 
 ---
 
@@ -15,7 +15,7 @@ as a desktop app, a self-hosted web service, a CLI, an HTTP API and an MCP serve
 
 Dogubako replaces the dozens of single-purpose utility websites and small apps
 you reach for every week. Open it, find the tool (⌘K), drop in a file, done.
-With the desktop app, files are processed on your machine. With a hosted
+The desktop app and standalone browser edition process files on your machine. With a hosted
 Dogubako, they go to that server and are processed there. Network tools reach
 the targets you give them, and optional model downloads need a connection.
 
@@ -95,6 +95,14 @@ echo '{"b":1}' | dogubako dev json
 ```
 
 See [docs/CLI.md](docs/CLI.md).
+
+### Standalone browser edition
+
+Run up to 216 tools in a browser tab, including video conversion, searchable PDF OCR,
+encrypted archives, image editing and spreadsheets. Download the **dogubako-browser**
+artifact from a successful CI run and serve the extracted folder on a static host.
+**Settings → General → Offline access** can save the whole edition for disconnected use.
+See [Browser edition](docs/BROWSER.md) for build instructions, supported tools and limits.
 
 ### Self-hosted (Docker)
 

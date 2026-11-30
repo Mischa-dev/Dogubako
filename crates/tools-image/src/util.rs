@@ -3,6 +3,7 @@
 
 use ab_glyph::{point, Font, FontArc, PxScale, ScaleFont};
 use dogubako_core::prelude::*;
+#[cfg(not(target_os = "wasi"))]
 use dogubako_core::process::Exec;
 use image::{
     DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage,
@@ -22,6 +23,7 @@ pub const IMAGE_ACCEPT: &[&str] = &[
 
 /// Run an async external command from synchronous tool code (we are on
 /// the blocking pool, where blocking on the runtime is allowed).
+#[cfg(not(target_os = "wasi"))]
 pub fn run_exec(exec: Exec) -> ToolResult<dogubako_core::process::ExecOutput> {
     tokio::runtime::Handle::current().block_on(exec.run())
 }
@@ -85,14 +87,23 @@ pub fn load_path(ctx: &ToolContext, path: &Path, name: &str) -> ToolResult<Dynam
         Ok(img) => Ok(img),
         Err(NativeErr::Limit(e)) => Err(e),
         Err(NativeErr::Unsupported(msg)) => {
+            #[cfg(not(target_os = "wasi"))]
             if ctx.deps().path("imagemagick").is_some() {
                 let png = magick_to_png(ctx, path)?;
-                decode_native(ctx, &png).map_err(|e| e.into_tool(name))
-            } else {
-                Err(ToolError::input(format!(
-                    "{name}: unsupported or corrupt image ({msg}); installing ImageMagick adds support for more formats"
-                )))
+                return decode_native(ctx, &png).map_err(|e| e.into_tool(name));
             }
+            #[cfg(target_os = "wasi")]
+            {
+                let _ = msg;
+                let png = crate::browser_codec::transcode(&std::fs::read(path)?, "png", 100)?;
+                let tmp = ctx.temp_path("decoded-image.png");
+                std::fs::write(&tmp, png)?;
+                decode_native(ctx, &tmp).map_err(|e| e.into_tool(name))
+            }
+            #[cfg(not(target_os = "wasi"))]
+            Err(ToolError::input(format!(
+                "{name}: unsupported or corrupt image ({msg})"
+            )))
         }
         Err(e) => Err(e.into_tool(name)),
     }
@@ -174,6 +185,7 @@ pub fn safe_input_copy(ctx: &ToolContext, path: &Path, stem: &str) -> ToolResult
 }
 
 /// Convert any ImageMagick-readable file (first frame) to a temporary PNG.
+#[cfg(not(target_os = "wasi"))]
 pub fn magick_to_png(ctx: &ToolContext, path: &Path) -> ToolResult<PathBuf> {
     let src = safe_input_copy(ctx, path, "magick-in")?;
     let out = ctx.temp_path(&format!("magick-{}.png", dogubako_core::util::random_id(4)));
@@ -352,6 +364,7 @@ pub fn encode(
             let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, q);
             rgb.write_with_encoder(enc).map_err(enc_err)?;
         }
+        #[cfg(not(target_os = "wasi"))]
         OutFmt::Webp => {
             let (w, h) = (img.width(), img.height());
             let mem = if img.color().has_alpha() {
@@ -372,6 +385,15 @@ pub fn encode(
                 }
             };
             return Ok(mem.to_vec());
+        }
+        #[cfg(target_os = "wasi")]
+        OutFmt::Webp if opts.lossless => {
+            img.write_to(&mut buf, ImageFormat::WebP).map_err(enc_err)?
+        }
+        #[cfg(target_os = "wasi")]
+        OutFmt::Webp | OutFmt::Avif | OutFmt::Magick(_) => {
+            let png = encode(ctx, img, OutFmt::Png, opts)?;
+            return crate::browser_codec::transcode(&png, fmt.ext(), q);
         }
         OutFmt::Gif => {
             let rgba = img.to_rgba8();
@@ -407,6 +429,7 @@ pub fn encode(
                 .write_to(&mut buf, ImageFormat::Ico)
                 .map_err(enc_err)?;
         }
+        #[cfg(not(target_os = "wasi"))]
         OutFmt::Avif => {
             let enc = image::codecs::avif::AvifEncoder::new_with_speed_quality(&mut buf, 8, q);
             if img.color().has_alpha() {
@@ -446,6 +469,7 @@ pub fn encode(
                 )
                 .map_err(enc_err)?;
         }
+        #[cfg(not(target_os = "wasi"))]
         OutFmt::Magick(ext) => {
             let tmp = ctx.temp_path(&format!(
                 "magick-src-{}.png",
@@ -917,4 +941,54 @@ pub fn ratio_string(w: u64, h: u64) -> String {
 
 pub fn opt_dim(p: &Params, name: &str) -> Option<u32> {
     p.opt_int(name).filter(|v| *v > 0).map(|v| v as u32)
+}
+
+pub fn parse_ratio(s: &str) -> Option<f64> {
+    let s = s.trim();
+    let r = if let Some((a, b)) = s.split_once([':', '/', 'x']) {
+        let a: f64 = a.trim().parse().ok()?;
+        let b: f64 = b.trim().parse().ok()?;
+        if b == 0.0 {
+            return None;
+        }
+        a / b
+    } else {
+        s.parse().ok()?
+    };
+    (r.is_finite() && r > 0.0).then_some(r)
+}
+
+pub fn read_dpi(f: &InputFile) -> Option<(f64, f64)> {
+    if let Ok(file) = std::fs::File::open(&f.path) {
+        let mut br = std::io::BufReader::new(file);
+        if let Ok(ex) = exif::Reader::new().read_from_container(&mut br) {
+            let get = |t| {
+                ex.get_field(t, exif::In::PRIMARY)
+                    .and_then(|fl| match &fl.value {
+                        exif::Value::Rational(v) if !v.is_empty() => Some(v[0].to_f64()),
+                        _ => None,
+                    })
+            };
+            let unit = ex
+                .get_field(exif::Tag::ResolutionUnit, exif::In::PRIMARY)
+                .and_then(|fl| fl.value.get_uint(0))
+                .unwrap_or(2);
+            if let (Some(x), Some(y)) = (get(exif::Tag::XResolution), get(exif::Tag::YResolution)) {
+                let k = if unit == 3 { 2.54 } else { 1.0 };
+                return Some((x * k, y * k));
+            }
+        }
+    }
+    if f.extension() == "png" {
+        let data = std::fs::read(&f.path).ok()?;
+        let png = img_parts::png::Png::from_bytes(data.into()).ok()?;
+        let c = png.chunk_by_type(*b"pHYs")?;
+        let d = c.contents();
+        if d.len() >= 9 && d[8] == 1 {
+            let x = u32::from_be_bytes([d[0], d[1], d[2], d[3]]) as f64 * 0.0254;
+            let y = u32::from_be_bytes([d[4], d[5], d[6], d[7]]) as f64 * 0.0254;
+            return Some(((x * 10.0).round() / 10.0, (y * 10.0).round() / 10.0));
+        }
+    }
+    None
 }

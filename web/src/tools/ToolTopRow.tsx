@@ -104,7 +104,7 @@ export function ToolTopRow({ tool }: { tool: ToolInfo }) {
   };
   const more = () => {
     const hand = handOff();
-    if (hand.length) { setDropped(hand); navigate(`${href.open}?v=${Date.now().toString(36)}`); } else openSearch();
+    if (hand.length) { setDropped(hand, backend.mode !== 'browser'); navigate(`${href.open}?v=${Date.now().toString(36)}`); } else openSearch();
   };
 
   // Fade the end of the tab row only when it actually scrolls.

@@ -1,12 +1,19 @@
 //! The tool execution interface.
 
+#[cfg(not(target_os = "wasi"))]
 use crate::deps::DepRegistry;
 use crate::error::{ToolError, ToolResult};
+#[cfg(not(target_os = "wasi"))]
 use crate::models::ModelRegistry;
 use crate::params::Params;
-use crate::policy::{sanitize_filename, ExecLimits, FsPolicy, NetPolicy, PermissionSet};
+use crate::policy::{sanitize_filename, ExecLimits};
+#[cfg(not(target_os = "wasi"))]
+use crate::policy::{FsPolicy, NetPolicy, PermissionSet};
+#[cfg(not(target_os = "wasi"))]
 use crate::process::Exec;
-use crate::spec::{Permission, ToolSpec};
+#[cfg(not(target_os = "wasi"))]
+use crate::spec::Permission;
+use crate::spec::ToolSpec;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -14,6 +21,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+#[cfg(not(target_os = "wasi"))]
 use tokio_util::sync::CancellationToken;
 
 /// Where the engine is running. Tools may adapt (e.g. system tools note
@@ -161,6 +169,7 @@ pub struct ProgressEvent {
     pub message: Option<String>,
 }
 
+#[cfg(not(target_os = "wasi"))]
 pub(crate) struct CtxInner {
     pub work_dir: PathBuf,
     pub out_dir: PathBuf,
@@ -183,6 +192,45 @@ pub(crate) struct CtxInner {
     pub blocking: tokio_util::task::TaskTracker,
 }
 
+// WASI only sees the current job's isolated virtual filesystem. The browser
+// cancels an in-process computation by terminating its dedicated worker.
+#[cfg(target_os = "wasi")]
+pub(crate) struct CtxInner {
+    work_dir: PathBuf,
+    out_dir: PathBuf,
+    used_names: Mutex<HashSet<String>>,
+    limits: ExecLimits,
+    progress: Option<ProgressFn>,
+}
+
+#[cfg(target_os = "wasi")]
+impl ToolContext {
+    pub fn browser(work_dir: PathBuf, out_dir: PathBuf) -> Self {
+        Self {
+            inner: Arc::new(CtxInner {
+                work_dir,
+                out_dir,
+                used_names: Mutex::default(),
+                limits: ExecLimits {
+                    max_extract_bytes: 128 * 1024 * 1024,
+                    max_extract_entries: 4096,
+                    max_image_pixels: 32_000_000,
+                    ..ExecLimits::default()
+                },
+                progress: None,
+            }),
+        }
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        false
+    }
+
+    pub async fn blocking<T>(&self, work: impl FnOnce() -> ToolResult<T>) -> ToolResult<T> {
+        work()
+    }
+}
+
 /// Per-run execution context. Cheap to clone.
 #[derive(Clone)]
 pub struct ToolContext {
@@ -196,6 +244,10 @@ impl ToolContext {
     pub fn out_dir(&self) -> &Path {
         &self.inner.out_dir
     }
+}
+
+#[cfg(not(target_os = "wasi"))]
+impl ToolContext {
     pub fn models_dir(&self) -> &Path {
         &self.inner.models_dir
     }
@@ -205,9 +257,16 @@ impl ToolContext {
     pub fn models(&self) -> &ModelRegistry {
         &self.inner.models
     }
+}
+
+impl ToolContext {
     pub fn limits(&self) -> &ExecLimits {
         &self.inner.limits
     }
+}
+
+#[cfg(not(target_os = "wasi"))]
+impl ToolContext {
     pub fn fs_policy(&self) -> &FsPolicy {
         &self.inner.fs
     }
@@ -229,6 +288,9 @@ impl ToolContext {
     pub fn is_cancelled(&self) -> bool {
         self.inner.cancel.is_cancelled()
     }
+}
+
+impl ToolContext {
     pub fn check_cancelled(&self) -> ToolResult<()> {
         if self.is_cancelled() {
             Err(ToolError::Cancelled)
@@ -327,7 +389,10 @@ impl ToolContext {
         std::fs::write(&p, bytes)?;
         self.artifact(&p)
     }
+}
 
+#[cfg(not(target_os = "wasi"))]
+impl ToolContext {
     /// Start building an external command for a known dependency id.
     pub fn command(&self, dep_id: &str) -> ToolResult<Exec> {
         let status = self.inner.deps.status(dep_id);
@@ -448,6 +513,7 @@ impl ToolContext {
 }
 
 /// Builder for contexts (used by the engine and by tests).
+#[cfg(not(target_os = "wasi"))]
 pub struct ContextBuilder {
     pub work_dir: PathBuf,
     pub out_dir: PathBuf,
@@ -468,6 +534,7 @@ pub struct ContextBuilder {
 /// First argument that makes a host binary act as a tool worker.
 pub const WORKER_ARG: &str = "__dogubako-worker";
 
+#[cfg(not(target_os = "wasi"))]
 impl ContextBuilder {
     pub fn build(self) -> ToolContext {
         ToolContext {

@@ -13,6 +13,7 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
         thumbnail(),
         compress(),
         info(),
+        #[cfg(not(target_os = "wasi"))]
         colorspace(),
         gif_frames(),
         icons(),
@@ -63,6 +64,7 @@ fn convert() -> Arc<dyn Tool> {
     sync_tool(spec, |ctx, p| {
         let fmt = OutFmt::parse(p.str("format")?)
             .ok_or_else(|| ToolError::invalid("format", "unsupported format"))?;
+        #[cfg(not(target_os = "wasi"))]
         if matches!(fmt, OutFmt::Magick(_)) && ctx.deps().path("imagemagick").is_none() {
             return Err(ToolError::MissingDependency {
                 dependency: "imagemagick".into(),
@@ -472,40 +474,7 @@ fn count_frames(f: &InputFile) -> Option<usize> {
 }
 
 /// DPI from EXIF (JPEG/TIFF/WebP/PNG eXIf) or the PNG pHYs chunk.
-pub fn read_dpi(f: &InputFile) -> Option<(f64, f64)> {
-    if let Ok(file) = std::fs::File::open(&f.path) {
-        let mut br = BufReader::new(file);
-        if let Ok(ex) = exif::Reader::new().read_from_container(&mut br) {
-            let get = |t| {
-                ex.get_field(t, exif::In::PRIMARY)
-                    .and_then(|fl| match &fl.value {
-                        exif::Value::Rational(v) if !v.is_empty() => Some(v[0].to_f64()),
-                        _ => None,
-                    })
-            };
-            let unit = ex
-                .get_field(exif::Tag::ResolutionUnit, exif::In::PRIMARY)
-                .and_then(|fl| fl.value.get_uint(0))
-                .unwrap_or(2);
-            if let (Some(x), Some(y)) = (get(exif::Tag::XResolution), get(exif::Tag::YResolution)) {
-                let k = if unit == 3 { 2.54 } else { 1.0 };
-                return Some((x * k, y * k));
-            }
-        }
-    }
-    if f.extension() == "png" {
-        let data = std::fs::read(&f.path).ok()?;
-        let png = img_parts::png::Png::from_bytes(data.into()).ok()?;
-        let c = png.chunk_by_type(*b"pHYs")?;
-        let d = c.contents();
-        if d.len() >= 9 && d[8] == 1 {
-            let x = u32::from_be_bytes([d[0], d[1], d[2], d[3]]) as f64 * 0.0254;
-            let y = u32::from_be_bytes([d[4], d[5], d[6], d[7]]) as f64 * 0.0254;
-            return Some(((x * 10.0).round() / 10.0, (y * 10.0).round() / 10.0));
-        }
-    }
-    None
-}
+pub use crate::util::read_dpi;
 
 fn info() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.info", "Image Info", Category::Image)
@@ -544,6 +513,7 @@ fn info() -> Arc<dyn Tool> {
     })
 }
 
+#[cfg(not(target_os = "wasi"))]
 fn colorspace() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.colorspace", "Convert Color Space", Category::Image)
         .describe("Convert images between sRGB, CMYK, Lab, grayscale and linear RGB using ImageMagick, optionally with an ICC profile")

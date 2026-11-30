@@ -31,7 +31,7 @@ export const otherDialogOpen = () => !!document.querySelector('[role="dialog"]:n
 
 export function Shell() {
   const route = useRoute();
-  const { isServer, isAdmin, toolMap } = useApp();
+  const { backend, isServer, isAdmin, toolMap } = useApp();
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState('');
   const [drawer, setDrawer] = useState(false);
@@ -100,13 +100,13 @@ export function Shell() {
   switch (p0) {
     case undefined: page = <HomePage onSearch={openPalette} />; break;
     case 'open': page = <IntentPage key={route.query.get('v') ?? ''} />; break;
-    case 'do': page = <DoPage key={route.query.get('t') ?? ''} request={route.query.get('q') ?? ''} withFiles={route.query.get('files') === '1'} runKey={route.query.get('t') ?? ''} />; break;
+    case 'do': page = backend.mode === 'browser' ? <NotFound /> : <DoPage key={route.query.get('t') ?? ''} request={route.query.get('q') ?? ''} withFiles={route.query.get('files') === '1'} runKey={route.query.get('t') ?? ''} />; break;
     case 'tool': page = <ToolPage key={p1} toolId={p1} />; break;
     case 'category': page = <CategoryPage key={p1} categoryId={p1} />; break;
     case 'favorites': page = <FavoritesPage />; break;
     case 'recent': page = <RecentPage />; break;
     case 'history': page = <HistoryPage />; break;
-    case 'files': page = isServer ? <FilesPage /> : <NotFound />; break;
+    case 'files': page = backend.listFiles ? <FilesPage /> : <NotFound />; break;
     case 'settings': page = <SettingsPage section={p1} />; break;
     case 'account': page = isServer ? <AccountPage /> : <NotFound />; break;
     case 'admin': page = isServer && isAdmin ? <AdminPage section={p1} /> : <NotFound />; break;

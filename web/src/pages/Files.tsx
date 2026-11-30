@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Folder, Upload, Download, Trash2, Eye, RefreshCw, Search, X, Wand2 } from 'lucide-react';
 import type { FileView } from '../lib/types';
 import { useApp } from '../lib/app';
-import { asServer } from '../lib/backend';
 import { formatBytes, formatRelative, formatDateTime } from '../lib/format';
 import { Badge, Button, Callout, EmptyState, IconButton, Meter, Modal, PageHeader, ProgressBar, Segmented, Spinner, useConfirm } from '../components/ui';
 import { fileKindIcon } from '../form/FileField';
@@ -20,7 +19,7 @@ type Src = 'all' | 'upload' | 'artifact';
 
 export default function FilesPage() {
   const { backend, refreshMe } = useApp();
-  const server = asServer(backend)!;
+  const local = backend.mode === 'browser';
   const [data, setData] = useState<{ files: FileView[]; used: number; quota: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState('');
@@ -32,8 +31,8 @@ export default function FilesPage() {
   const [confirm, confirmNode] = useConfirm();
 
   const load = useCallback(async () => {
-    try { setData(await server.listFiles()); setErr(null); } catch (e) { setErr(errorText(e)); }
-  }, [server]);
+    try { setData(await backend.listFiles!()); setErr(null); } catch (e) { setErr(errorText(e)); }
+  }, [backend]);
   useEffect(() => { void load(); }, [load]);
 
   const files = useMemo(() => {
@@ -48,8 +47,8 @@ export default function FilesPage() {
     if (!list.length) return;
     setUpload(0);
     try {
-      await server.uploadFiles(list, setUpload);
-      toast.success(`Uploaded ${list.length} file${list.length === 1 ? '' : 's'}`);
+      await backend.uploadFiles(list, setUpload);
+      toast.success(`${local ? 'Added' : 'Uploaded'} ${list.length} file${list.length === 1 ? '' : 's'}`);
       await load();
       void refreshMe();
     } catch (e) { toast.error(errorText(e)); }
@@ -58,7 +57,7 @@ export default function FilesPage() {
 
   const remove = async (f: FileView) => {
     if (!(await confirm({ title: `Delete “${f.name}”?`, message: 'This cannot be undone.', confirm: 'Delete', danger: true }))) return;
-    try { await server.deleteFile(f.id); await load(); } catch (e) { toast.error(errorText(e)); }
+    try { await backend.deleteFile!(f.id); await load(); } catch (e) { toast.error(errorText(e)); }
   };
 
   const pct = data && data.quota ? (data.used / data.quota) * 100 : 0;
@@ -67,11 +66,11 @@ export default function FilesPage() {
       <PageHeader
         icon={Folder}
         title="Files"
-        subtitle="Uploads and tool outputs stored for you on this server."
+        subtitle={local ? "Files selected or created in this tab. Reloading clears them." : "Uploads and tool outputs stored for you on this server."}
         actions={
           <>
             <Button size="sm" variant="ghost" icon={RefreshCw} onClick={load}>Refresh</Button>
-            <Button size="sm" variant="primary" icon={Upload} onClick={() => input.current?.click()} loading={upload != null}>Upload</Button>
+            <Button size="sm" variant="primary" icon={Upload} onClick={() => input.current?.click()} loading={upload != null}>{local ? 'Add files' : 'Upload'}</Button>
             <input ref={input} type="file" multiple hidden onChange={(e) => { const l = Array.from(e.target.files ?? []); e.target.value = ''; void doUpload(l); }} />
           </>
         }
@@ -82,7 +81,7 @@ export default function FilesPage() {
           <Meter value={pct} label="Storage used" tone="auto" />
         </div>
       )}
-      {upload != null && <ProgressBar value={upload} label="Upload progress" />}
+      {upload != null && <ProgressBar value={upload} label={local ? 'Preparing files' : 'Upload progress'} />}
       {err && <Callout tone="danger">{err}</Callout>}
       {!data && !err && <div className="page-loading"><Spinner /></div>}
       {data && data.files.length > 0 && (
@@ -92,12 +91,12 @@ export default function FilesPage() {
             <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter files" aria-label="Filter files" />
             {q && <button className="input-addon" onClick={() => setQ('')} aria-label="Clear"><X size={14} /></button>}
           </div>
-          <Segmented<Src> size="sm" label="Source" value={src} onChange={setSrc} options={[{ value: 'all', label: 'All' }, { value: 'upload', label: 'Uploads' }, { value: 'artifact', label: 'Outputs' }]} />
+          <Segmented<Src> size="sm" label="Source" value={src} onChange={setSrc} options={[{ value: 'all', label: 'All' }, { value: 'upload', label: local ? 'Inputs' : 'Uploads' }, { value: 'artifact', label: 'Outputs' }]} />
         </div>
       )}
       {data && data.files.length === 0 && (
-        <EmptyState icon={Folder} title="No files yet" action={<Button icon={Upload} onClick={() => input.current?.click()}>Upload files</Button>}>
-          Files you upload to tools and the outputs they produce appear here.
+        <EmptyState icon={Folder} title="No files yet" action={<Button icon={Upload} onClick={() => input.current?.click()}>{local ? 'Add files' : 'Upload files'}</Button>}>
+          {local ? 'Select files to use them with a tool.' : 'Files you upload to tools and the outputs they produce appear here.'}
         </EmptyState>
       )}
       {files.length > 0 && (
@@ -118,12 +117,12 @@ export default function FilesPage() {
                       </span>
                     </td>
                     <td className="num">{formatBytes(f.size)}</td>
-                    <td><Badge tone={f.source === 'upload' ? 'neutral' : 'accent'}>{f.source === 'upload' ? 'Upload' : 'Output'}</Badge></td>
+                    <td><Badge tone={f.source === 'upload' ? 'neutral' : 'accent'}>{f.source === 'upload' ? (local ? 'Input' : 'Upload') : 'Output'}</Badge></td>
                     <td title={formatDateTime(f.created_at)}>{formatRelative(f.created_at)}{f.expires_at ? <span className="muted small"> · expires {formatRelative(f.expires_at)}</span> : null}</td>
                     <td className="row-actions">
                       {previewKind(art) && <IconButton icon={Eye} label={`Preview ${f.name}`} onClick={() => setPreview(f)} />}
                       <IconButton icon={Wand2} label={`Use ${f.name} in a tool`} onClick={() => setUseIn(f)} />
-                      <a className="icon-btn" href={server.downloadUrl(art)} download={f.name} aria-label={`Download ${f.name}`} title="Download"><Download size={16} aria-hidden /></a>
+                      <a className="icon-btn" href={backend.downloadUrl!(art)} download={f.name} aria-label={`Download ${f.name}`} title="Download"><Download size={16} aria-hidden /></a>
                       <IconButton icon={Trash2} label={`Delete ${f.name}`} onClick={() => void remove(f)} />
                     </td>
                   </tr>

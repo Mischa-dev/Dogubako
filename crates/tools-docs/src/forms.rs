@@ -1,7 +1,6 @@
 //! AcroForm inspection and filling.
 
 use crate::common::*;
-use crate::structure::pdf_input;
 use dogubako_core::prelude::*;
 use lopdf::{Document, Object, ObjectId};
 use std::collections::HashSet;
@@ -480,6 +479,10 @@ fn form_fill() -> Arc<dyn Tool> {
             .await?;
         let input = p.file("input")?;
         let out = ctx.output_path(&suffixed(&input.name, "filled", Some("pdf")));
+        // The browser runs this same final qpdf pass with its in-memory WASM engine.
+        #[cfg(target_os = "wasi")]
+        std::fs::copy(&tmp, &out)?;
+        #[cfg(not(target_os = "wasi"))]
         let res = qpdf(&ctx)?
             .arg("--generate-appearances")
             .arg_if(p.bool("flatten"), "--flatten-annotations=all")
@@ -488,8 +491,9 @@ fn form_fill() -> Arc<dyn Tool> {
             .run()
             .await?;
         let mut o = ToolOutput::files(vec![ctx.artifact(&out)?])
-            .with_data(json!({"filled": filled, "flattened": p.bool("flatten")}));
+            .with_data(json!({"filled": filled, "flattened": cfg!(not(target_os = "wasi")) && p.bool("flatten")}));
         o.warnings = warnings;
+        #[cfg(not(target_os = "wasi"))]
         o.warnings.extend(qpdf_warnings(&res));
         Ok(o)
     })

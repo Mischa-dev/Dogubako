@@ -9,7 +9,7 @@ type View = 'preview' | 'source' | 'tree';
 
 const baseMime = (m?: string) => (m ?? 'text/plain').split(';')[0].trim().toLowerCase();
 
-export function TextOutput({ text, mime, filename = 'output', live }: { text: string; mime?: string; filename?: string; live?: boolean }) {
+export function TextOutput({ text, mime, filename = 'output', live, localOnly = false }: { text: string; mime?: string; filename?: string; live?: boolean; localOnly?: boolean }) {
   const m = baseMime(mime);
   const json = useMemo(() => {
     if (m !== 'application/json') return undefined;
@@ -45,7 +45,7 @@ export function TextOutput({ text, mime, filename = 'output', live }: { text: st
         <div className="svg-preview checker"><img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`} alt="SVG output preview" /></div>
       )}
       {effective === 'preview' && (m === 'text/html' || m === 'text/markdown') && (
-        <iframe className="html-preview" sandbox="" srcDoc={htmlDoc(text, m)} title="Rendered output preview" />
+        <iframe className="html-preview" sandbox="" srcDoc={htmlDoc(text, m, localOnly)} title="Rendered output preview" />
       )}
       {effective === 'tree' && <div className="tree-wrap"><JsonTree value={json} /></div>}
       {effective === 'source' && (
@@ -57,10 +57,21 @@ export function TextOutput({ text, mime, filename = 'output', live }: { text: st
   );
 }
 
-function htmlDoc(body: string, mime: string): string {
-  const content = mime === 'text/markdown' ? `<pre>${body.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>` : body;
+function htmlDoc(body: string, mime: string, localOnly: boolean): string {
+  let content = mime === 'text/markdown' ? `<pre>${body.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>` : body;
+  if (localOnly) {
+    // Template contents are inert while we remove navigations and resource hints.
+    const template = document.createElement('template');
+    template.innerHTML = content;
+    template.content.querySelectorAll('meta, base, link, iframe, frame, object, embed').forEach((el) => el.remove());
+    template.content.querySelectorAll('a, area').forEach((el) => { el.removeAttribute('href'); el.removeAttribute('ping'); });
+    content = template.innerHTML;
+  }
+  const policy = localOnly
+    ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">`
+    : '';
   const dark = document.documentElement.dataset.theme === 'dark';
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
+  return `<!doctype html><html><head><meta charset="utf-8">${policy}<style>
   :root{color-scheme:${dark ? 'dark' : 'light'}}
   body{font:14px/1.6 -apple-system,"SF Pro Text","Segoe UI Variable",system-ui,Inter,Roboto,sans-serif;margin:16px 20px;color:${dark ? '#e6e6e8' : '#1b1d22'};background:${dark ? '#1c1d21' : '#fff'}}
   pre,code{font-family:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;font-size:12.5px}
