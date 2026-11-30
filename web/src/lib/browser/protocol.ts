@@ -1,5 +1,5 @@
 import type { ToolErrorView, ToolInfo } from '../types';
-import type { BrowserResult } from './types';
+import type { BrowserProgress, BrowserResult } from './types';
 
 export type WorkerRequest = { action: 'catalog'; folders?: boolean } | {
   action: 'run';
@@ -11,5 +11,6 @@ export type WorkerRequest = { action: 'catalog'; folders?: boolean } | {
 
 export type WorkerReply =
   | { kind: 'catalog'; version: string; tools: ToolInfo[] }
+  | { kind: 'progress'; update: BrowserProgress }
   | { kind: 'result'; result: BrowserResult }
   | { kind: 'error'; error: ToolErrorView };

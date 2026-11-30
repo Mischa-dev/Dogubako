@@ -77,3 +77,20 @@ it('fails on a stale file reference before starting another worker', async () =>
   expect(job).toMatchObject({ status: 'failed', error: { param: 'input', code: 'invalid_input' } });
   expect(workers).toHaveLength(1);
 });
+
+
+it('keeps the worker alive across progress messages and forwards them as running jobs', async () => {
+  const { backend, workers } = await open();
+  const [pdf] = await backend.uploadFiles([new File(['PDF'], 'progress.pdf')]);
+  const onUpdate = vi.fn();
+  const run = backend.run('pdf.unlock', { input: pdf.ref }, { onUpdate });
+  workers[1].reply({ kind: 'progress', update: { progress: 0.25, message: 'Reading pages' } });
+  await Promise.resolve();
+  expect(onUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
+    status: 'running', progress: 0.25, message: 'Reading pages',
+  }));
+  expect(workers[1].terminate).not.toHaveBeenCalled();
+  workers[1].reply({ kind: 'result', result: {} });
+  expect((await run.done).status).toBe('succeeded');
+  expect(workers[1].terminate).toHaveBeenCalledOnce();
+});

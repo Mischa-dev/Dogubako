@@ -6,7 +6,7 @@ import { textHandlers } from '../lib/browser/text';
 import type { BrowserArtifact } from '../lib/browser/types';
 
 const asset = resolve('src/lib/browser/assets/dogubako.wasm');
-const sample = new File(['abc'], 'example.txt');
+const sample = new File(['abc'], 'example.txt', { lastModified: Date.UTC(2024, 5, 7, 8, 9, 10) });
 const contents = new Map<string, File>([['a', sample], ['b', new File(['abc'], 'copy.txt')], ['c', new File(['ac'], 'changed.txt')]]);
 function run(id: string, params: Record<string, unknown>, extra: Record<string, File> = {}) {
   return textHandlers['files.' + id](params, { file(ref) {
@@ -85,7 +85,11 @@ describe.skipIf(!existsSync(asset))('Rust browser file tools', () => {
   it.each(['zip', '7z', 'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.zst'])('creates, lists and extracts %s archives', async format => {
     const [packed] = (await run('archive_create', { input: ['a', 'b'], format, level: 1 })).artifacts!;
     const selected = { archive: reopen(packed) };
-    expect((await run('archive_list', { input: 'archive' }, selected)).data).toMatchObject({ files: 2, total_size: 6 });
+    const listing = (await run('archive_list', { input: 'archive' }, selected)).data;
+    const modified = format === 'zip' ? '2024-06-07 08:09:10' : '2024-06-07T08:09:10Z';
+    expect(listing).toMatchObject({ files: 2, total_size: 6 });
+    const row = (listing as { table: { rows: unknown[][] } }).table.rows.find(([name]) => name === sample.name);
+    expect(row?.[4]).toBe(modified);
     const { artifacts } = await run('archive_extract', { input: 'archive', output: 'files' }, selected);
     expect(artifacts!.map(a => a.name)).toEqual(['example.txt', 'copy.txt']);
     expect(await artifacts![1].blob.text()).toBe('abc');

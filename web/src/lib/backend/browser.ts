@@ -4,7 +4,7 @@ import { readJson } from '../storage';
 import { triggerDownload } from './http';
 import type { Backend, FileRef, RunHandle, RunOptions } from './types';
 import type { WorkerReply, WorkerRequest } from '../browser/protocol';
-import type { BrowserResult } from '../browser/types';
+import type { BrowserProgress, BrowserResult } from '../browser/types';
 
 const MiB = 1024 * 1024;
 const SESSION_LIMIT = 512 * MiB;
@@ -19,11 +19,19 @@ interface StoredFile {
 }
 
 /** One request owns one worker. Termination interrupts synchronous Wasm and releases its heap. */
-function execute(worker: Worker, request: WorkerRequest, signal: AbortSignal): Promise<WorkerReply> {
-  return new Promise<WorkerReply>((resolve, reject) => {
+type TerminalReply = Exclude<WorkerReply, { kind: 'progress' }>;
+function execute(
+  worker: Worker, request: WorkerRequest, signal: AbortSignal,
+  onProgress?: (update: BrowserProgress) => void,
+): Promise<TerminalReply> {
+  return new Promise<TerminalReply>((resolve, reject) => {
     const abort = () => reject(signal.reason);
     signal.addEventListener('abort', abort, { once: true });
-    worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => resolve(data);
+    worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
+      if (signal.aborted) return;
+      if (data.kind === 'progress') onProgress?.(data.update);
+      else resolve(data);
+    };
     worker.onmessageerror = () => reject(new Error('The browser could not read the worker result.'));
     worker.onerror = (event) => reject(new Error(event.message || 'The browser worker stopped.'));
     if (signal.aborted) abort();
@@ -197,7 +205,8 @@ export class BrowserBackend implements Backend {
         opts.onUpdate?.(base);
         if (!tool) throw new Error('This tool is unavailable in the browser edition.');
         const request: WorkerRequest = { action: 'run', toolId, params, files: this.inputs(tool, params), folders: this.selectedFolders(tool, params) };
-        const reply = await execute(this.makeWorker(), request, abort.signal);
+        const reply = await execute(this.makeWorker(), request, abort.signal,
+          update => opts.onUpdate?.({ ...base, ...update }));
         abort.signal.throwIfAborted();
         if (reply.kind === 'error') throw reply.error;
         if (reply.kind !== 'result') throw new Error('Invalid worker result.');

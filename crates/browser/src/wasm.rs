@@ -1,6 +1,7 @@
 use dogubako_core::params::{validate, FileResolver};
 use dogubako_core::policy::FsPolicy;
 use dogubako_core::prelude::*;
+use dogubako_core::tool::ProgressEvent;
 use serde::Deserialize;
 use serde_json::Map;
 use std::collections::HashMap;
@@ -41,6 +42,23 @@ impl FileResolver for Request {
     }
 }
 
+#[link(wasm_import_module = "dogubako")]
+extern "C" {
+    fn report_progress(fraction: f32, message: *const u8, length: usize);
+}
+
+fn progress(event: ProgressEvent) {
+    let message = event.message.as_deref().unwrap_or_default();
+    // The host reads the UTF-8 slice synchronously, while the event owns it.
+    unsafe {
+        report_progress(
+            event.fraction.unwrap_or(-1.0),
+            message.as_ptr(),
+            message.len(),
+        )
+    };
+}
+
 fn execute() -> ToolResult<Value> {
     let mut tools = dogubako_tools_text::tools();
     tools.extend(dogubako_tools_net::tools());
@@ -67,7 +85,7 @@ fn execute() -> ToolResult<Value> {
         &request,
         &FsPolicy::roots(request.roots.clone()),
     )?;
-    let ctx = ToolContext::browser("/tmp".into(), "/output".into());
+    let ctx = ToolContext::browser("/tmp".into(), "/output".into(), Arc::new(progress));
     let output = futures::executor::block_on(tool.run(ctx, params))?;
     Ok(serde_json::to_value(output)?)
 }

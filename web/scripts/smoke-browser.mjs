@@ -82,6 +82,13 @@ try {
   if (engine === chromium) await smokeFolders(page, url);
   await page.goto(url + '#/history');
   await page.getByText('Change Case', { exact: true }).last().waitFor();
+  const documentRun = page.locator('.history-item').filter({ hasText: 'Convert Markup Documents' });
+  await documentRun.getByRole('button', { name: 'Delete run' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await documentRun.getByText('1 file', { exact: true }).waitFor();
+  await documentRun.getByRole('button', { name: 'Delete run' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await documentRun.waitFor({ state: 'detached' });
   await page.reload();
   await page.getByText('No runs yet', { exact: true }).waitFor();
   assert.deepEqual(errors, []);

@@ -17,11 +17,13 @@ function safeName(name: string) {
   return name;
 }
 
-class SelectedFile extends WasiFile {
+export class SelectedFile extends WasiFile {
   constructor(bytes: ArrayBuffer, private mtime: number) { super(bytes, { readonly: true }); }
   override stat() {
     const stat = super.stat();
-    stat.mtim = BigInt(Math.trunc(this.mtime)) * 1_000_000n;
+    // A WASI Preview 1 timestamp is an unsigned 64-bit count of nanoseconds.
+    const nanos = BigInt(Math.max(0, Math.trunc(this.mtime))) * 1_000_000n;
+    stat.mtim = nanos > 0xffff_ffff_ffff_ffffn ? 0xffff_ffff_ffff_ffffn : nanos;
     const write = stat.write_bytes.bind(stat);
     stat.write_bytes = (view, ptr) => {
       write(view, ptr);

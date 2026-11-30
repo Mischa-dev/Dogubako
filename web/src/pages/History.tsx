@@ -36,7 +36,12 @@ export default function HistoryPage() {
   }, [jobs, q, toolMap]);
 
   const remove = async (j: JobView) => {
-    if (isServer && !(await confirm({ title: 'Delete this run?', message: 'Its output files will be deleted from the server too.', confirm: 'Delete', danger: true }))) return;
+    const hasBrowserOutputs = backend.mode === 'browser' && !!j.result?.artifacts.length;
+    if (isServer || hasBrowserOutputs) {
+      const message = isServer ? 'Its output files will be deleted from the server too.'
+        : 'This also removes its output files from this tab. Download any files you want to keep first.';
+      if (!(await confirm({ title: 'Delete this run?', message, confirm: 'Delete', danger: true }))) return;
+    }
     try {
       await backend.deleteJob(j.id);
       setJobs((js) => js?.filter((x) => x.id !== j.id) ?? null);

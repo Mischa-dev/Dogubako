@@ -57,16 +57,43 @@ export function TextOutput({ text, mime, filename = 'output', live, localOnly = 
   );
 }
 
-function htmlDoc(body: string, mime: string, localOnly: boolean): string {
-  let content = mime === 'text/markdown' ? `<pre>${body.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>` : body;
-  if (localOnly) {
-    // Template contents are inert while we remove navigations and resource hints.
-    const template = document.createElement('template');
-    template.innerHTML = content;
-    template.content.querySelectorAll('meta, base, link, iframe, frame, object, embed').forEach((el) => el.remove());
-    template.content.querySelectorAll('a, area').forEach((el) => { el.removeAttribute('href'); el.removeAttribute('ping'); });
-    content = template.innerHTML;
+const svgNamespace = 'http://www.w3.org/2000/svg';
+
+function localMarkup(content: string): string {
+  // Parse in a template: none of these nodes are connected to a live document.
+  const template = document.createElement('template');
+  template.innerHTML = content;
+  template.content.querySelectorAll(
+    'meta, base, link, iframe, frame, frameset, object, embed, portal, fencedframe, script, template, noscript',
+  ).forEach(el => el.remove());
+  for (const el of template.content.querySelectorAll('*')) {
+    const svg = el.namespaceURI === svgNamespace;
+    // SVG animations can change a link after its original attributes have been removed.
+    if (svg && ['animate', 'animateMotion', 'animateTransform', 'animateColor', 'set', 'discard'].includes(el.localName)) {
+      el.remove();
+      continue;
+    }
+    for (const attr of Array.from(el.attributes)) {
+      // A document base could turn a local SVG fragment into a remote reference.
+      if (attr.name.toLowerCase() === 'xml:base' || ['action', 'formaction', 'ping', 'attributionsrc'].includes(attr.localName)) {
+        el.removeAttributeNode(attr);
+        continue;
+      }
+      // In SVG, href and xlink:href can name either a hyperlink or a drawing
+      // resource. MathML also permits hyperlinks on elements other than <a>.
+      if (attr.localName !== 'href' && attr.name.toLowerCase() !== 'xlink:href') continue;
+      const value = attr.value.trim();
+      const drawingReference = svg && el.localName !== 'a' &&
+        (value.startsWith('#') || (el.localName === 'image' && /^data:image\//i.test(value)));
+      if (!drawingReference) el.removeAttributeNode(attr);
+    }
   }
+  return template.innerHTML;
+}
+
+function htmlDoc(body: string, mime: string, localOnly: boolean): string {
+  const markup = mime === 'text/markdown' ? `<pre>${body.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>` : body;
+  const content = localOnly ? localMarkup(markup) : markup;
   const policy = localOnly
     ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">`
     : '';

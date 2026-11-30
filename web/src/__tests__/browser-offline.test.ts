@@ -35,12 +35,20 @@ it.skipIf(!process.env.CHROMIUM_PATH)('installs atomically, retains the old copy
     if (offline) { req.socket.destroy(); return; }
     const path = new URL(req.url!, 'http://localhost').pathname;
     const toolPath = 'assets/tool-' + revision + '.js';
-    const page = `<!doctype html><title>Edition ${revision}</title><button>Run</button><output></output>
+    const enginePath = 'assets/engine-' + revision + '.js';
+    res.setHeader('Cache-Control', 'no-store');
+    const page = `<!doctype html><title>Edition ${revision}</title><input type="file"><button>Run</button><output></output>
       <script>document.querySelector('button').onclick = async () => {
-        document.querySelector('output').textContent = (await import('./${toolPath}')).default;
+        const worker = new Worker('./${toolPath}', {type:'module'});
+        worker.onmessage = event => { document.querySelector('output').textContent = event.data; worker.terminate(); };
+        worker.postMessage(document.querySelector('input').files[0]);
       };</script>`;
-    const asset = 'export default ' + JSON.stringify('fixture asset ' + revision);
-    const assets = Object.entries({ 'index.html': page, [toolPath]: asset }).map(([path, value]) =>
+    const asset = `onmessage = async event => {
+      const result = (await import('./engine-${revision}.js')).default;
+      postMessage(result + (event.data ? ' ' + await event.data.text() : ''));
+    }`;
+    const engine = 'export default ' + JSON.stringify('fixture asset ' + revision);
+    const assets = Object.entries({ 'index.html': page, [toolPath]: asset, [enginePath]: engine }).map(([path, value]) =>
       ({ path, bytes: Buffer.byteLength(value), hash: hash(value) }));
     const manifest = { revision, bytes: assets.reduce((n, a) => n + a.bytes, 0), count: assets.length };
     if (path === mount + 'offline-worker.js') {
@@ -52,9 +60,9 @@ it.skipIf(!process.env.CHROMIUM_PATH)('installs atomically, retains the old copy
     } else if (path === mount + 'offline.json') {
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify(manifest));
-    } else if (path === mount + toolPath) {
+    } else if (path === mount + enginePath || path === mount + toolPath) {
       res.setHeader('Content-Type', 'application/javascript');
-      res.end(mismatch ? 'incomplete' : asset);
+      res.end(mismatch ? 'incomplete' : path === mount + toolPath ? asset : engine);
     }
     else res.writeHead(404).end();
   });
@@ -69,9 +77,9 @@ it.skipIf(!process.env.CHROMIUM_PATH)('installs atomically, retains the old copy
     await page.goto(url);
     await page.evaluate(() => caches.open('unrelated'));
     expect(await install(page, first)).toBe('activated');
-    const runTool = async (expected: string) => {
-      await page.getByRole('button', { name: 'Run' }).click();
-      await page.locator('output').filter({ hasText: 'fixture asset ' + expected }).waitFor({ timeout: 5000 });
+    const runTool = async (expected: string, tab = page) => {
+      await tab.getByRole('button', { name: 'Run' }).click();
+      await tab.locator('output').filter({ hasText: 'fixture asset ' + expected }).waitFor({ timeout: 5000 });
     };
     revision = second;
     // Reload while the host serves B, disconnect, then load a cold tool from saved edition A.
@@ -94,16 +102,36 @@ it.skipIf(!process.env.CHROMIUM_PATH)('installs atomically, retains the old copy
     await expect(serverPage.goto(url + '?mode=server')).rejects.toThrow();
     offline = false;
     mismatch = false;
+    const oldTab = await context.newPage();
+    await oldTab.goto(url);
+    await oldTab.locator('input[type=file]').setInputFiles({
+      name: 'unsaved.txt', mimeType: 'text/plain', buffer: Buffer.from('preserved input'),
+    });
     expect(await install(page, second)).toBe('activated');
     expect(await saved()).toContain('unrelated');
-    expect((await saved()).filter(k => k.endsWith(first))).toHaveLength(0);
     await serverPage.goto(url + '?mode=server');
     mismatch = true;
     expect(await serverPage.evaluate(v => fetch('./assets/tool-' + v + '.js').then(r => r.text()), second)).toBe('incomplete');
     offline = true;
+    const newTab = await context.newPage();
+    await newTab.goto(url);
+    expect(await newTab.title()).toBe('Edition ' + second);
+    await runTool(second, newTab);
+    const cdp = await context.newCDPSession(oldTab);
+    await cdp.send('ServiceWorker.enable');
+    await cdp.send('ServiceWorker.stopAllWorkers');
+    await cdp.detach();
+    // Both versions start a new module worker offline, even after the service worker restarts.
+    expect(await oldTab.title()).toBe('Edition ' + first);
+    await runTool(first + ' preserved input', oldTab);
     await page.reload();
     expect(await page.title()).toBe('Edition ' + second);
     await runTool(second);
+    expect((await saved()).some(k => k.endsWith(first))).toBe(true);
+    await oldTab.close();
+    await page.evaluate(() => fetch('./offline.json'));
+    await expect.poll(saved).not.toContain('dogubako-offline:' + encodeURIComponent(url) + ':' + first);
+    expect(await saved()).toContain('unrelated');
   } finally {
     await browser.close();
     server.closeAllConnections();

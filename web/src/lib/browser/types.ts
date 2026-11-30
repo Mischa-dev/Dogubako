@@ -1,6 +1,9 @@
+export interface BrowserProgress { progress?: number; message?: string }
+
 /** Local tools run in a dedicated worker. Only files referenced by the input schema are available. */
 export interface BrowserContext {
   file(ref: unknown): File;
+  onProgress?(update: BrowserProgress): void;
   folders?: ReadonlyMap<string, FileSystemDirectoryHandle>;
 }
 

@@ -101,6 +101,20 @@ describe.skipIf(!existsSync(asset))('the shipped Rust WebAssembly module', () =>
     expect(roundTrip.data).toMatchObject({ table: { columns: ['id'], rows: [['9007199254740993'], ['42']] } });
   });
 
+  it('receives progress with UTF-8 file names from the WASI instance before completion', async () => {
+    const onProgress = vi.fn();
+    const chosen = new Map([
+      ['one', new File(['a'], 'été.txt')],
+      ['two', new File(['b'], '次.txt')],
+    ]);
+    await textHandlers['files.hash']({ input: ['one', 'two'] }, {
+      file: ref => chosen.get(String(ref))!, onProgress,
+    });
+    expect(onProgress.mock.calls.map(([update]) => update)).toEqual([
+      { progress: 0.5, message: 'été.txt' }, { progress: 1, message: '次.txt' },
+    ]);
+  });
+
   it('generates UUIDs with working WASI clocks and randomness', async () => {
     const run = () => textHandlers['dev.uuid']({ version: 'v7' }, noFiles);
     const a = await run();

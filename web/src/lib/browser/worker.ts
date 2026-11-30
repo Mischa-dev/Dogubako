@@ -15,7 +15,15 @@ self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
     }
     const handler = handlers.get(data.toolId);
     if (!handler) throw new Error('This tool is unavailable in the browser edition.');
+    let lastUpdate = -Infinity;
     const result = await handler(data.params, {
+      onProgress(update) {
+        const now = performance.now();
+        if (now - lastUpdate >= 100 || update.progress === 1) {
+          lastUpdate = now;
+          reply({ kind: 'progress', update });
+        }
+      },
       folders: data.folders,
       file(ref) {
         const file = typeof ref === 'string' && data.files.get(ref);

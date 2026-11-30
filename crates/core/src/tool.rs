@@ -205,7 +205,7 @@ pub(crate) struct CtxInner {
 
 #[cfg(target_os = "wasi")]
 impl ToolContext {
-    pub fn browser(work_dir: PathBuf, out_dir: PathBuf) -> Self {
+    pub fn browser(work_dir: PathBuf, out_dir: PathBuf, progress: ProgressFn) -> Self {
         Self {
             inner: Arc::new(CtxInner {
                 work_dir,
@@ -217,7 +217,7 @@ impl ToolContext {
                     max_image_pixels: 32_000_000,
                     ..ExecLimits::default()
                 },
-                progress: None,
+                progress: Some(progress),
             }),
         }
     }

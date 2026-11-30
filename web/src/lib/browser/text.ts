@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { File as WasiFile, OpenFile, PreopenDirectory, WASI } from '@bjorn3/browser_wasi_shim';
-import { mountFolders } from './folders';
+import { mountFolders, SelectedFile } from './folders';
 import type { Inode } from '@bjorn3/browser_wasi_shim';
 import type { ToolInfo } from '../types';
 import type { BrowserArtifact, BrowserContext, BrowserHandlers, BrowserResult } from './types';
@@ -56,7 +56,7 @@ async function runRust(
       if (id === 'text.extract') {
         extractingPdf = extension.toLowerCase() === '.pdf' || decoder.decode(bytes.subarray(0, 4)) === '%PDF';
       }
-      input.set(slot + extension, new WasiFile(bytes, { readonly: true }));
+      input.set(slot + extension, new SelectedFile(bytes.buffer, chosen.lastModified));
       files[ref] = { name: chosen.name, slot };
     }
   }
@@ -98,9 +98,15 @@ async function runRust(
     : () => { throw new Error('This tool cannot invoke image codecs.'); };
   const runOcr = id === 'image.ocr' ? await (await import('./ocr')).loadOcrCommand(job)
     : () => { throw new Error('This tool cannot invoke Tesseract.'); };
+  function reportProgress(fraction: number, ptr: number, length: number) {
+    if (!ctx.onProgress) return;
+    const buffer = wasi.inst.exports.memory.buffer;
+    const message = length ? decoder.decode(new Uint8Array(buffer, ptr, length)) : undefined;
+    ctx.onProgress({ progress: fraction < 0 ? undefined : fraction, message });
+  }
   const instance = await WebAssembly.instantiate(await loadEngine(), {
     wasi_snapshot_preview1: wasi.wasiImport,
-    dogubako: { run_ocr: runOcr, run_image: runImage, run_media: runMedia, run_poppler: runPoppler },
+    dogubako: { report_progress: reportProgress, run_ocr: runOcr, run_image: runImage, run_media: runMedia, run_poppler: runPoppler },
   });
   const status = wasi.start(instance as Parameters<WASI['start']>[0]);
   const result = job.dir.contents.get('result.json');
