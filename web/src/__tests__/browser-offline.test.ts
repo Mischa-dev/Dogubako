@@ -34,9 +34,13 @@ it.skipIf(!process.env.CHROMIUM_PATH)('installs atomically, retains the old copy
   const server = createServer((req, res) => {
     if (offline) { req.socket.destroy(); return; }
     const path = new URL(req.url!, 'http://localhost').pathname;
-    const page = '<!doctype html><title>Edition ' + revision + '</title>';
-    const asset = 'fixture asset ' + revision;
-    const assets = Object.entries({ 'index.html': page, 'assets/tool.js': asset }).map(([path, value]) =>
+    const toolPath = 'assets/tool-' + revision + '.js';
+    const page = `<!doctype html><title>Edition ${revision}</title><button>Run</button><output></output>
+      <script>document.querySelector('button').onclick = async () => {
+        document.querySelector('output').textContent = (await import('./${toolPath}')).default;
+      };</script>`;
+    const asset = 'export default ' + JSON.stringify('fixture asset ' + revision);
+    const assets = Object.entries({ 'index.html': page, [toolPath]: asset }).map(([path, value]) =>
       ({ path, bytes: Buffer.byteLength(value), hash: hash(value) }));
     const manifest = { revision, bytes: assets.reduce((n, a) => n + a.bytes, 0), count: assets.length };
     if (path === mount + 'offline-worker.js') {
@@ -45,7 +49,13 @@ it.skipIf(!process.env.CHROMIUM_PATH)('installs atomically, retains the old copy
     } else if (path === mount || path === mount + 'index.html') {
       res.setHeader('Content-Type', 'text/html');
       res.end(page);
-    } else if (path === mount + 'assets/tool.js') res.end(mismatch ? 'incomplete' : asset);
+    } else if (path === mount + 'offline.json') {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(manifest));
+    } else if (path === mount + toolPath) {
+      res.setHeader('Content-Type', 'application/javascript');
+      res.end(mismatch ? 'incomplete' : asset);
+    }
     else res.writeHead(404).end();
   });
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
@@ -59,7 +69,18 @@ it.skipIf(!process.env.CHROMIUM_PATH)('installs atomically, retains the old copy
     await page.goto(url);
     await page.evaluate(() => caches.open('unrelated'));
     expect(await install(page, first)).toBe('activated');
+    const runTool = async (expected: string) => {
+      await page.getByRole('button', { name: 'Run' }).click();
+      await page.locator('output').filter({ hasText: 'fixture asset ' + expected }).waitFor({ timeout: 5000 });
+    };
     revision = second;
+    // Reload while the host serves B, disconnect, then load a cold tool from saved edition A.
+    await page.goto(url + 'index.html?mode=browser');
+    expect(await page.title()).toBe('Edition ' + first);
+    expect(await page.evaluate(() => fetch('./offline.json').then(r => r.json()).then(m => m.revision))).toBe(second);
+    offline = true;
+    await runTool(first);
+    offline = false;
     mismatch = true;
     expect(await install(page, second)).toBe('redundant');
     const saved = () => page.evaluate(() => caches.keys());
@@ -67,7 +88,7 @@ it.skipIf(!process.env.CHROMIUM_PATH)('installs atomically, retains the old copy
     offline = true;
     await page.reload();
     expect(await page.title()).toBe('Edition ' + first);
-    expect(await page.evaluate(() => fetch('./assets/tool.js').then(r => r.text()))).toBe('fixture asset ' + first);
+    await runTool(first);
     expect(await page.evaluate(() => fetch('./api/v1/files').then(() => false, () => true))).toBe(true);
     const serverPage = await page.context().newPage();
     await expect(serverPage.goto(url + '?mode=server')).rejects.toThrow();
@@ -78,10 +99,11 @@ it.skipIf(!process.env.CHROMIUM_PATH)('installs atomically, retains the old copy
     expect((await saved()).filter(k => k.endsWith(first))).toHaveLength(0);
     await serverPage.goto(url + '?mode=server');
     mismatch = true;
-    expect(await serverPage.evaluate(() => fetch('./assets/tool.js').then(r => r.text()))).toBe('incomplete');
+    expect(await serverPage.evaluate(v => fetch('./assets/tool-' + v + '.js').then(r => r.text()), second)).toBe('incomplete');
     offline = true;
     await page.reload();
     expect(await page.title()).toBe('Edition ' + second);
+    await runTool(second);
   } finally {
     await browser.close();
     server.closeAllConnections();

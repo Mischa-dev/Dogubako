@@ -84,7 +84,8 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || request.headers.has('range') || request.headers.has('authorization')) return;
   if (request.mode === 'navigate') {
     if (!isBrowserPage(request.url)) return;
-    event.respondWith(networkOrSaved(request, indexUrl));
+    // The HTML and its lazy-loaded tools must come from the same verified edition.
+    event.respondWith(fromCache(indexUrl, request));
     return;
   }
   // API routes, uploaded files, query strings and other origins never enter this path.
