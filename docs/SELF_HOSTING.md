@@ -28,6 +28,26 @@ Ghostscript, Tesseract (English), 7-Zip and bubblewrap. Options:
 The compose file publishes only to `127.0.0.1` and hardens the container
 (read-only root FS, all capabilities dropped, `no-new-privileges`, CPU/memory/PID limits).
 
+### Use the published image (Linux x86-64)
+
+For a new install on a Linux x86-64 host, run this from the checkout
+instead of the build command above:
+
+```sh
+DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.2 \
+  docker compose up -d --no-build --pull always dogubako
+docker compose logs dogubako | grep "Setup token"
+```
+
+Open <http://localhost:8420> and finish setup as above. The [public package
+page](https://github.com/Mischa-dev/Dogubako/pkgs/container/dogubako) lists
+available version tags. To keep using the selected image for this install,
+set the same `DOGUBAKO_IMAGE` in `.env` and use `--no-build` when recreating
+the service. Keep the pinned image on its own data directory; do not start
+an older release on data already used by a newer build. On ARM64 or when
+you need custom build options such as LibreOffice, use the source build
+above instead.
+
 ### LAN
 
 Change the port mapping to `"8420:8420"` and browse to `http://<server-ip>:8420`.
