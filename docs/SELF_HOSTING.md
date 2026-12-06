@@ -30,11 +30,14 @@ The compose file publishes only to `127.0.0.1` and hardens the container
 
 ### Use the published image (Linux x86-64)
 
-For a new install on a Linux x86-64 host, run this from the checkout
-instead of the build command above:
+For a new install on Linux x86-64 with rootful Docker, run this from the
+checkout instead of the build command above. Create a fresh `./data`
+directory and make it writable by the container (UID 10001); the bind
+mount replaces the image's writable `/data` directory.
 
 ```sh
-DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.2 \
+mkdir ./data && sudo chown 10001 ./data && \
+  DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.2 \
   docker compose up -d --no-build --pull always dogubako
 docker compose logs dogubako | grep "Setup token"
 ```
