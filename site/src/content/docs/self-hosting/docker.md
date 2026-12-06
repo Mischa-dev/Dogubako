@@ -30,10 +30,14 @@ Data lives in `./data` next to the compose file: the database, uploads and
 outputs, models, extensions and the optional config file.
 
 :::tip[Prebuilt image]
-For a new install on Linux x86-64, replace the build command above with:
+For a new install on Linux x86-64 with rootful Docker, replace the build
+command above with the following. Create a fresh `./data` directory owned
+by the container user (UID 10001) before starting: the bind mount replaces
+the image's writable `/data` directory.
 
 ```sh
-DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.2 \
+mkdir ./data && sudo chown 10001 ./data && \
+  DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.2 \
   docker compose up -d --no-build --pull always dogubako
 ```
 
