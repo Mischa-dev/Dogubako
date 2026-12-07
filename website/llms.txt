@@ -2,11 +2,11 @@
 
 > Dogubako is a local-first, open-source toolbox (AGPL-3.0-or-later): 250 tools for images, video, audio, speech, PDFs, files, text, developer tasks, data, network, design and system information. One engine runs every tool, used from a desktop app, a self-hosted web server, an HTTP API, a CLI, or MCP for AI agents. Files are processed on the machine that runs it; network tools make the outbound requests they describe.
 
-Status: 0.1.0-alpha.3, the third alpha, is out (https://github.com/Mischa-dev/Dogubako/releases/tag/v0.1.0-alpha.3). It is a macOS app for Apple silicon (macOS 15 or later) and a Linux .deb for x86-64 (Debian 12+, Ubuntu 22.04+). There is no Windows desktop build in the alpha, and no public prebuilt server image yet; a server is built from source with Docker Compose.
+Status: See [published releases](https://github.com/Mischa-dev/Dogubako/releases/latest) for desktop downloads. The [public container package](https://github.com/Mischa-dev/Dogubako/pkgs/container/dogubako) includes a standard Linux x86-64 image. Use [the agent install runbook](https://dogubako.app/agent-install.md) to choose the pinned published image or a source build for ARM64, Podman, or custom engines.
 
 ## For agents
 
-- [Install Dogubako on a server](https://dogubako.app/agent-install.md): step-by-step instructions for an AI coding agent: Docker Compose build, setup token, Tailscale, an agent account and token, connecting over MCP, and what to ask the person first.
+- [Install Dogubako on a server](https://dogubako.app/agent-install.md): step-by-step instructions for an AI coding agent: published Docker image or source build, setup token, Tailscale, an agent account and token, connecting over MCP, and what to ask the person first.
 - [Every tool as JSON](https://docs.dogubako.app/tools.json): the machine-readable catalog, every tool with its id, category, description and options.
 - [Connecting a remote agent](https://docs.dogubako.app/agents/remote/): MCP over HTTP with a bearer token.
 - [Local agents](https://docs.dogubako.app/agents/local/): MCP over stdio with `dogubako mcp serve`.

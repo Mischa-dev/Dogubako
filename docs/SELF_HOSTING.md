@@ -38,7 +38,7 @@ mount replaces the image's writable `/data` directory.
 ```sh
 mkdir ./data && sudo chown 10001 ./data && \
   DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.2 \
-  docker compose up -d --no-build --pull always dogubako
+  docker compose up --wait --wait-timeout 120 --no-build --pull always dogubako
 docker compose logs dogubako | grep "Setup token"
 ```
 
