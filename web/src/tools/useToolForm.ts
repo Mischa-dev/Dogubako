@@ -146,6 +146,8 @@ export function useToolForm(
 
   // Re-open a past job with the same parameters.
   const loadedJob = useRef<string | null>(null);
+  const [settledRestore, setSettledRestore] = useState<string | null>(null);
+  const restoring = !!opts.jobId && settledRestore !== opts.jobId;
   useEffect(() => {
     const id = opts.jobId;
     if (!id || loadedJob.current === id) return;
@@ -157,7 +159,7 @@ export function useToolForm(
       if (backend.mode === 'server') {
         try { j = await (backend as any).get(`/jobs/${encodeURIComponent(id)}`); } catch { j = undefined; }
       } else {
-        j = (await backend.listJobs()).find((x) => x.id === id);
+        try { j = (await backend.listJobs()).find((x) => x.id === id); } catch { j = undefined; }
       }
       if (!alive || !j) return;
       const { values: v, fileRefs } = fromRunParams(tool, (j.params as Record<string, unknown>) ?? {});
@@ -173,7 +175,9 @@ export function useToolForm(
       finished = true;
       setValues(v);
       setJob(j);
-    })();
+    })().finally(() => {
+      if (alive) setSettledRestore(id);
+    });
     return () => {
       alive = false;
       // Interrupted before it finished (e.g. StrictMode's mount/unmount/
@@ -240,7 +244,7 @@ export function useToolForm(
   // Tell the tool row what this tool is working on (its files, and what came out).
   const firstFile = tool.params.find((p) => p.type === 'file');
   const fileValue = firstFile ? values[firstFile.name] : undefined;
-  useReportModeState(Array.isArray(fileValue) ? fileValue as FileItem[] : NO_FILES, job.running || !!opts.modeBusy);
+  useReportModeState(Array.isArray(fileValue) ? fileValue as FileItem[] : NO_FILES, job.running || restoring || !!opts.modeBusy);
   const result = job.job;
   useEffect(() => {
     const items = Array.isArray(fileValue) ? (fileValue as FileItem[]).filter((f) => f.status === 'ready' && f.ref) : [];

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ToolPage from '../tools/ToolPage';
+import { navigate } from '../lib/router';
 import type { JobView, ToolInfo } from '../lib/types';
 
 const mock = vi.hoisted(() => ({ app: {} as any, run: vi.fn(), pickFiles: vi.fn() }));
@@ -31,12 +32,13 @@ function deferred() {
   return { done, finish, cancel: vi.fn(async () => {}) };
 }
 
-function setup(tool = crop) {
+function setup(tool = crop, history?: { describeFile: () => Promise<typeof file>; listJobs: () => Promise<JobView[]> }) {
   const pending = deferred();
   mock.run.mockReset().mockReturnValue(pending);
   mock.pickFiles.mockReset().mockResolvedValue([file]);
   mock.app = { toolMap: new Map([[crop.id, crop], [detect.id, detect], [redact.id, redact]]),
-    backend: { mode: 'local', fileUrl: () => '/probe.png', pickFiles: mock.pickFiles, run: mock.run }, status: {} };
+    backend: { mode: 'local', fileUrl: () => '/probe.png', pickFiles: mock.pickFiles, run: mock.run, ...history }, status: {} };
+  navigate(`/tool/${tool.id}${history ? '?job=past-crop' : ''}`, { replace: true });
   render(<ToolPage toolId={tool.id} />);
   return pending;
 }
@@ -122,4 +124,46 @@ it('carries a compatible file into the distinct Face Redact schema and protects 
   await settle(pending, 'succeeded', detect);
   fireEvent.click(radio('All options'));
   expect(remove(file.name)).not.toBeNull();
+});
+
+it('waits for a History restore before switching and never restores a deliberately removed file', async () => {
+  let describe!: (value: typeof file) => void;
+  const describeFile = vi.fn(() => new Promise<typeof file>((resolve) => { describe = resolve; }));
+  const listJobs = vi.fn(async (): Promise<JobView[]> => [{
+    id: 'past-crop', tool_id: crop.id, status: 'succeeded', created_at: 0, params: { input: [file.ref], mode: 'rect' },
+  }]);
+  const pending = setup(crop, { describeFile, listJobs });
+  await waitFor(() => expect(describeFile).toHaveBeenCalledWith(file.ref));
+  const options = radio('All options');
+  expect(options.disabled).toBe(true);
+  fireEvent.click(options);
+  fireEvent.keyDown(radio('Visual'), { key: 'ArrowRight' });
+  expect(radio('Visual').getAttribute('aria-checked')).toBe('true');
+  await act(async () => describe(file));
+  await waitFor(() => expect(options.disabled).toBe(false));
+  fireEvent.click(options);
+  expect(remove(file.name)).not.toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+  expect(mock.run).toHaveBeenCalledWith(crop.id, expect.objectContaining({ input: [file.ref] }), expect.anything());
+  await settle(pending, 'succeeded');
+  fireEvent.click(remove(file.name)!);
+  fireEvent.click(radio('Visual'));
+  await screen.findByRole('button', { name: 'Crop' });
+  fireEvent.click(radio('All options'));
+  expect(remove(file.name)).toBeNull();
+  expect(listJobs).toHaveBeenCalledTimes(1);
+});
+
+it('unlocks switching when a History lookup fails', async () => {
+  let fail!: (reason: Error) => void;
+  const listJobs = vi.fn(() => new Promise<JobView[]>((_, reject) => { fail = reject; }));
+  const describeFile = vi.fn(async () => file);
+  setup(crop, { listJobs, describeFile });
+  await waitFor(() => expect(listJobs).toHaveBeenCalledTimes(1));
+  expect(radio('All options').disabled).toBe(true);
+  await act(async () => fail(new Error('History unavailable')));
+  await waitFor(() => expect(radio('All options').disabled).toBe(false));
+  fireEvent.click(radio('All options'));
+  expect(radio('All options').getAttribute('aria-checked')).toBe('true');
+  expect(describeFile).not.toHaveBeenCalled();
 });
