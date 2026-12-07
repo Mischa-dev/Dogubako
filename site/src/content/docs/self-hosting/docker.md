@@ -30,12 +30,23 @@ Data lives in `./data` next to the compose file: the database, uploads and
 outputs, models, extensions and the optional config file.
 
 :::tip[Prebuilt image]
-Releases publish the image as `ghcr.io/mischa-dev/dogubako:<version>`
-(linux/amd64), starting with `0.1.0-alpha.1`. The package is private during the
-alpha, so build it as above for now. Once it's public, set
-`image: ghcr.io/mischa-dev/dogubako:0.1.0-alpha.3` in the compose file and
-start with `docker compose up -d --no-build`. To load an image tarball from
-a test build instead, see [Try the alpha](/start/alpha/#test-builds-from-ci).
+For a new install on Linux x86-64 with rootful Docker, replace the build
+command above with the following. Create a fresh `./data` directory owned
+by the container user (UID 10001) before starting: the bind mount replaces
+the image's writable `/data` directory.
+
+```sh
+mkdir ./data && sudo chown 10001 ./data && \
+  DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.2 \
+  docker compose up --wait --wait-timeout 120 --no-build --pull always dogubako
+```
+
+The [public package page](https://github.com/Mischa-dev/Dogubako/pkgs/container/dogubako)
+lists version tags. Set the same `DOGUBAKO_IMAGE` in `.env` to keep this choice
+for the install, and use `--no-build` when recreating the service. Do not use
+an older image against data already used by a newer build. On ARM64 or with
+custom build options, build from source as above. For a CI image tarball,
+see [Try the alpha](/start/alpha/#test-builds-from-ci).
 :::
 
 ## Settings in `.env`
