@@ -14,6 +14,8 @@ import { toast } from '../components/toast';
 import { NotFound } from '../pages/NotFound';
 import { GenericTool } from './GenericTool';
 import { GetMissing, downloadOffers } from '../components/GetMissing';
+import type { FileItem } from '../lib/schema';
+import { ModeHandoff } from './modeHandoff';
 
 /** Props every special editor gets. The visual editors (crop, redact) lay
  *  themselves out like the generic tool page, so they take the panel head and
@@ -63,6 +65,27 @@ function ToolPageInner({ tool, jobId, removed }: { tool: ToolInfo; jobId: string
   const [mode, setMode] = useState<'editor' | 'form'>('editor');
   const Special = special && mode === 'editor' ? SPECIAL[special] : null;
   const root = useRef<HTMLDivElement>(null);
+  const active = useRef<{ files: readonly FileItem[]; busy: boolean }>({ files: [], busy: false });
+  const [busy, setBusy] = useState(false);
+  const [batch, setBatch] = useState(false);
+  const [handoff, setHandoff] = useState<{ files: readonly FileItem[]; fromJob: string | null }>();
+  const input = handoff?.fromJob === jobId ? handoff.files : undefined;
+  const modeState = useMemo(() => ({
+    input,
+    report: (state: typeof active.current) => {
+      active.current = state;
+      setBusy(state.busy);
+      setBatch(state.files.length > 1);
+    },
+  }), [input]);
+  const changeMode = (next: typeof mode) => {
+    if (next === mode || active.current.busy || (next === 'editor' && active.current.files.length > 1)) return;
+    setHandoff({ files: active.current.files, fromJob: jobId });
+    setMode(next);
+  };
+  // Switching a restored job's view should not reopen that historical job
+  // and overwrite the active file again, even when the user cleared it.
+  const restoreJob = input === undefined ? jobId : null;
 
   const staged = !!special && STAGED.has(special);
   const uiSwitch = staged && (
@@ -71,9 +94,14 @@ function ToolPageInner({ tool, jobId, removed }: { tool: ToolInfo; jobId: string
         size="sm"
         label="Interface"
         value={mode}
-        onChange={setMode}
-        options={[{ value: 'editor', label: 'Visual', icon: LayoutPanelLeft }, { value: 'form', label: 'All options', icon: ListChecks }]}
+        onChange={changeMode}
+        options={[
+          { value: 'editor', label: 'Visual', icon: LayoutPanelLeft, disabled: mode !== 'editor' && (busy || batch) },
+          { value: 'form', label: 'All options', icon: ListChecks, disabled: busy && mode !== 'form' },
+        ]}
       />
+      {busy ? <small className="muted">Switch views when the current operation finishes.</small>
+        : batch && <small className="muted">Visual works with one file at a time.</small>}
     </div>
   );
   const head = <ToolHead tool={tool}>{uiSwitch}</ToolHead>;
@@ -83,13 +111,15 @@ function ToolPageInner({ tool, jobId, removed }: { tool: ToolInfo; jobId: string
       <ToolTopRow tool={tool} />
       <Availability tool={tool} removed={removed} />
       {Special && !staged && <ToolHead tool={tool} standalone />}
-      {Special ? (
-        <Suspense fallback={<div className="page-loading"><Spinner /></div>}>
-          {staged ? <Special tool={tool} jobId={jobId} head={head} meta={<ToolMeta tool={tool} />} /> : <Special tool={tool} jobId={jobId} />}
-        </Suspense>
-      ) : (
-        <GenericTool tool={tool} jobId={jobId} head={head} meta={<ToolMeta tool={tool} />} />
-      )}
+      <ModeHandoff.Provider value={staged ? modeState : null}>
+        {Special ? (
+          <Suspense fallback={<div className="page-loading"><Spinner /></div>}>
+            {staged ? <Special tool={tool} jobId={restoreJob} head={head} meta={<ToolMeta tool={tool} />} /> : <Special tool={tool} jobId={jobId} />}
+          </Suspense>
+        ) : (
+          <GenericTool tool={tool} jobId={restoreJob} head={head} meta={<ToolMeta tool={tool} />} />
+        )}
+      </ModeHandoff.Provider>
       {Special && !staged && <ToolMeta tool={tool} />}
     </div>
   );

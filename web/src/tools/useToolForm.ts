@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ToolInfo, JobView } from '../lib/types';
 import { useApp } from '../lib/app';
 import {
@@ -12,6 +12,9 @@ import type { Setter } from '../form/Field';
 import type { InputContext } from '../results/DataViews';
 import { useJob } from './useJob';
 import { setToolSubject } from './subject';
+import { ModeHandoff, useReportModeState } from './modeHandoff';
+
+const NO_FILES: readonly FileItem[] = [];
 
 export interface ToolForm {
   tool: ToolInfo;
@@ -34,10 +37,18 @@ export interface ToolForm {
   input: InputContext;
 }
 
-function initialValues(tool: ToolInfo, local: boolean): FormValues {
+function initialValues(tool: ToolInfo, local: boolean, handoff?: readonly FileItem[], firstOnly = false): FormValues {
   const base = defaultValues(tool);
+  // A second view can use a different schema; only transfer compatible files.
+  if (handoff !== undefined) {
+    const param = tool.params.find((p) => p.type === 'file');
+    if (param?.type === 'file') {
+      const compatible = handoff.filter((file) => acceptMatches(param.accept, file.name, file.mime));
+      base[param.name] = param.multiple && !firstOnly ? compatible : compatible.slice(0, 1);
+    }
+  }
   const pending = pendingInput.value;
-  if (pending) {
+  if (pending && handoff === undefined) {
     const list = Array.isArray(pending) ? pending : [pending];
     const fp = tool.params.find((p) => p.type === 'file' && list.some((f) => acceptMatches(p.accept, f.name, f.mime)));
     if (fp && fp.type === 'file') {
@@ -71,11 +82,12 @@ function initialValues(tool: ToolInfo, local: boolean): FormValues {
  */
 export function useToolForm(
   tool: ToolInfo,
-  opts: { jobId?: string | null; provided?: readonly string[]; check?: (values: FormValues) => FormErrors } = {},
+  opts: { jobId?: string | null; provided?: readonly string[]; modeBusy?: boolean; modeSingleFile?: boolean; check?: (values: FormValues) => FormErrors } = {},
 ): ToolForm {
   const { backend } = useApp();
   const local = backend.mode === 'browser';
-  const [values, setValues] = useState<FormValues>(() => initialValues(tool, local));
+  const handoff = useContext(ModeHandoff);
+  const [values, setValues] = useState<FormValues>(() => initialValues(tool, local, handoff?.input, opts.modeSingleFile));
   const [attempted, setAttempted] = useState(false);
   const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
   const [resetKey, setResetKey] = useState(0);
@@ -135,6 +147,8 @@ export function useToolForm(
 
   // Re-open a past job with the same parameters.
   const loadedJob = useRef<string | null>(null);
+  const [settledRestore, setSettledRestore] = useState<string | null>(null);
+  const restoring = !!opts.jobId && settledRestore !== opts.jobId;
   useEffect(() => {
     const id = opts.jobId;
     if (!id || loadedJob.current === id) return;
@@ -146,7 +160,7 @@ export function useToolForm(
       if (backend.mode === 'server') {
         try { j = await (backend as any).get(`/jobs/${encodeURIComponent(id)}`); } catch { j = undefined; }
       } else {
-        j = (await backend.listJobs()).find((x) => x.id === id);
+        try { j = (await backend.listJobs()).find((x) => x.id === id); } catch { j = undefined; }
       }
       if (!alive || !j) return;
       const { values: v, fileRefs } = fromRunParams(tool, (j.params as Record<string, unknown>) ?? {});
@@ -162,7 +176,9 @@ export function useToolForm(
       finished = true;
       setValues(v);
       setJob(j);
-    })();
+    })().finally(() => {
+      if (alive) setSettledRestore(id);
+    });
     return () => {
       alive = false;
       // Interrupted before it finished (e.g. StrictMode's mount/unmount/
@@ -239,6 +255,7 @@ export function useToolForm(
   // Tell the tool row what this tool is working on (its files, and what came out).
   const firstFile = tool.params.find((p) => p.type === 'file');
   const fileValue = firstFile ? values[firstFile.name] : undefined;
+  useReportModeState(Array.isArray(fileValue) ? fileValue as FileItem[] : NO_FILES, job.running || restoring || !!opts.modeBusy);
   const result = job.job;
   useEffect(() => {
     const items = Array.isArray(fileValue) ? (fileValue as FileItem[]).filter((f) => f.status === 'ready' && f.ref) : [];

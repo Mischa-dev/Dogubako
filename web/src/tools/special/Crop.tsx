@@ -28,7 +28,7 @@ const PRESETS: { value: string; label: string; r: number | null }[] = [
 export default function Crop({ tool, jobId, head, meta }: SpecialProps) {
   const { backend } = useApp();
   const layout = useStore(toolLayout);
-  const form = useToolForm(tool, { jobId });
+  const form = useToolForm(tool, { jobId, modeSingleFile: true });
   useToolShortcuts(form);
   const isVideo = tool.id.startsWith('video.');
   const manualMode = isVideo ? 'manual' : 'rect';
