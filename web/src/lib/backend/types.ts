@@ -1,9 +1,9 @@
 import type { AvailableTool, ExtensionReport, ExtensionSettings, StorePin, StoreResult } from '../types';
 import type {
-  Artifact, Category, DepInfo, JobView, Me, ModelDownload, ModelInfo, Status, ToolErrorView, ToolInfo,
+  Artifact, Category, DepInfo, FileView, JobView, Me, ModelDownload, ModelInfo, Status, ToolErrorView, ToolInfo,
 } from '../types';
 
-/** A file chosen as tool input. `ref` is a server file id (`f_…`) or a local absolute path (desktop). */
+/** A file chosen as tool input. `ref` is a server file id (`f_…`) a tab-local ID (browser) or a local absolute path (desktop). */
 export interface FileRef {
   ref: string;
   name: string;
@@ -33,7 +33,7 @@ export interface PickOptions {
 
 /** One interface over the HTTP API (server mode) and Tauri commands (desktop mode). */
 export interface Backend {
-  readonly mode: 'server' | 'desktop';
+  readonly mode: 'server' | 'desktop' | 'browser';
   getStatus(): Promise<Status>;
   getMe(): Promise<Me | null>;
   listTools(): Promise<ToolInfo[]>;
@@ -47,17 +47,28 @@ export interface Backend {
   /** Native picker (desktop only). Returns null when cancelled; undefined when unsupported. */
   pickFiles?(opts: PickOptions): Promise<FileRef[] | null>;
   pickPath?(kind: 'file' | 'dir' | 'any'): Promise<string | null>;
+  acceptFolder?(handle: FileSystemDirectoryHandle): string;
+  pathLabel?(ref: string): string | undefined;
+  /** Browser edition: work that a reload would lose (outputs not yet saved, runs in progress). */
+  unsavedWork?(): { files: number; running: number };
+  /** Browser edition: the user saved this output through a plain download link. */
+  markSaved?(id: string): void;
   /** Subscribe to OS-level drag & drop of file paths (desktop). Returns unsubscribe. */
   onNativeDrop?(cb: (refs: FileRef[]) => void): Promise<() => void>;
   describeFile(ref: string): Promise<FileRef>;
   /** URL usable in <img>/<video>/<iframe> for an input file reference. */
   fileUrl(ref: FileRef): string;
   artifactUrl(a: Artifact): string;
+  downloadArtifacts?(artifacts: Artifact[]): Promise<void>;
   downloadArtifact(a: Artifact): Promise<void>;
   revealArtifact?(a: Artifact): Promise<void>;
   /** Save a whole result set into a folder the user picks (desktop). Null when cancelled. */
   saveArtifacts?(artifacts: Artifact[]): Promise<{ saved: number; dir: string } | null>;
   zipUrl?(jobId: string): string;
+
+  listFiles?(): Promise<{ files: FileView[]; used: number; quota: number }>;
+  deleteFile?(id: string): Promise<void>;
+  downloadUrl?(a: Artifact): string;
 
   listJobs(limit?: number): Promise<JobView[]>;
   deleteJob(id: string): Promise<void>;

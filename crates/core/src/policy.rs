@@ -8,6 +8,28 @@ use std::collections::BTreeSet;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
+#[cfg(not(target_os = "wasi"))]
+use std::fs::canonicalize as resolve_existing_path;
+
+// The browser mounts only directory and regular-file inodes, with no symlinks.
+// WASI Preview 1 has no realpath. Require an existing absolute path with no
+// parent traversal before applying the ordinary root-membership check.
+#[cfg(target_os = "wasi")]
+fn resolve_existing_path(path: &Path) -> std::io::Result<PathBuf> {
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "invalid virtual path",
+        ));
+    }
+    std::fs::metadata(path)?;
+    Ok(path.to_path_buf())
+}
+
 /// Restricts which host paths `path` parameters may reference.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct FsPolicy {
@@ -29,7 +51,7 @@ impl FsPolicy {
     pub fn roots(roots: Vec<PathBuf>) -> Self {
         let canon = roots
             .into_iter()
-            .filter_map(|r| std::fs::canonicalize(&r).ok())
+            .filter_map(|r| resolve_existing_path(&r).ok())
             .collect();
         FsPolicy { roots: Some(canon) }
     }
@@ -49,7 +71,7 @@ impl FsPolicy {
                 ));
             }
         }
-        let canon = std::fs::canonicalize(path).map_err(|e| {
+        let canon = resolve_existing_path(path).map_err(|e| {
             ToolError::invalid(param, format!("cannot access '{}': {e}", path.display()))
         })?;
         self.check_canonical(param, &canon)?;

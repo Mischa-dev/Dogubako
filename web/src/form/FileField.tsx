@@ -129,7 +129,7 @@ export const FileField = memo(function FileField({ param, items, onChange, label
   describedBy?: string;
   invalid?: boolean;
 }) {
-  const { backend } = useApp();
+  const { backend, status } = useApp();
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   // A click only browses when the press also began on the zone. WebKitGTK can deliver the release of a
@@ -204,6 +204,14 @@ export const FileField = memo(function FileField({ param, items, onChange, label
   }, [backend, param.accept, param.name, multiple, onChange]);
 
   const showZone = multiple || items.length === 0;
+  // The browser edition reads every input into memory, so say so before Run fails.
+  const limitMb = backend.mode === 'browser' ? status.max_upload_mb : undefined;
+  const totalBytes = items.reduce((sum, it) => sum + (it.size || 0), 0);
+  const overLimit = limitMb && totalBytes > limitMb * 1024 * 1024
+    ? items.length > 1
+      ? `These files total ${formatBytes(totalBytes)}. The browser edition handles up to ${limitMb} MB per run. Remove some, or use the desktop app.`
+      : `This file is ${formatBytes(totalBytes)}. The browser edition handles up to ${limitMb} MB per run. Use the desktop app for larger files.`
+    : null;
   const canPasteImages = !param.accept?.length || param.accept.some((a) => a.startsWith('image/') || a === 'text/plain' || a.startsWith('text/'));
 
   return (
@@ -256,6 +264,7 @@ export const FileField = memo(function FileField({ param, items, onChange, label
         </div>
       )}
       {note && <p className="field-note" role="status">{note}</p>}
+      {overLimit && <p className="field-note" role="status">{overLimit}</p>}
       {items.length > 0 && (
         <ul className="file-items" aria-label="Selected files">
           {items.map((it) => <FileChip key={it.key} item={it} onRemove={() => remove(it.key)} onReplace={!multiple ? browse : undefined} />)}
@@ -267,6 +276,7 @@ export const FileField = memo(function FileField({ param, items, onChange, label
 
 function FileChip({ item, onRemove, onReplace }: { item: FileItem; onRemove: () => void; onReplace?: () => void }) {
   const { backend } = useApp();
+  const action = backend.mode === 'server' ? 'Uploading' : 'Opening';
   const Icon = fileKindIcon(item.mime);
   const thumb = item.mime.startsWith('image/')
     ? item.localUrl ?? (item.ref ? backend.fileUrl({ ref: item.ref, name: item.name, size: item.size, mime: item.mime }) : undefined)
@@ -279,10 +289,10 @@ function FileChip({ item, onRemove, onReplace }: { item: FileItem; onRemove: () 
       <span className="file-meta">
         <span className="file-name" title={item.name}>{item.name}</span>
         <span className="file-sub">
-          {item.status === 'uploading' ? `Uploading… ${Math.round((item.progress ?? 0) * 100)}%` : item.status === 'error' ? item.error ?? 'Upload failed' : formatBytes(item.size)}
+          {item.status === 'uploading' ? `${action}… ${Math.round((item.progress ?? 0) * 100)}%` : item.status === 'error' ? item.error ?? 'Could not open file' : formatBytes(item.size)}
         </span>
         {item.status === 'uploading' && (
-          <span className="file-progress" role="progressbar" aria-label={`Uploading ${item.name}`} aria-valuenow={Math.round((item.progress ?? 0) * 100)} aria-valuemin={0} aria-valuemax={100}>
+          <span className="file-progress" role="progressbar" aria-label={`${action} ${item.name}`} aria-valuenow={Math.round((item.progress ?? 0) * 100)} aria-valuemin={0} aria-valuemax={100}>
             <span style={{ width: `${Math.round((item.progress ?? 0) * 100)}%` }} />
           </span>
         )}

@@ -134,7 +134,7 @@ export default function SystemDash({ tool, jobId }: { tool: ToolInfo; jobId?: st
       if (!alive) return;
       let p = inflight.current;
       if (!p || fresh) {
-        const run = formRef.current.run({ silent: true, live: true });
+        const run = formRef.current.run({ silent: true, live: 'poll' });
         inflight.current = p = run;
         void run.finally(() => { if (inflight.current === run) inflight.current = null; });
       }

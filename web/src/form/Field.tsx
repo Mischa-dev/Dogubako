@@ -175,6 +175,7 @@ export const Field = memo(function Field({ param: p, value, error, onChange, mon
   const set = (v: unknown) => onChange(p.name, v);
   const common = { id, 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined, 'aria-required': p.required || undefined };
   const [reveal, setReveal] = useState(false);
+  const [pickerError, setPickerError] = useState('');
   const typed = useRef({ text: '', at: 0 });
   const { backend } = useApp();
 
@@ -322,16 +323,37 @@ export const Field = memo(function Field({ param: p, value, error, onChange, mon
     case 'path': {
       const s = String(value ?? '');
       const pick = backend.pickPath;
+      const localFolder = backend.mode === 'browser';
       return (
         <FieldShell param={p} id={id} error={error} descId={descId}>
-          <div className="input-group">
-            <input {...common} className="input mono" value={s} onChange={(e) => set(e.target.value)} placeholder={p.kind === 'dir' ? '/path/to/folder' : '/path/to/file'} spellCheck={false} />
+          <div className={cx('input-group', localFolder && 'browser-folder-field')}
+            onDragOver={localFolder ? e => e.preventDefault() : undefined}
+            onDrop={localFolder ? async e => {
+              e.preventDefault();
+              setPickerError('');
+              try {
+                if (e.dataTransfer.items.length !== 1) throw new Error('Drop one folder at a time.');
+                const item = e.dataTransfer.items[0] as DataTransferItem & {
+                  getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>;
+                };
+                const handle = await item?.getAsFileSystemHandle?.();
+                if (handle?.kind !== 'directory' || !backend.acceptFolder) throw new Error('Drop one folder here, or use Browse.');
+                set(backend.acceptFolder(handle as FileSystemDirectoryHandle));
+              } catch (err) { setPickerError(err instanceof Error ? err.message : String(err)); }
+            } : undefined}>
+            <input {...common} className="input mono" value={localFolder ? backend.pathLabel?.(s) ?? '' : s} readOnly={localFolder} onChange={(e) => set(e.target.value)} placeholder={localFolder ? 'Choose or drop a folder' : p.kind === 'dir' ? '/path/to/folder' : '/path/to/file'} spellCheck={false} />
             {pick && (
-              <button type="button" className="input-addon input-addon-text" onClick={async () => { const r = await pick.call(backend, p.kind); if (r) set(r); }}>
+              <button type="button" className="input-addon input-addon-text" onClick={async () => {
+                setPickerError('');
+                try { const r = await pick.call(backend, p.kind); if (r) set(r); }
+                catch (err) { setPickerError(err instanceof Error ? err.message : String(err)); }
+              }}>
                 <FolderOpen size={14} aria-hidden /> Browse
               </button>
             )}
           </div>
+          {pickerError && <p role="alert" className="field-desc">{pickerError}</p>}
+          {localFolder && <p className="field-desc">The tool reads a private copy of this folder. Up to 128 MiB and 4,096 entries per run.</p>}
           {backend.mode === 'server' && <p className="field-desc">A path on the server. Only folders the administrator allowed can be used.</p>}
         </FieldShell>
       );

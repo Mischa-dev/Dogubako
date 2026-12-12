@@ -58,17 +58,18 @@ export function setPref<K extends keyof Prefs>(k: K, v: Prefs[K]) {
   if (k === 'history') writeJson('dgb.prefs.history', v);
 }
 
-const paramKey = (toolId: string) => `dgb.params.${toolId}`;
-export const loadToolParams = (toolId: string) => readJson<Record<string, unknown> | null>(paramKey(toolId), null);
-export const saveToolParams = (toolId: string, v: Record<string, unknown>) => writeJson(paramKey(toolId), v);
-export const clearToolParams = (toolId: string) => removeKey(paramKey(toolId));
+// A hosted live tool must never auto-run input remembered by the standalone edition.
+const paramKey = (toolId: string, local: boolean) => `dgb.${local ? 'browser.' : ''}params.${toolId}`;
+export const loadToolParams = (toolId: string, local = false) => readJson<Record<string, unknown> | null>(paramKey(toolId, local), null);
+export const saveToolParams = (toolId: string, v: Record<string, unknown>, local = false) => writeJson(paramKey(toolId, local), v);
+export const clearToolParams = (toolId: string, local = false) => removeKey(paramKey(toolId, local));
 
-export function clearAllToolParams() {
+export function clearAllToolParams(local = false) {
   try {
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k?.startsWith('dgb.params.')) keys.push(k);
+      if (k?.startsWith(paramKey('', local))) keys.push(k);
     }
     keys.forEach(removeKey);
   } catch { /* ignore */ }
@@ -107,17 +108,18 @@ export const pendingInput = { value: null as PendingInput | PendingInput[] | nul
 /** Settings a plain-words request filled in for the next tool page (natural-language mode). */
 export const pendingParams = { value: null as { toolId: string; params: Record<string, unknown> } | null };
 
-/** Files dropped or picked and waiting on the drop screen. Session only, so a reload keeps them. */
+/** Host file references survive a reload. Browser file references live only in the current page. */
 const DROPPED_KEY = 'dgb.dropped';
 export function getDropped(): PendingInput[] {
   try { const v = JSON.parse(sessionStorage.getItem(DROPPED_KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
 }
-export function setDropped(files: PendingInput[]) {
-  try { sessionStorage.setItem(DROPPED_KEY, JSON.stringify(files)); } catch { /* storage unavailable: drop screen still works for this view */ }
+export function setDropped(files: PendingInput[], persist = true) {
   droppedMem = files;
+  if (!persist) return;
+  try { sessionStorage.setItem(DROPPED_KEY, JSON.stringify(files)); } catch { /* storage unavailable: drop screen still works for this view */ }
 }
-let droppedMem: PendingInput[] = [];
-export const droppedNow = () => (droppedMem.length ? droppedMem : getDropped());
+let droppedMem: PendingInput[] | undefined;
+export const droppedNow = (persist = true) => droppedMem ?? (persist ? getDropped() : []);
 
 /** Tool page layout: where the controls sit, how the preview shows, what the tool row lists. */
 export interface ToolLayout { controls: 'below' | 'left' | 'right'; preview: 'side' | 'result'; row: 'file' | 'pinned' }

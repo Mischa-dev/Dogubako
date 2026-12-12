@@ -31,3 +31,13 @@ debug = 1
 [profile.dev.package."*"]
 opt-level = 2
 debug = 0
+
+# A size-optimized WebAssembly build. Fat LTO peaks at about 4 GB of memory
+# when all tool groups are linked (measured with Rust 1.97).
+[profile.browser]
+inherits = "release"
+opt-level = "s"
+# Every visitor downloads and compiles this module: whole-program LTO makes it
+# 17% smaller (28 -> 23 MB, 9.1 -> 8.2 MB gzipped) for about two more build minutes.
+lto = "fat"
+codegen-units = 1

@@ -1,7 +1,8 @@
 //! Poppler-based tools: text, images, rendering and document info.
 
 use crate::common::*;
-use crate::structure::{pdf_input, pdf_inputs};
+#[cfg(target_os = "wasi")]
+use crate::poppler_bridge::{page_count, PopplerCommands};
 use dogubako_core::prelude::*;
 use std::path::{Path, PathBuf};
 

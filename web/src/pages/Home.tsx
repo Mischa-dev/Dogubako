@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, FileUp, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, FileUp, SlidersHorizontal, ShieldCheck } from 'lucide-react';
 import { CustomizeHome } from '../components/CustomizeHome';
 import { categoryIcon } from '../lib/icons';
 import { favorites, homeLayout, homeModules, useStore, type HomeModuleId } from '../lib/store';
@@ -39,7 +39,8 @@ export function HomePage({ onSearch }: { onSearch: (query?: string) => void }) {
   const items = useMemo(() => benchItems(jobs ?? [], 6), [jobs]);
   const tip = useMemo(() => suggestion(items, toolMap), [items, toolMap]);
   const recent = useMemo(() => (jobs ?? []).slice(0, 5), [jobs]);
-  const where = !isServer ? 'this device' : status.instance_name && status.instance_name !== 'Dogubako' ? status.instance_name : 'this server';
+  const host = isServer ? status.instance_name && status.instance_name !== 'Dogubako' ? status.instance_name : 'this server' : 'this device';
+  const where = backend.mode === 'browser' ? 'in this browser' : `on ${host}`;
 
   const pinnedTools = pinned.map((id) => toolMap.get(id)).filter((t): t is NonNullable<typeof t> => !!t).slice(0, 8);
 
@@ -53,7 +54,9 @@ export function HomePage({ onSearch }: { onSearch: (query?: string) => void }) {
         {jobs === null ? (
           <div className="bench-shelf is-loading" aria-busy="true"><span className="bench-ghost" /><span className="bench-ghost" /><span className="bench-ghost" /></div>
         ) : items.length === 0 ? (
-          <p className="bench-empty">Files you work on show up here, so you can pick them up again. Drop one anywhere to start.</p>
+          <p className="bench-empty">{backend.mode === 'browser'
+            ? 'Files you work on in this tab show up here, so you can pick them up again. Drop one anywhere to start.'
+            : 'Files you work on show up here, so you can pick them up again. Drop one anywhere to start.'}</p>
         ) : (
           <div className={`bench-shelf is-${layout.shelf}`}>{items.map((it) => <BenchObject key={it.key} item={it} />)}</div>
         )}
@@ -120,7 +123,7 @@ export function HomePage({ onSearch }: { onSearch: (query?: string) => void }) {
     <div className="page page-home">
       <section className="home-hero">
         <div className="home-label-row">
-          <label className="home-label" htmlFor="home-q">{visibleTools.length} tools on {where}</label>
+          <label className="home-label" htmlFor="home-q">{visibleTools.length} tools {where}</label>
           <button type="button" className="link-sm home-customize" onClick={() => setCustomize(true)} aria-haspopup="dialog">
             <SlidersHorizontal size={13} aria-hidden />Customize
           </button>
@@ -138,6 +141,12 @@ export function HomePage({ onSearch }: { onSearch: (query?: string) => void }) {
           <Kbd>{modKey} K</Kbd>
           <button type="button" className="btn btn-secondary home-choose" onClick={() => void pickAndOpen()}><FileUp size={15} aria-hidden />Choose files</button>
         </div>
+        {backend.mode === 'browser' && (
+          <p className="home-local-note">
+            <ShieldCheck size={14} aria-hidden />
+            Everything runs in this browser. Files are never uploaded, and they're cleared when you close or reload this tab.
+          </p>
+        )}
       </section>
 
       <div className="home-flow">

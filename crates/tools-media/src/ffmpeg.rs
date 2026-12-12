@@ -2,8 +2,10 @@
 //! capability (encoder / filter / hwaccel) detection, encoder selection and
 //! small utilities used by every media tool.
 
+#[cfg(target_os = "wasi")]
+pub(crate) use crate::browser_ffmpeg::MediaCommands;
 use dogubako_core::prelude::*;
-use dogubako_core::process::parse_timestamp;
+use dogubako_core::util::parse_timestamp;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -577,7 +579,15 @@ pub async fn need_filter(ctx: &ToolContext, filter: &str, purpose: &str) -> Tool
 /// Major version of the detected FFmpeg (`9.0.2`, `n7.1`, `6.1.1-3ubuntu5`);
 /// `None` for unversioned (git) builds or when it cannot be determined.
 pub fn ffmpeg_major(ctx: &ToolContext) -> Option<u32> {
-    parse_major(&ctx.deps().status("ffmpeg").version?)
+    #[cfg(not(target_os = "wasi"))]
+    {
+        parse_major(&ctx.deps().status("ffmpeg").version?)
+    }
+    #[cfg(target_os = "wasi")]
+    {
+        let _ = ctx;
+        Some(5) // @ffmpeg/core 0.12.10 builds FFmpeg n5.1.4.
+    }
 }
 
 pub fn parse_major(v: &str) -> Option<u32> {
@@ -601,8 +611,22 @@ pub async fn need_encoder(ctx: &ToolContext, encoder: &str) -> ToolResult<()> {
     }
 }
 
+/// The single-threaded @ffmpeg/core 0.12.x build lists libvpx-vp9, but encoding
+/// even a short 720p clip corrupts its heap ("memory access out of bounds" in
+/// Chromium and WebKit, "index out of bounds" in Firefox). Treat it as absent so
+/// WebM uses VP8, which works.
+fn browser_encoders(mut encoders: HashSet<String>) -> HashSet<String> {
+    if cfg!(target_os = "wasi") {
+        encoders.remove("libvpx-vp9");
+    }
+    encoders
+}
+
 pub async fn caps(ctx: &ToolContext) -> ToolResult<Arc<Caps>> {
+    #[cfg(not(target_os = "wasi"))]
     let key = ctx.deps().path("ffmpeg").unwrap_or_default();
+    #[cfg(target_os = "wasi")]
+    let key = PathBuf::from("ffmpeg.wasm");
     if let Some(c) = caps_cache().lock().unwrap().get(&key) {
         return Ok(c.clone());
     }
@@ -619,7 +643,7 @@ pub async fn caps(ctx: &ToolContext) -> ToolResult<Arc<Caps>> {
     let fil = run(&["-filters"]).await?;
     let hw = run(&["-hwaccels"]).await.unwrap_or_default();
     let caps = Arc::new(Caps {
-        encoders: parse_listing(&enc, 6),
+        encoders: browser_encoders(parse_listing(&enc, 6)),
         filters: parse_listing(&fil, 3),
         hwaccels: hw
             .lines()
@@ -836,11 +860,32 @@ impl ACodec {
     }
 }
 
+/// The browser's FFmpeg 5.1.4 build corrupts its heap in the MJPEG encoder's
+/// optimal Huffman tables (the default) for typical frames, so JPEG outputs fail
+/// with "memory access out of bounds" or hang. The standard tables are safe and
+/// only slightly larger. Applies to the final output, where Dogubako puts it.
+pub fn browser_safe_args(mut args: Vec<String>) -> Vec<String> {
+    let jpeg = |a: &str| {
+        let a = a.to_ascii_lowercase();
+        a.ends_with(".jpg") || a.ends_with(".jpeg")
+    };
+    let output_is_jpeg = args.last().is_some_and(|a| jpeg(a));
+    if (output_is_jpeg || args.iter().any(|a| a == "mjpeg"))
+        && !args.iter().any(|a| a == "-huffman")
+    {
+        let at = args.len().saturating_sub(1);
+        args.splice(at..at, ["-huffman".to_string(), "default".to_string()]);
+    }
+    args
+}
+
 /// Containers supported for video output.
 pub const VIDEO_CONTAINERS: &[&str] = &["mp4", "mkv", "webm", "mov", "avi"];
 
 pub fn container_defaults(fmt: &str) -> (VCodec, ACodec) {
     match fmt {
+        // The browser's VP9 encoder corrupts its heap (see `browser_encoders`).
+        "webm" if cfg!(target_os = "wasi") => (VCodec::Vp8, ACodec::Opus),
         "webm" => (VCodec::Vp9, ACodec::Opus),
         "avi" => (VCodec::Mpeg4, ACodec::Mp3),
         _ => (VCodec::H264, ACodec::Aac),
@@ -1727,6 +1772,25 @@ mod tests {
     #[test]
     fn combos() {
         assert!(video_ok_in("webm", VCodec::Vp9));
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            browser_safe_args(args(&["-i", "/input/0.mp4", "-q:v", "2", "/output/a.JPG"])),
+            args(&[
+                "-i",
+                "/input/0.mp4",
+                "-q:v",
+                "2",
+                "-huffman",
+                "default",
+                "/output/a.JPG"
+            ])
+        );
+        assert_eq!(
+            browser_safe_args(args(&["-i", "a.mp3", "-c:v", "mjpeg", "b.mp3"])),
+            args(&["-i", "a.mp3", "-c:v", "mjpeg", "-huffman", "default", "b.mp3"])
+        );
+        let png = args(&["-i", "a.mp4", "b.png"]);
+        assert_eq!(browser_safe_args(png.clone()), png);
         assert!(!video_ok_in("webm", VCodec::H264));
         assert!(audio_copy_ok("mp4", "aac"));
         assert!(!audio_copy_ok("webm", "aac"));
