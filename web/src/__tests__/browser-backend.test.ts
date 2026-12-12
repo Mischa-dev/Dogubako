@@ -4,18 +4,26 @@ import type { WorkerReply, WorkerRequest } from '../lib/browser/protocol';
 import { browserCatalog } from '../lib/browserCatalog';
 
 class FakeWorker {
-  onmessage?: (event: { data: WorkerReply }) => void;
+  onmessage?: ((event: { data: WorkerReply }) => void) | null;
+  listeners: ((event: { data: WorkerReply }) => void)[] = [];
   terminate = vi.fn();
   postMessage(request: WorkerRequest) {
     if (request.action === 'catalog') {
-      queueMicrotask(() => this.reply({ kind: 'catalog', version: 'test', tools: browserCatalog(['pdf.unlock']) }));
+      queueMicrotask(() => this.reply({ kind: 'catalog', version: 'test', tools: browserCatalog(['pdf.unlock', 'text.case']) }));
     }
-    this.request = request;
+    if (request.action === 'warm') this.warmed = true;
+    else this.request = request;
   }
+  addEventListener(_type: 'message', listener: (event: { data: WorkerReply }) => void) { this.listeners.push(listener); }
+  warmed = false;
   request?: WorkerRequest;
-  reply(data: WorkerReply) { this.onmessage?.({ data }); }
+  reply(data: WorkerReply) {
+    for (const listener of this.listeners) listener({ data });
+    this.onmessage?.({ data });
+  }
 }
 
+/** The catalog worker stays open as the idle, warming worker. Each test starts with a busy one. */
 async function open() {
   const workers: FakeWorker[] = [];
   const backend = await BrowserBackend.open(() => {
@@ -23,8 +31,11 @@ async function open() {
     workers.push(worker);
     return worker as unknown as Worker;
   });
-  expect(workers[0].terminate).toHaveBeenCalledOnce();
-  return { workers, backend };
+  expect(workers[0].terminate).not.toHaveBeenCalled();
+  expect(workers[0].warmed).toBe(true);
+  // Occupy the idle worker so each test's run gets a new worker at index 1.
+  const busy = backend.run('text.case', { text: 'x' });
+  return { workers, backend, busy };
 }
 
 beforeEach(() => { localStorage.clear(); });
@@ -92,5 +103,49 @@ it('keeps the worker alive across progress messages and forwards them as running
   expect(workers[1].terminate).not.toHaveBeenCalled();
   workers[1].reply({ kind: 'result', result: {} });
   expect((await run.done).status).toBe('succeeded');
+  // The reply did not say the worker was reusable, so it is released.
   expect(workers[1].terminate).toHaveBeenCalledOnce();
+});
+
+it('reuses a light worker, shares the compiled engine and retires heavy workers', async () => {
+  const { backend, workers, busy } = await open();
+  const module = {} as WebAssembly.Module;
+  workers[0].reply({ kind: 'engine', module });
+  workers[0].reply({ kind: 'result', result: { text: 'X' }, reusable: true });
+  await busy.done;
+  expect(workers[0].terminate).not.toHaveBeenCalled();
+
+  const light = backend.run('text.case', { text: 'y' });
+  expect(workers).toHaveLength(1);
+  const request = workers[0].request;
+  expect(request?.action === 'run' && request.engine).toBe(module);
+  workers[0].reply({ kind: 'error', error: { code: 'invalid_input', message: 'bad' }, reusable: true });
+  expect((await light.done).status).toBe('failed');
+  expect(workers[0].terminate).not.toHaveBeenCalled();
+
+  const heavy = backend.run('text.case', { text: 'z' });
+  workers[0].reply({ kind: 'result', result: {}, reusable: false });
+  await heavy.done;
+  expect(workers[0].terminate).toHaveBeenCalledOnce();
+
+  // A new worker starts with the engine compiled by the first one.
+  void backend.run('text.case', { text: 'w' });
+  const fresh = workers[1].request;
+  expect(fresh?.action === 'run' && fresh.engine).toBe(module);
+});
+
+it('counts unsaved outputs and runs in progress, ignoring live previews', async () => {
+  const { backend, workers, busy } = await open();
+  expect(backend.unsavedWork()).toEqual({ files: 0, running: 1 });
+  workers[0].reply({ kind: 'result', result: { artifacts: [{ name: 'a.txt', blob: new Blob(['a']) }] }, reusable: true });
+  const job = await busy.done;
+  expect(backend.unsavedWork()).toEqual({ files: 1, running: 0 });
+
+  const preview = backend.run('text.case', { text: 'p' }, { ephemeral: true });
+  workers[0].reply({ kind: 'result', result: { artifacts: [{ name: 'p.txt', blob: new Blob(['p']) }] }, reusable: true });
+  await preview.done;
+  expect(backend.unsavedWork().files).toBe(1);
+
+  backend.markSaved(job.result!.artifacts[0].id);
+  expect(backend.unsavedWork().files).toBe(0);
 });

@@ -21,8 +21,9 @@ describe('folder selection', () => {
 
   it('rejects a sibling or literal filesystem path even after a folder was chosen', async () => {
     let catalog: WorkerRequest | undefined;
-    const worker = { terminate() {}, onmessage: undefined as undefined | ((event: unknown) => void),
+    const worker = { terminate() {}, addEventListener() {}, onmessage: undefined as undefined | ((event: unknown) => void),
       postMessage(request: WorkerRequest) {
+        if (request.action !== 'catalog') return;
         catalog = request;
         this.onmessage?.({ data: { kind: 'catalog', version: 'test', tools: browserCatalog(['files.manifest']) } });
       },

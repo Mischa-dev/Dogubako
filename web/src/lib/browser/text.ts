@@ -5,6 +5,7 @@ import type { Inode } from '@bjorn3/browser_wasi_shim';
 import type { ToolInfo } from '../types';
 import type { BrowserArtifact, BrowserContext, BrowserHandlers, BrowserResult } from './types';
 import wasmTools from './assets/wasm-tools.json';
+import { engineUsage } from './usage';
 
 // A normal native frontend build can omit the generated engine. Vite gives the
 // asset a content hash and resolves it relative to the worker on static hosts.
@@ -13,7 +14,12 @@ const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 let compiled: Promise<WebAssembly.Module> | undefined;
 
-async function loadEngine() {
+/** Reuse a module another worker already compiled. */
+export function provideEngine(module: WebAssembly.Module) {
+  compiled ??= Promise.resolve(module);
+}
+
+export async function loadEngine() {
   if (!compiled) {
     compiled = (async () => {
       const url = assets['./assets/dogubako.wasm'];
@@ -67,6 +73,7 @@ async function runRust(
   }));
   const job = new PreopenDirectory('/job', new Map([['request.json', new WasiFile(request, { readonly: true })]]));
   if (id === 'image.face_detect' || id === 'image.face_blur') {
+    engineUsage.heavy = true;
     const models = import.meta.glob<string>('./assets/seeta-face.bin', { eager: true, query: '?url', import: 'default' });
     const modelUrl = models['./assets/seeta-face.bin'];
     if (!modelUrl) throw new Error('The standalone build is missing its face detection model.');
@@ -86,14 +93,16 @@ async function runRust(
   // The shim also supports hosts without Web Crypto via Math.random; exclude those.
   if (!globalThis.crypto?.getRandomValues) throw new Error('Web Crypto is required for the Rust browser engine.');
   const needsVad = ['speech.vad', 'speech.extract_segments', 'speech.split_by_speech'].includes(id);
-  const runMedia = id.startsWith('video.') || id.startsWith('audio.') || needsVad
+  const usesMedia = id.startsWith('video.') || id.startsWith('audio.') || needsVad;
+  const usesPoppler = ['pdf.extract_text', 'pdf.compare_text', 'pdf.to_images', 'pdf.info', 'pdf.extract_images'].includes(id);
+  const imageJob = /^(image\.|design\.|dev\.(qr|barcode)_)/.test(id) && fileFields.length > 0;
+  if (usesMedia || usesPoppler || extractingPdf || imageJob || id === 'image.ocr') engineUsage.heavy = true;
+  const runMedia = usesMedia
     ? await (await import('./ffmpeg')).loadMediaCommand({ job, input: inputs, output, tmp })
     : () => { throw new Error('This tool cannot invoke FFmpeg.'); };
-  const usesPoppler = ['pdf.extract_text', 'pdf.compare_text', 'pdf.to_images', 'pdf.info', 'pdf.extract_images'].includes(id);
   const runPoppler = usesPoppler || extractingPdf
     ? await (await import('./pdfExtras')).preparePoppler(extractingPdf ? 'pdf.extract_text' : id, inputs, output, tmp, job)
     : () => { throw new Error('This tool cannot invoke Poppler.'); };
-  const imageJob = /^(image\.|design\.|dev\.(qr|barcode)_)/.test(id) && fileFields.length > 0;
   const runImage = imageJob ? await (await import('./imageRaster')).loadImageCommand(job)
     : () => { throw new Error('This tool cannot invoke image codecs.'); };
   const runOcr = id === 'image.ocr' ? await (await import('./ocr')).loadOcrCommand(job)
@@ -124,6 +133,9 @@ async function runRust(
   }
   return rendered;
 }
+
+/** Tools implemented entirely by the core Rust engine (plus engines it loads on demand). */
+export const rustTools = new Set(Object.keys(wasmTools));
 
 export const textHandlers: BrowserHandlers = Object.fromEntries(
   Object.entries(wasmTools).map(([id, fields]) => [
