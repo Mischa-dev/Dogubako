@@ -1,43 +1,17 @@
-import { browserCatalog, browserCatalogVersion } from '../browserCatalog';
-import { handlers, refine } from './registry';
-import type { WorkerRequest, WorkerReply } from './protocol';
-import type { ToolErrorView } from '../types';
+// The entry stays tiny so no other chunk imports it. WebKit evaluates a module
+// worker's entry a second time when a lazily loaded chunk imports it, which
+// duplicated the WASI classes and broke every engine bridge in Safari.
+import type { WorkerReply, WorkerRequest } from './protocol';
 
-const reply = (message: WorkerReply) => self.postMessage(message);
-
-self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
-  try {
-    if (data.action === 'catalog') {
-      const tools = browserCatalog(handlers.keys()).map(refine).filter(tool =>
-        data.folders || !tool.params.some(p => p.type === 'path'));
-      reply({ kind: 'catalog', version: browserCatalogVersion, tools });
-      return;
-    }
-    const handler = handlers.get(data.toolId);
-    if (!handler) throw new Error('This tool is unavailable in the browser edition.');
-    let lastUpdate = -Infinity;
-    const result = await handler(data.params, {
-      onProgress(update) {
-        const now = performance.now();
-        if (now - lastUpdate >= 100 || update.progress === 1) {
-          lastUpdate = now;
-          reply({ kind: 'progress', update });
-        }
-      },
-      folders: data.folders,
-      file(ref) {
-        const file = typeof ref === 'string' && data.files.get(ref);
-        if (!file) throw new Error('The selected file is no longer in this tab.');
-        return file;
-      },
-    });
-    reply({ kind: 'result', result });
-  } catch (cause) {
-    const e = cause as Partial<ToolErrorView> | null;
-    reply({ kind: 'error', error: {
-      code: e?.code ?? 'failed',
-      message: e?.message ?? String(cause),
-      param: e?.param, hint: e?.hint, dependency: e?.dependency,
-    } });
-  }
-};
+const queued: WorkerRequest[] = [];
+self.onmessage = ({ data }: MessageEvent<WorkerRequest>) => { queued.push(data); };
+import('./workerMain').then(({ handle }) => {
+  self.onmessage = ({ data }: MessageEvent<WorkerRequest>) => { void handle(data); };
+  for (const data of queued.splice(0)) void handle(data);
+}, (err: unknown) => {
+  const fail = () => self.postMessage({ kind: 'error', error: {
+    code: 'failed', message: 'Could not load the browser tools. Check the connection and reload. (' + String(err) + ')',
+  } } satisfies WorkerReply);
+  self.onmessage = fail;
+  queued.splice(0).forEach(fail);
+});
