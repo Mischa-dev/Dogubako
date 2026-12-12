@@ -129,7 +129,7 @@ export const FileField = memo(function FileField({ param, items, onChange, label
   describedBy?: string;
   invalid?: boolean;
 }) {
-  const { backend } = useApp();
+  const { backend, status } = useApp();
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   // A click only browses when the press also began on the zone. WebKitGTK can deliver the release of a
@@ -204,6 +204,14 @@ export const FileField = memo(function FileField({ param, items, onChange, label
   }, [backend, param.accept, param.name, multiple, onChange]);
 
   const showZone = multiple || items.length === 0;
+  // The browser edition reads every input into memory, so say so before Run fails.
+  const limitMb = backend.mode === 'browser' ? status.max_upload_mb : undefined;
+  const totalBytes = items.reduce((sum, it) => sum + (it.size || 0), 0);
+  const overLimit = limitMb && totalBytes > limitMb * 1024 * 1024
+    ? items.length > 1
+      ? `These files total ${formatBytes(totalBytes)}. The browser edition handles up to ${limitMb} MB per run. Remove some, or use the desktop app.`
+      : `This file is ${formatBytes(totalBytes)}. The browser edition handles up to ${limitMb} MB per run. Use the desktop app for larger files.`
+    : null;
   const canPasteImages = !param.accept?.length || param.accept.some((a) => a.startsWith('image/') || a === 'text/plain' || a.startsWith('text/'));
 
   return (
@@ -256,6 +264,7 @@ export const FileField = memo(function FileField({ param, items, onChange, label
         </div>
       )}
       {note && <p className="field-note" role="status">{note}</p>}
+      {overLimit && <p className="field-note" role="status">{overLimit}</p>}
       {items.length > 0 && (
         <ul className="file-items" aria-label="Selected files">
           {items.map((it) => <FileChip key={it.key} item={it} onRemove={() => remove(it.key)} onReplace={!multiple ? browse : undefined} />)}

@@ -14,7 +14,13 @@ With individual files or pasted input, the browser edition can run 208 of the bu
 3. Open `http://localhost:8080/` for a local build. A static host only serves application files. Processing runs in a dedicated Web Worker and never needs a Dogubako API, account or token. ES modules and workers require HTTP or HTTPS.
 4. For disconnected use, open **Settings → General → Offline access → Save offline copy** while connected. The app shows the actual download size and checks the files before activating the copy. Return to the same address after the download finishes. The offline copy stores app files and engines. Your documents and output history stay in the tab. After an update, new tabs use the new edition. Open tabs keep their original tools and files until you close or reload them. Dogubako reclaims old engines on subsequent app activity once those tabs are gone.
 
-Use HTTPS or localhost for secure-context browser APIs. The bundle works under a subdirectory. The ordinary Dogubako server and desktop builds keep their existing startup paths. On a static distribution deliberately served alongside a Dogubako API, `?mode=server` opts into that server's login, uploads and processing.
+Use HTTPS or localhost for secure-context browser APIs.
+
+### Privacy guarantee and hosting headers
+
+The page carries a Content Security Policy that allows connections only to its own origin, `blob:` and `data:`. Neither the app nor a document shown in a preview can contact another server. Workers do not inherit a page's `<meta>` policy, so the build also writes `_headers`, which Cloudflare Pages and Netlify apply to every file. On other hosts, send the `Content-Security-Policy` header from that file for all paths. `scripts/smoke-browser.mjs` serves these headers and fails on any policy violation.
+
+The edition includes a web app manifest, so browsers can install it as an app. An installed app saves its own offline copy. The bundle works under a subdirectory. The ordinary Dogubako server and desktop builds keep their existing startup paths. On a static distribution deliberately served alongside a Dogubako API, `?mode=server` opts into that server's login, uploads and processing.
 
 ## Coverage
 
@@ -33,9 +39,9 @@ Use HTTPS or localhost for secure-context browser APIs. The bundle works under a
 | Design | 9 | 9 |
 | System | 0 | 12 |
 
-The catalog includes only registered handlers and adjusts options for bundled engines. English OCR works on images and scanned PDFs. Media tools use software encoders. PDF compression supports lossless repacking. The network category includes local URL, IP, subnet, certificate and key inspection. Host diagnostics, live network lookups, destructive filesystem operations, several model-dependent tools and LibreOffice conversions require an installed edition.
+The catalog includes only registered handlers and adjusts options for bundled engines. The bundled FFmpeg (@ffmpeg/core 0.12) crashes in its VP9 encoder, so WebM output uses VP8 and the VP9 options are unavailable. Its MJPEG encoder is run with the standard Huffman tables, because the default optimal tables corrupt that build's heap. English OCR works on images and scanned PDFs. Media tools use software encoders. PDF compression supports lossless repacking. The network category includes local URL, IP, subnet, certificate and key inspection. Host diagnostics, live network lookups, destructive filesystem operations, several model-dependent tools and LibreOffice conversions require an installed edition.
 
-Runs accept up to 128 MiB of input and the tab keeps up to 512 MiB of selected files and output blobs. Rust image decoding is limited to 32 megapixels. Archive extraction and directory snapshots are limited to 4,096 entries and 128 MiB. Browser memory and codec limits can further reduce the largest workable input. Some files that a desktop engine accepts will exceed those limits on a phone.
+The file picker warns as soon as the selected files exceed the per-run limit. Leaving or reloading the page asks for confirmation while a run is in progress or an output has not been downloaded. Runs accept up to 128 MiB of input and the tab keeps up to 512 MiB of selected files and output blobs. Rust image decoding is limited to 32 megapixels. Archive extraction and directory snapshots are limited to 4,096 entries and 128 MiB. Browser memory and codec limits can further reduce the largest workable input. Some files that a desktop engine accepts will exceed those limits on a phone.
 
 Every standalone build compares the compiled Rust tools’ complete specifications with `site/public/tools.json`. A change to a parameter default, enum choice or output contract fails the build even when the tool ID stays the same. Refresh the native snapshot with `npm run gen:tools` in `site/` using an up-to-date native CLI. The check covers only the Rust tools linked into the browser engine. Browser-specific defaults and unavailable formats are applied afterward by the tool’s `refine` function, where the browser engine’s limitation can be explained and tested.
 
