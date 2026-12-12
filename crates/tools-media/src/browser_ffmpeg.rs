@@ -113,8 +113,13 @@ impl BrowserCommand {
     }
 
     pub async fn run_unchecked(mut self) -> ToolResult<Output> {
+        let args = if self.program == "ffmpeg" {
+            crate::ffmpeg::browser_safe_args(std::mem::take(&mut self.args))
+        } else {
+            std::mem::take(&mut self.args)
+        };
         let request = json!({
-            "program": self.program, "args": self.args, "cwd": self.cwd,
+            "program": self.program, "args": args, "cwd": self.cwd,
             "timeout_ms": self.timeout.as_millis().min(i32::MAX as u128) as u32,
         });
         fs::write("/job/media.json", serde_json::to_vec(&request)?)?;

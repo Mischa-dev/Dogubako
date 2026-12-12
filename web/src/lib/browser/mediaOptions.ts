@@ -14,6 +14,8 @@ export function refineMedia(tool: ToolInfo): ToolInfo {
           reason = 'Browser jobs use software encoding.';
         } else if (['video_codec', 'codec'].includes(param.name) && option.value === 'av1') {
           reason = 'The bundled FFmpeg has no AV1 encoder.';
+        } else if (['video_codec', 'codec'].includes(param.name) && option.value === 'vp9') {
+          reason = 'The bundled VP9 encoder is unreliable in browsers. WebM uses VP8.';
         } else if (tool.id === 'video.rotate' && param.name === 'method' && option.value === 'metadata') {
           reason = 'Changing the rotation metadata requires a newer FFmpeg.';
         } else if (tool.id === 'video.stabilize' && option.value === 'vidstab') {
@@ -21,7 +23,9 @@ export function refineMedia(tool: ToolInfo): ToolInfo {
         } else if (tool.id === 'audio.speed' && option.value === 'rubberband') {
           reason = 'Browser speed changes use the atempo filter.';
         }
-        return reason ? { ...option, unavailable: reason } : option;
+        if (reason) return { ...option, unavailable: reason };
+        // WebM outputs use VP8 here (see the VP9 note above).
+        return option.label.includes('(VP9)') && option.value === 'webm' ? { ...option, label: option.label.replace('VP9', 'VP8') } : option;
       }) };
     }),
   };
