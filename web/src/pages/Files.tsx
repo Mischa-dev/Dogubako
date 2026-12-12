@@ -122,7 +122,7 @@ export default function FilesPage() {
                     <td className="row-actions">
                       {previewKind(art) && <IconButton icon={Eye} label={`Preview ${f.name}`} onClick={() => setPreview(f)} />}
                       <IconButton icon={Wand2} label={`Use ${f.name} in a tool`} onClick={() => setUseIn(f)} />
-                      <a className="icon-btn" href={backend.downloadUrl!(art)} download={f.name} aria-label={`Download ${f.name}`} title="Download"><Download size={16} aria-hidden /></a>
+                      <a className="icon-btn" href={backend.downloadUrl!(art)} download={f.name} onClick={() => backend.markSaved?.(f.id)} aria-label={`Download ${f.name}`} title="Download"><Download size={16} aria-hidden /></a>
                       <IconButton icon={Trash2} label={`Delete ${f.name}`} onClick={() => void remove(f)} />
                     </td>
                   </tr>

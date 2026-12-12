@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, FileUp, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, FileUp, SlidersHorizontal, ShieldCheck } from 'lucide-react';
 import { CustomizeHome } from '../components/CustomizeHome';
 import { categoryIcon } from '../lib/icons';
 import { favorites, homeLayout, homeModules, useStore, type HomeModuleId } from '../lib/store';
@@ -54,7 +54,9 @@ export function HomePage({ onSearch }: { onSearch: (query?: string) => void }) {
         {jobs === null ? (
           <div className="bench-shelf is-loading" aria-busy="true"><span className="bench-ghost" /><span className="bench-ghost" /><span className="bench-ghost" /></div>
         ) : items.length === 0 ? (
-          <p className="bench-empty">Files you work on show up here, so you can pick them up again. Drop one anywhere to start.</p>
+          <p className="bench-empty">{backend.mode === 'browser'
+            ? 'Files you work on in this tab show up here, so you can pick them up again. Drop one anywhere to start.'
+            : 'Files you work on show up here, so you can pick them up again. Drop one anywhere to start.'}</p>
         ) : (
           <div className={`bench-shelf is-${layout.shelf}`}>{items.map((it) => <BenchObject key={it.key} item={it} />)}</div>
         )}
@@ -139,6 +141,12 @@ export function HomePage({ onSearch }: { onSearch: (query?: string) => void }) {
           <Kbd>{modKey} K</Kbd>
           <button type="button" className="btn btn-secondary home-choose" onClick={() => void pickAndOpen()}><FileUp size={15} aria-hidden />Choose files</button>
         </div>
+        {backend.mode === 'browser' && (
+          <p className="home-local-note">
+            <ShieldCheck size={14} aria-hidden />
+            Everything runs in this browser. Files are never uploaded, and they're cleared when you close or reload this tab.
+          </p>
+        )}
       </section>
 
       <div className="home-flow">

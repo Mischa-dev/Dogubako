@@ -46,6 +46,19 @@ export function Shell() {
   const closeTools = useCallback(() => setToolsOpen(false), []);
   const toggleSidebar = useCallback(() => sidebarCollapsed.set(!sidebarCollapsed.get()), []);
 
+  // The browser edition keeps files only in this tab: ask before a reload discards unsaved outputs.
+  useEffect(() => {
+    if (!backend.unsavedWork) return;
+    const guard = (e: BeforeUnloadEvent) => {
+      const { files, running } = backend.unsavedWork!();
+      if (!files && !running) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', guard);
+    return () => window.removeEventListener('beforeunload', guard);
+  }, [backend]);
+
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;

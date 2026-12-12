@@ -49,6 +49,10 @@ export interface Backend {
   pickPath?(kind: 'file' | 'dir' | 'any'): Promise<string | null>;
   acceptFolder?(handle: FileSystemDirectoryHandle): string;
   pathLabel?(ref: string): string | undefined;
+  /** Browser edition: work that a reload would lose (outputs not yet saved, runs in progress). */
+  unsavedWork?(): { files: number; running: number };
+  /** Browser edition: the user saved this output through a plain download link. */
+  markSaved?(id: string): void;
   /** Subscribe to OS-level drag & drop of file paths (desktop). Returns unsubscribe. */
   onNativeDrop?(cb: (refs: FileRef[]) => void): Promise<() => void>;
   describeFile(ref: string): Promise<FileRef>;
