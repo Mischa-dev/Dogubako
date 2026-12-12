@@ -16,7 +16,7 @@ export function offlinePlugin(): Plugin {
     enforce: 'post',
     configResolved(config) { dist = resolve(config.root, config.build.outDir); },
     async writeBundle() {
-      const paths = ['index.html', 'favicon.svg', 'apple-touch-icon.png'];
+      const paths = ['index.html', 'favicon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest'];
       async function list(folder: string) {
         for (const entry of await readdir(resolve(dist, folder), { withFileTypes: true })) {
           const path = folder + '/' + entry.name;

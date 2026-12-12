@@ -10,6 +10,9 @@ import { smokeFolders } from './smoke-folders.mjs';
 const dist = fileURLToPath(new URL('../dist-browser/', import.meta.url));
 const mount = '/toolbox/';
 const violations = [];
+// Serve the same headers a Cloudflare Pages or Netlify deployment applies from _headers.
+const hostHeaders = Object.fromEntries((await readFile(dist + '_headers', 'utf8')).split('\n')
+  .filter(line => /^\s+\S+:/.test(line)).map(line => line.trim().split(/:\s(.*)/s).slice(0, 2)));
 const mime = { '.html': 'text/html', '.js': 'application/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -22,7 +25,7 @@ const server = createServer(async (req, res) => {
   if (!path.startsWith(resolve(dist) + sep)) return res.writeHead(403).end();
   try {
     const bytes = await readFile(path);
-    res.writeHead(200, { 'Content-Type': mime[extname(path)] || 'application/octet-stream' }).end(bytes);
+    res.writeHead(200, { ...hostHeaders, 'Content-Type': mime[extname(path)] || 'application/octet-stream' }).end(bytes);
   } catch {
     violations.push('Missing ' + url.pathname);
     res.writeHead(404).end();
@@ -44,6 +47,7 @@ try {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (/Content.Security.Policy/i.test(m.text())) errors.push(m.text()); });
   page.setDefaultTimeout(30000);
   const url = origin + mount;
   await page.goto(url + '#/tool/text.case');
