@@ -1660,6 +1660,7 @@ dependencies = [
  "rxing",
  "serde",
  "serde_json",
+ "sysinfo",
  "tempfile",
  "tokio",
  "webp",

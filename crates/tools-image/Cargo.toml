@@ -23,6 +23,10 @@ serde_json = "1"
 tokio = { version = "1", features = ["full"] }
 webp = "0.3.1"
 
+# Memory size for the batch budget; the browser build runs batches serially.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+sysinfo = "0.40"
+
 [dev-dependencies]
 tokio = { version = "1", features = ["full", "test-util"] }
 tempfile = "3"

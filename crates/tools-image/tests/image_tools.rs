@@ -905,3 +905,46 @@ async fn batches_keep_input_order_and_report_the_bad_file() {
     assert_eq!(err.code(), "invalid_input", "{err}");
     assert!(err.to_string().contains("broken.png"), "{err}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn imagemagick_batches_run_in_parallel_workers() {
+    let h = harness();
+    if !h.available("image.colorspace") {
+        return;
+    }
+    let inputs: Vec<String> = (0..5)
+        .map(|i| s(&save(&h, &format!("c{i}.png"), &pattern(40, 30, false))))
+        .collect();
+    let out = h
+        .run(
+            "image.colorspace",
+            json!({"input": inputs, "colorspace": "Gray", "format": "png"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out.artifacts.len(), 5);
+    for (i, a) in out.artifacts.iter().enumerate() {
+        assert!(a.name.starts_with(&format!("c{i}")), "{}", a.name);
+    }
+}
+
+#[tokio::test]
+async fn shared_output_names_keep_input_order() {
+    let h = harness();
+    // Both become photo.png: the first input must get the plain name, as
+    // when files ran one at a time, however fast each one finishes.
+    let big = save(&h, "photo.jpg", &pattern(900, 700, false));
+    let small = save(&h, "photo.bmp", &pattern(8, 6, false));
+    for _ in 0..5 {
+        let out = h
+            .run(
+                "image.convert",
+                json!({"input": [s(&big), s(&small)], "format": "png"}),
+            )
+            .await
+            .unwrap();
+        let names: Vec<_> = out.artifacts.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["photo.png", "photo-2.png"]);
+        assert_eq!(open(&out.artifacts[0].path).dimensions(), (900, 700));
+    }
+}

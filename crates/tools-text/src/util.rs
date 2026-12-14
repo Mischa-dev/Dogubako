@@ -219,27 +219,25 @@ pub fn floor_char(s: &str, mut i: usize) -> usize {
 }
 
 /// Natural ("human") ordering: digit runs compare numerically.
+///
+/// Works on bytes without allocating: digits are ASCII and UTF-8 keeps code
+/// point order, so this orders exactly as comparing char by char.
 pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     use std::cmp::Ordering;
-    let (mut ai, mut bi) = (a.chars().peekable(), b.chars().peekable());
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let (mut i, mut j) = (0, 0);
+    let run = |s: &[u8], k: usize| k + s[k..].iter().take_while(|c| c.is_ascii_digit()).count();
     loop {
-        match (ai.peek().copied(), bi.peek().copied()) {
+        match (a.get(i).copied(), b.get(j).copied()) {
             (None, None) => return Ordering::Equal,
             (None, _) => return Ordering::Less,
             (_, None) => return Ordering::Greater,
             (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
-                let mut na = String::new();
-                while let Some(c) = ai.peek().copied().filter(|c| c.is_ascii_digit()) {
-                    na.push(c);
-                    ai.next();
-                }
-                let mut nb = String::new();
-                while let Some(c) = bi.peek().copied().filter(|c| c.is_ascii_digit()) {
-                    nb.push(c);
-                    bi.next();
-                }
-                let ta = na.trim_start_matches('0');
-                let tb = nb.trim_start_matches('0');
+                let (ie, je) = (run(a, i), run(b, j));
+                let (na, nb) = (&a[i..ie], &b[j..je]);
+                let za = na.iter().take_while(|c| **c == b'0').count();
+                let zb = nb.iter().take_while(|c| **c == b'0').count();
+                let (ta, tb) = (&na[za..], &nb[zb..]);
                 let o = ta
                     .len()
                     .cmp(&tb.len())
@@ -248,14 +246,15 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
                 if o != Ordering::Equal {
                     return o;
                 }
+                (i, j) = (ie, je);
             }
             (Some(x), Some(y)) => {
                 let o = x.cmp(&y);
                 if o != Ordering::Equal {
                     return o;
                 }
-                ai.next();
-                bi.next();
+                i += 1;
+                j += 1;
             }
         }
     }
@@ -277,7 +276,7 @@ pub fn compare_numbers(a: &str, b: &str) -> Option<std::cmp::Ordering> {
 
 /// A decimal as (negative, significant digits without leading/trailing
 /// zeros, exponent): value = digits × 10^exp. Zero has no digits.
-type Decimal = (bool, Vec<u8>, i64);
+pub type Decimal = (bool, Vec<u8>, i64);
 
 fn exact_decimal(s: &str) -> Option<Decimal> {
     let t: String = s
@@ -423,6 +422,46 @@ pub fn infer_value(s: &str) -> Value {
     Value::String(s.to_string())
 }
 
+/// A table cell's sort key, worked out once per cell instead of on every
+/// comparison. Orders numbers < text < empty cells, each class on its own:
+/// numbers exactly (as [`compare_numbers`]), text naturally and case-blind.
+pub enum CellKey {
+    Num(Option<Decimal>, f64),
+    Text(String),
+    Empty,
+}
+
+impl CellKey {
+    pub fn new(cell: &str) -> Self {
+        if cell.trim().is_empty() {
+            CellKey::Empty
+        } else if let Some(f) = parse_number(cell) {
+            CellKey::Num(exact_decimal(cell), f)
+        } else {
+            CellKey::Text(cell.to_lowercase())
+        }
+    }
+
+    fn class(&self) -> u8 {
+        match self {
+            CellKey::Num(..) => 0,
+            CellKey::Text(_) => 1,
+            CellKey::Empty => 2,
+        }
+    }
+
+    pub fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering::Equal;
+        match (self, other) {
+            (CellKey::Num(Some(x), _), CellKey::Num(Some(y), _)) => cmp_decimal(x, y),
+            (CellKey::Num(_, x), CellKey::Num(_, y)) => x.partial_cmp(y).unwrap_or(Equal),
+            (CellKey::Text(x), CellKey::Text(y)) => natural_cmp(x, y),
+            (CellKey::Empty, CellKey::Empty) => Equal,
+            _ => self.class().cmp(&other.class()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -477,6 +516,92 @@ mod tests {
         let mut v = vec!["a10", "a2", "a1", "b"];
         v.sort_by(|a, b| natural_cmp(a, b));
         assert_eq!(v, ["a1", "a2", "a10", "b"]);
+    }
+
+    /// The char-by-char version `natural_cmp` replaced, kept as the reference.
+    fn natural_cmp_chars(a: &str, b: &str) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        let (mut ai, mut bi) = (a.chars().peekable(), b.chars().peekable());
+        loop {
+            match (ai.peek().copied(), bi.peek().copied()) {
+                (None, None) => return Ordering::Equal,
+                (None, _) => return Ordering::Less,
+                (_, None) => return Ordering::Greater,
+                (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
+                    let mut na = String::new();
+                    while let Some(c) = ai.peek().copied().filter(|c| c.is_ascii_digit()) {
+                        na.push(c);
+                        ai.next();
+                    }
+                    let mut nb = String::new();
+                    while let Some(c) = bi.peek().copied().filter(|c| c.is_ascii_digit()) {
+                        nb.push(c);
+                        bi.next();
+                    }
+                    let (ta, tb) = (na.trim_start_matches('0'), nb.trim_start_matches('0'));
+                    let o = ta
+                        .len()
+                        .cmp(&tb.len())
+                        .then_with(|| ta.cmp(tb))
+                        .then_with(|| na.len().cmp(&nb.len()));
+                    if o != Ordering::Equal {
+                        return o;
+                    }
+                }
+                (Some(x), Some(y)) => {
+                    let o = x.cmp(&y);
+                    if o != Ordering::Equal {
+                        return o;
+                    }
+                    ai.next();
+                    bi.next();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn natural_matches_char_by_char() {
+        let words = [
+            "", "a", "a1", "a01", "a001", "a10", "a2b", "a2a", "A2", "é", "é1", "e", "ß9", "日本2",
+            "日本10", "x0", "x00", "1", "01", "10", "9z", "z9", "🙂3", "🙂", "a b", "a\u{0}", "Ω",
+            "ω5",
+        ];
+        for a in words {
+            for b in words {
+                assert_eq!(natural_cmp(a, b), natural_cmp_chars(a, b), "{a:?} vs {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn cell_keys_order_numbers_then_text_then_empty() {
+        let mut v = vec![
+            "b",
+            " ",
+            "10",
+            "a2",
+            "9007199254740993",
+            "9007199254740992.0",
+            "A10",
+            "-1",
+            "",
+        ];
+        v.sort_by(|a, b| CellKey::new(a).cmp(&CellKey::new(b)));
+        assert_eq!(
+            v,
+            [
+                "-1",
+                "10",
+                "9007199254740992.0",
+                "9007199254740993",
+                "a2",
+                "A10",
+                "b",
+                " ",
+                ""
+            ]
+        );
     }
 
     #[test]

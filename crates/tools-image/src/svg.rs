@@ -132,12 +132,9 @@ fn svg_to_raster() -> Arc<dyn Tool> {
             None => None,
         };
         let files = p.files("input");
-        let done = map_files(ctx, files, "Rendering", |f| {
-            let data = std::fs::read(&f.path)?;
-            let tree = parse_svg(&data)
-                .map_err(|e| ToolError::invalid("input", format!("{}: {e}", f.name)))?;
+        let out_size = |tree: &usvg::Tree| -> (u32, u32) {
             let s = tree.size();
-            let (w, h) = match (opt_dim(p, "width"), opt_dim(p, "height")) {
+            match (opt_dim(p, "width"), opt_dim(p, "height")) {
                 (Some(w), Some(h)) => (w, h),
                 (Some(w), None) => (
                     w,
@@ -154,7 +151,22 @@ fn svg_to_raster() -> Arc<dyn Tool> {
                         (s.height() * k).round().max(1.0) as u32,
                     )
                 }
-            };
+            }
+        };
+        // The output size, not the SVG's own, decides the memory a render
+        // takes: a pixmap and an RGBA copy, plus encoding.
+        let weight = |f: &InputFile| {
+            std::fs::read(&f.path)
+                .ok()
+                .and_then(|d| parse_svg(&d).ok())
+                .map(|t| out_size(&t))
+                .map_or(0, |(w, h)| w as u64 * h as u64 * 16)
+        };
+        let done = map_files_weighted(ctx, files, "Rendering", weight, |f| {
+            let data = std::fs::read(&f.path)?;
+            let tree = parse_svg(&data)
+                .map_err(|e| ToolError::invalid("input", format!("{}: {e}", f.name)))?;
+            let (w, h) = out_size(&tree);
             let img = render_tree(ctx, &tree, w, h, bg)?;
             let dim = json!([f.name, w, h]);
             let opts = SaveOpts {
