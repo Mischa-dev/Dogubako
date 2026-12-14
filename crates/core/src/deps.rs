@@ -555,11 +555,67 @@ impl DepRegistry {
     }
 
     pub fn all(&self) -> Vec<DepStatus> {
+        self.warm(KNOWN_DEPS.iter().filter(|d| applies_here(d)).map(|d| d.id));
         KNOWN_DEPS
             .iter()
             .filter(|d| applies_here(d))
             .map(|d| self.status(d.id))
             .collect()
+    }
+
+    /// Detect every listed dependency that isn't cached yet, all at once:
+    /// each detection mostly waits on a `--version` run, so probing them
+    /// side by side takes as long as the slowest instead of the sum.
+    pub fn warm<'a>(&self, ids: impl IntoIterator<Item = &'a str>) {
+        let mut todo: Vec<&str> = ids.into_iter().collect();
+        {
+            let cache = self.cache.read().unwrap();
+            todo.retain(|id| !cache.contains_key(*id));
+        }
+        todo.sort_unstable();
+        todo.dedup();
+        if todo.len() < 2 {
+            todo.into_iter().for_each(|id| drop(self.status(id)));
+            return;
+        }
+        std::thread::scope(|s| {
+            for id in todo {
+                s.spawn(move || drop(self.status(id)));
+            }
+        });
+    }
+
+    /// Run the capability listings that `reqs` read (`magick -list format`,
+    /// `ffmpeg -encoders`) side by side, so checking them later finds them
+    /// cached. Probes nothing `check` would not.
+    pub fn warm_listings<'a>(&self, reqs: impl IntoIterator<Item = &'a Requirement>) {
+        let (mut magick, mut ffmpeg) = (false, false);
+        for r in reqs {
+            match r {
+                Requirement::MagickWrite { .. } => magick = true,
+                Requirement::FfmpegEncoder { .. } => ffmpeg = true,
+                Requirement::Program { .. } => {}
+            }
+        }
+        let magick = magick.then(|| self.path("imagemagick")).flatten();
+        let ffmpeg = ffmpeg.then(|| self.path("ffmpeg")).flatten();
+        std::thread::scope(|s| {
+            if let Some(p) = &magick {
+                s.spawn(move || {
+                    self.listing("magick", p, &["-list", "format"], parse_magick_writable)
+                });
+            }
+            if let Some(p) = &ffmpeg {
+                s.spawn(move || {
+                    self.listing(
+                        "ffmpeg",
+                        p,
+                        &["-hide_banner", "-encoders"],
+                        parse_ffmpeg_encoders,
+                    )
+                });
+            }
+        });
     }
 
     pub fn path(&self, id: &str) -> Option<PathBuf> {
