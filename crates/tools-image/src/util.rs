@@ -797,11 +797,40 @@ pub fn for_each_file<F>(
     ctx: &ToolContext,
     files: &[InputFile],
     verb: &str,
-    mut f: F,
+    f: F,
 ) -> ToolResult<Vec<Artifact>>
 where
-    F: FnMut(&InputFile) -> ToolResult<Artifact>,
+    F: Fn(&InputFile) -> ToolResult<Artifact> + Sync,
 {
+    map_files(ctx, files, verb, f)
+}
+
+/// How many files a batch works on at once: one per core, at most
+/// [`MAX_BATCH_WORKERS`], and never more than there are files.
+pub fn batch_workers(files: usize) -> usize {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    cores.min(MAX_BATCH_WORKERS).min(files).max(1)
+}
+
+/// Upper bound on files decoded at once, so a big batch on a many-core
+/// machine can't hold dozens of full-size images in memory together.
+pub const MAX_BATCH_WORKERS: usize = 12;
+
+/// Run `f` over every input file, several files at a time (one per core),
+/// with progress. Results come back in input order. The first error (or a
+/// cancellation) stops the files that have not started yet and is returned.
+pub fn map_files<T, F>(
+    ctx: &ToolContext,
+    files: &[InputFile],
+    verb: &str,
+    f: F,
+) -> ToolResult<Vec<T>>
+where
+    T: Send,
+    F: Fn(&InputFile) -> ToolResult<T> + Sync,
+{
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Mutex;
     if files.is_empty() {
         return Err(ToolError::invalid(
             "input",
@@ -809,14 +838,57 @@ where
         ));
     }
     let n = files.len();
+    let workers = batch_workers(n);
+    if workers == 1 {
+        let mut out = Vec::with_capacity(n);
+        for (i, file) in files.iter().enumerate() {
+            ctx.check_cancelled()?;
+            ctx.progress(
+                i as f32 / n as f32,
+                format!("{verb} {} ({}/{n})", file.name, i + 1),
+            );
+            out.push(f(file)?);
+        }
+        ctx.progress(1.0, "done");
+        return Ok(out);
+    }
+    let next = AtomicUsize::new(0);
+    let done = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
+    // (input index, result); the error with the lowest index wins so a
+    // failing batch reports the same file it would sequentially.
+    let results: Mutex<Vec<(usize, ToolResult<T>)>> = Mutex::new(Vec::with_capacity(n));
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| loop {
+                if failed.load(Ordering::Relaxed) {
+                    break;
+                }
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= n {
+                    break;
+                }
+                let file = &files[i];
+                let r = ctx.check_cancelled().and_then(|_| {
+                    ctx.progress(
+                        done.load(Ordering::Relaxed) as f32 / n as f32,
+                        format!("{verb} {} ({}/{n})", file.name, i + 1),
+                    );
+                    f(file)
+                });
+                if r.is_err() {
+                    failed.store(true, Ordering::Relaxed);
+                }
+                done.fetch_add(1, Ordering::Relaxed);
+                results.lock().unwrap().push((i, r));
+            });
+        }
+    });
+    let mut results = results.into_inner().unwrap();
+    results.sort_by_key(|(i, _)| *i);
     let mut out = Vec::with_capacity(n);
-    for (i, file) in files.iter().enumerate() {
-        ctx.check_cancelled()?;
-        ctx.progress(
-            i as f32 / n as f32,
-            format!("{verb} {} ({}/{n})", file.name, i + 1),
-        );
-        out.push(f(file)?);
+    for (_, r) in results {
+        out.push(r?);
     }
     ctx.progress(1.0, "done");
     Ok(out)

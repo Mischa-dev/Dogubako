@@ -110,8 +110,7 @@ fn crop() -> Arc<dyn Tool> {
         .progress();
     sync_tool(spec, |ctx, p| {
         let files = p.files("input");
-        let mut regions = vec![];
-        let arts = for_each_file(ctx, files, "Cropping", |f| {
+        let done = map_files(ctx, files, "Cropping", |f| {
             let img = load_image(ctx, f)?;
             let (w, h) = img.dimensions();
             let (x, y, cw, ch) = if p.str_or("mode", "rect") == "aspect" {
@@ -140,17 +139,19 @@ fn crop() -> Arc<dyn Tool> {
                     )
                 })?
             };
-            regions.push(json!({"x": x, "y": y, "width": cw, "height": ch, "label": f.name}));
+            let region = json!({"x": x, "y": y, "width": cw, "height": ch, "label": f.name});
             let out = img.crop_imm(x, y, cw, ch);
             let fmt = out_format(p, f)?;
-            save_output(
+            let art = save_output(
                 ctx,
                 &out,
                 &suffixed(&f.name, "cropped", Some(fmt.ext())),
                 fmt,
                 &same_format_opts(p),
-            )
+            )?;
+            Ok((art, region))
         })?;
+        let (arts, regions): (Vec<_>, Vec<_>) = done.into_iter().unzip();
         Ok(ToolOutput::files(arts).with_data(json!({"regions": regions})))
     })
 }

@@ -132,8 +132,7 @@ fn svg_to_raster() -> Arc<dyn Tool> {
             None => None,
         };
         let files = p.files("input");
-        let mut dims = vec![];
-        let arts = for_each_file(ctx, files, "Rendering", |f| {
+        let done = map_files(ctx, files, "Rendering", |f| {
             let data = std::fs::read(&f.path)?;
             let tree = parse_svg(&data)
                 .map_err(|e| ToolError::invalid("input", format!("{}: {e}", f.name)))?;
@@ -157,20 +156,22 @@ fn svg_to_raster() -> Arc<dyn Tool> {
                 }
             };
             let img = render_tree(ctx, &tree, w, h, bg)?;
-            dims.push(json!([f.name, w, h]));
+            let dim = json!([f.name, w, h]);
             let opts = SaveOpts {
                 quality: p.int_or("quality", 85) as u8,
                 background: bg.unwrap_or(Rgba([255, 255, 255, 255])),
                 lossless: false,
             };
-            save_output(
+            let art = save_output(
                 ctx,
                 &image::DynamicImage::ImageRgba8(img),
                 &with_extension(&f.name, fmt.ext()),
                 fmt,
                 &opts,
-            )
+            )?;
+            Ok((art, dim))
         })?;
+        let (arts, dims): (Vec<_>, Vec<_>) = done.into_iter().unzip();
         Ok(ToolOutput::files(arts)
             .with_data(json!({"table": {"columns": ["Input", "Width", "Height"], "rows": dims}})))
     })
@@ -643,9 +644,8 @@ fn svg_optimize() -> Arc<dyn Tool> {
             collapse_whitespace: p.bool("collapse_whitespace"),
         };
         let files = p.files("input");
-        let mut warnings = vec![];
-        let mut last_text = String::new();
-        let arts = for_each_file(ctx, files, "Optimizing", |f| {
+        let done = map_files(ctx, files, "Optimizing", |f| {
+            let mut warning = None;
             let raw = std::fs::read(&f.path)?;
             let text = String::from_utf8(raw).map_err(|_| {
                 ToolError::invalid("input", format!("{}: SVG must be UTF-8 text", f.name))
@@ -655,15 +655,23 @@ fn svg_optimize() -> Arc<dyn Tool> {
                 .map_err(|e| ToolError::invalid("input", format!("{}: {e}", f.name)))?;
             // Safety net: the optimized SVG must still parse; otherwise keep the original.
             if parse_svg(text.as_bytes()).is_ok() && parse_svg(out.as_bytes()).is_err() {
-                warnings.push(format!(
+                warning = Some(format!(
                     "{}: optimized output failed validation; original kept",
                     f.name
                 ));
                 out = text.to_string();
             }
-            last_text = out.clone();
-            ctx.write_output(&suffixed(&f.name, "min", Some("svg")), out.as_bytes())
+            let art = ctx.write_output(&suffixed(&f.name, "min", Some("svg")), out.as_bytes())?;
+            Ok((art, warning, out))
         })?;
+        let mut arts = Vec::with_capacity(done.len());
+        let mut warnings = vec![];
+        let mut last_text = String::new();
+        for (art, warning, text) in done {
+            arts.push(art);
+            warnings.extend(warning);
+            last_text = text;
+        }
         let data = size_table(files, &arts);
         let mut o = ToolOutput::files(arts).with_data(json!({"table": data}));
         if files.len() == 1 {
