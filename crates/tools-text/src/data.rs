@@ -158,6 +158,11 @@ fn count_outside_quotes(line: &str, d: char) -> usize {
 }
 
 pub fn parse_csv(text: &str, delim: u8, has_header: bool) -> ToolResult<Table> {
+    table_from_records(parse_records(text, delim)?, has_header)
+}
+
+/// The raw records of CSV text, before headers are picked or rows padded.
+fn parse_records(text: &str, delim: u8) -> ToolResult<Vec<Vec<String>>> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     if text.matches('"').count() % 2 == 1 {
         return Err(ToolError::invalid(
@@ -177,6 +182,10 @@ pub fn parse_csv(text: &str, delim: u8, has_header: bool) -> ToolResult<Table> {
         })?;
         rows.push(rec.iter().map(|s| s.to_string()).collect());
     }
+    Ok(rows)
+}
+
+fn table_from_records(mut rows: Vec<Vec<String>>, has_header: bool) -> ToolResult<Table> {
     let mut t = if has_header && !rows.is_empty() {
         let headers = rows.remove(0);
         Table {
@@ -227,13 +236,24 @@ fn dedupe_headers(h: Vec<String>) -> Vec<String> {
 
 /// Heuristic: the first row is a header if it has no numeric cells while later rows do,
 /// or if all its cells are distinct non-empty strings.
-fn looks_like_header(text: &str, delim: u8) -> bool {
-    let Ok(t) = parse_csv(text, delim, false) else {
+///
+/// Works on records already parsed, so a file is parsed once. Judges the
+/// first record as it would be after padding to the widest row (a padded,
+/// empty cell means no header), and a table too ragged to pad counts as
+/// having one.
+fn records_look_like_header(rows: &[Vec<String>]) -> bool {
+    let Some(first) = rows.first() else {
         return true;
     };
-    let Some(first) = t.rows.first() else {
+    let w = rows.iter().map(|r| r.len()).max().unwrap_or(0);
+    let have: u128 = rows.iter().map(|r| r.len() as u128).sum();
+    if (w as u128 * rows.len() as u128).saturating_sub(have) > MAX_PADDED_CELLS {
         return true;
-    };
+    }
+    if first.len() < w {
+        // Padding adds an empty cell. A numeric cell still decides first.
+        return false;
+    }
     let numeric = |s: &str| parse_number(s).is_some();
     if first.iter().any(|c| numeric(c)) {
         return false;
@@ -539,12 +559,13 @@ fn parse_text_table(text: &str, p: &Params, header_mode: &str, tsv: bool) -> Too
         "auto" => sniff_delimiter(text),
         d => delim_byte(d).unwrap_or(b','),
     };
+    let rows = parse_records(text, delim)?;
     let header = match header_mode {
         "yes" => true,
         "no" => false,
-        _ => looks_like_header(text, delim),
+        _ => records_look_like_header(&rows),
     };
-    parse_csv(text, delim, header)
+    table_from_records(rows, header)
 }
 
 fn table_from_cells(mut rows: Vec<Vec<String>>, header: bool) -> ToolResult<Table> {
@@ -892,30 +913,16 @@ fn csv_filter_sort() -> Arc<dyn Tool> {
                     Ok((t.col(c)?, desc))
                 })
                 .collect::<ToolResult<_>>()?;
-            t.rows.sort_by(|a, b| {
-                for (i, desc) in &keys {
-                    let (x, y) = (&a[*i], &b[*i]);
-                    // A total order: numbers < text < empty cells, each class
-                    // compared on its own (mixing numeric and natural
-                    // comparison is not transitive and can make sort panic).
-                    let class = |c: &str| {
-                        if c.trim().is_empty() {
-                            2
-                        } else if parse_number(c).is_some() {
-                            0
-                        } else {
-                            1
-                        }
-                    };
-                    let (cx, cy) = (class(x), class(y));
-                    let o = cx.cmp(&cy).then_with(|| match cx {
-                        // Exact for integers beyond f64's 2^53 precision.
-                        0 => {
-                            crate::util::compare_numbers(x, y).unwrap_or(std::cmp::Ordering::Equal)
-                        }
-                        1 => natural_cmp(&x.to_lowercase(), &y.to_lowercase()),
-                        _ => std::cmp::Ordering::Equal,
-                    });
+            // Keys are worked out once per row; comparing is then cheap.
+            // The sort is stable, as before.
+            let rows = std::mem::take(&mut t.rows);
+            let mut keyed: Vec<(Vec<CellKey>, Vec<String>)> = rows
+                .into_iter()
+                .map(|r| (keys.iter().map(|(i, _)| CellKey::new(&r[*i])).collect(), r))
+                .collect();
+            keyed.sort_by(|(a, _), (b, _)| {
+                for (k, (_, desc)) in keys.iter().enumerate() {
+                    let o = a[k].cmp(&b[k]);
                     let o = if *desc { o.reverse() } else { o };
                     if o != std::cmp::Ordering::Equal {
                         return o;
@@ -923,6 +930,7 @@ fn csv_filter_sort() -> Arc<dyn Tool> {
                 }
                 std::cmp::Ordering::Equal
             });
+            t.rows = keyed.into_iter().map(|(_, r)| r).collect();
         }
         if let Some(c) = p.opt_str("columns") {
             let idx = t.cols(c)?;
@@ -1791,31 +1799,33 @@ fn duplicates() -> Arc<dyn Tool> {
         let key = |r: &Vec<String>| -> Vec<String> {
             idx.iter()
                 .map(|i| {
-                    let mut s = if tr {
-                        r[*i].trim().to_string()
-                    } else {
-                        r[*i].clone()
-                    };
+                    let s = if tr { r[*i].trim() } else { r[*i].as_str() };
                     if ic {
-                        s = s.to_lowercase();
+                        s.to_lowercase()
+                    } else {
+                        s.to_string()
                     }
-                    s
                 })
                 .collect()
         };
-        let mut groups: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
-        let mut order: Vec<Vec<String>> = vec![];
+        // Each key is stored once; `groups` holds the row numbers of each
+        // distinct key, in order of first appearance.
+        let mut ids: HashMap<Vec<String>, usize> = HashMap::new();
+        let mut groups: Vec<Vec<usize>> = vec![];
         for (n, r) in t.rows.iter().enumerate() {
             let k = key(r);
-            let e = groups.entry(k.clone()).or_default();
-            if e.is_empty() {
-                order.push(k);
+            match ids.get(&k) {
+                Some(&g) => groups[g].push(n),
+                None => {
+                    ids.insert(k, groups.len());
+                    groups.push(vec![n]);
+                }
             }
-            e.push(n);
         }
+        drop(ids);
         let last = p.str("keep")? == "last";
         let keep: HashSet<usize> = groups
-            .values()
+            .iter()
             .map(|v| if last { *v.last().unwrap() } else { v[0] })
             .collect();
         let deduped = Table {
@@ -1828,26 +1838,24 @@ fn duplicates() -> Arc<dyn Tool> {
                 .map(|(_, r)| r.clone())
                 .collect(),
         };
-        let dup_groups: Vec<Vec<Value>> = order
+        let dup_groups: Vec<Vec<Value>> = groups
             .iter()
-            .filter_map(|k| {
-                let rows = &groups[k];
-                (rows.len() > 1).then(|| {
-                    vec![
-                        json!(k.join(" | ")),
-                        json!(rows.len()),
-                        json!(rows
-                            .iter()
-                            .map(|r| (r + 2).to_string())
-                            .collect::<Vec<_>>()
-                            .join(", ")),
-                    ]
-                })
+            .filter(|rows| rows.len() > 1)
+            .map(|rows| {
+                vec![
+                    json!(key(&t.rows[rows[0]]).join(" | ")),
+                    json!(rows.len()),
+                    json!(rows
+                        .iter()
+                        .map(|r| (r + 2).to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")),
+                ]
             })
             .take(PREVIEW_ROWS)
             .collect();
         let removed = t.rows.len() - deduped.rows.len();
-        let n_groups = groups.values().filter(|v| v.len() > 1).count();
+        let n_groups = groups.iter().filter(|v| v.len() > 1).count();
         let delim = out_delim(p);
         let csv = write_csv(&deduped.headers, &deduped.rows, delim, false)?;
         let data = json!({
@@ -1933,10 +1941,11 @@ fn stats() -> Arc<dyn Tool> {
                 sd = fmt(var.sqrt());
                 sum = fmt(total);
             } else if !non_empty.is_empty() {
-                let mut s: Vec<&str> = non_empty.iter().map(|v| v.as_str()).collect();
-                s.sort_by(|a, b| natural_cmp(a, b));
-                min = json!(s[0]);
-                max = json!(s[s.len() - 1]);
+                // The first smallest and the last largest, as a stable sort
+                // would put them, without sorting.
+                let s = non_empty.iter().map(|v| v.as_str());
+                min = json!(s.clone().min_by(|a, b| natural_cmp(a, b)).unwrap());
+                max = json!(s.max_by(|a, b| natural_cmp(a, b)).unwrap());
             }
             let mut freq: HashMap<&str, usize> = HashMap::new();
             for v in &non_empty {

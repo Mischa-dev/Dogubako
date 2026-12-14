@@ -6,6 +6,25 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Batch image tools use every core**: resize, convert, compress, thumbnails,
+  crop, rotate, adjust, watermark, denoise, extend, face blur and the SVG
+  tools now work on several files at once (one per core, at most 12) instead
+  of one after another. Twelve 12 MP photos resize about 3.7× faster on a
+  4-core machine; a 10–12 core Mac should see close to 10×. Outputs, tables
+  and errors keep the input order. Files that would share an output name
+  still run one after another, so the first input keeps the plain name, and
+  very large images share a memory budget (half the machine's memory).
+- **Faster CSV tools on big files**: a CSV is parsed once instead of twice
+  when the header row is detected, Filter & Sort works out each cell's sort
+  key once instead of on every comparison, and Column Statistics finds text
+  minimums and maximums without sorting. On a 500,000-row file: sorting
+  3.8 s → 1.7 s, statistics 5.7 s → 2.6 s. Results are unchanged.
+- **Faster tool listing**: `dogubako tools list`, `dogubako deps` and the
+  catalog probe the installed engines side by side instead of one after
+  another (0.43 s → 0.19 s here). They run the same probes as before.
+
 ## [0.1.0-alpha.3] - unreleased
 
 ### Added

@@ -1833,6 +1833,7 @@ dependencies = [
  "rxing",
  "serde",
  "serde_json",
+ "sysinfo",
  "tokio",
  "webp",
 ]

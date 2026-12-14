@@ -495,7 +495,35 @@ impl Engine {
     }
 
     pub fn list(&self) -> Vec<ToolInfo> {
-        self.registry().specs().map(|s| self.info(s)).collect()
+        let registry = self.registry();
+        // Probe every engine the listing will check at once, rather than one
+        // `--version` run after another as each tool is checked. Only what
+        // the checks below would probe anyway.
+        let reqs: Vec<&Requirement> = registry
+            .specs()
+            .flat_map(|s| &s.params)
+            .flat_map(|p| {
+                let opts = match &p.kind {
+                    ParamKind::Enum { options, .. } => options.as_slice(),
+                    _ => &[],
+                };
+                p.requires
+                    .iter()
+                    .chain(opts.iter().filter_map(|o| o.requires.as_ref()))
+            })
+            .collect();
+        self.deps.warm(
+            registry
+                .specs()
+                .flat_map(|s| s.requires.iter().map(String::as_str))
+                .chain(reqs.iter().map(|r| match r {
+                    Requirement::MagickWrite { .. } => "imagemagick",
+                    Requirement::FfmpegEncoder { .. } => "ffmpeg",
+                    Requirement::Program { dependency, .. } => dependency.as_str(),
+                })),
+        );
+        self.deps.warm_listings(reqs.iter().copied());
+        registry.specs().map(|s| self.info(s)).collect()
     }
 
     /// An installed tool by id or MCP name; a known tool of a turned-off pack
