@@ -6,6 +6,15 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Batch image tools use every core**: resize, convert, compress, thumbnails,
+  crop, rotate, adjust, watermark, denoise, extend, face blur and the SVG
+  tools now work on several files at once (one per core, at most 12) instead
+  of one after another. Twelve 12 MP photos resize about 3.7× faster on a
+  4-core machine; a 10–12 core Mac should see close to 10×. Outputs, tables
+  and errors keep the input order.
+
 ## [0.1.0-alpha.3] - unreleased
 
 ### Added

@@ -869,3 +869,39 @@ async fn imagemagick_formats_this_install_cannot_write_are_marked_and_rejected()
         }
     }
 }
+
+#[tokio::test]
+async fn batches_keep_input_order_and_report_the_bad_file() {
+    let h = harness();
+    // Different sizes so each output can be matched to its input.
+    let inputs: Vec<String> = (0..9u32)
+        .map(|i| {
+            s(&save(
+                &h,
+                &format!("in{i}.png"),
+                &pattern(40 + i * 10, 30, false),
+            ))
+        })
+        .collect();
+    let out = h
+        .run("image.resize", json!({"input": inputs, "percent": 50}))
+        .await
+        .unwrap();
+    assert_eq!(out.artifacts.len(), 9);
+    let rows = out.data["table"]["rows"].as_array().unwrap();
+    for (i, (a, row)) in out.artifacts.iter().zip(rows).enumerate() {
+        let w = 40 + i as u32 * 10;
+        assert_eq!(row[0], format!("in{i}.png"));
+        assert_eq!(a.name, format!("in{i}-{}x15.png", w / 2));
+        assert_eq!(open(&a.path).dimensions(), (w / 2, 15));
+    }
+
+    let mut with_bad = inputs.clone();
+    with_bad.insert(4, s(&h.write("broken.png", b"\x89PNG\r\n\x1a\nnope")));
+    let err = h
+        .run("image.convert", json!({"input": with_bad, "format": "jpg"}))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "invalid_input", "{err}");
+    assert!(err.to_string().contains("broken.png"), "{err}");
+}
