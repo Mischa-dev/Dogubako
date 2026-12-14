@@ -808,7 +808,13 @@ where
 /// How many files a batch works on at once: one per core, at most
 /// [`MAX_BATCH_WORKERS`], and never more than there are files.
 pub fn batch_workers(files: usize) -> usize {
-    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    // DOGUBAKO_BATCH_WORKERS overrides the core count (1 turns batching
+    // off; tests use it to exercise the parallel path on any machine).
+    let cores = std::env::var("DOGUBAKO_BATCH_WORKERS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
     cores.min(MAX_BATCH_WORKERS).min(files).max(1)
 }
 
@@ -819,6 +825,11 @@ pub const MAX_BATCH_WORKERS: usize = 12;
 /// Run `f` over every input file, several files at a time (one per core),
 /// with progress. Results come back in input order. The first error (or a
 /// cancellation) stops the files that have not started yet and is returned.
+///
+/// Files run one after another instead when two of them would write the same
+/// output name (the first file must get the plain name, as before). Large
+/// images share a memory budget, so a batch of huge files runs only as many at
+/// once as fit; see [`estimate_bytes`].
 pub fn map_files<T, F>(
     ctx: &ToolContext,
     files: &[InputFile],
@@ -829,6 +840,22 @@ where
     T: Send,
     F: Fn(&InputFile) -> ToolResult<T> + Sync,
 {
+    map_files_weighted(ctx, files, verb, |file| estimate_bytes(ctx, file), f)
+}
+
+/// [`map_files`] with the caller's estimate of the memory one file needs.
+pub fn map_files_weighted<T, F, W>(
+    ctx: &ToolContext,
+    files: &[InputFile],
+    verb: &str,
+    weight: W,
+    f: F,
+) -> ToolResult<Vec<T>>
+where
+    T: Send,
+    F: Fn(&InputFile) -> ToolResult<T> + Sync,
+    W: Fn(&InputFile) -> u64 + Sync,
+{
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::Mutex;
     if files.is_empty() {
@@ -838,7 +865,11 @@ where
         ));
     }
     let n = files.len();
-    let workers = batch_workers(n);
+    let workers = if names_may_collide(files) {
+        1
+    } else {
+        batch_workers(n)
+    };
     if workers == 1 {
         let mut out = Vec::with_capacity(n);
         for (i, file) in files.iter().enumerate() {
@@ -852,6 +883,10 @@ where
         ctx.progress(1.0, "done");
         return Ok(out);
     }
+    // Workers are plain threads: give them the runtime this blocking-pool
+    // thread runs under, so external engines (`run_exec`) can be awaited.
+    let runtime = tokio::runtime::Handle::try_current().ok();
+    let budget = MemoryBudget::new(memory_budget());
     let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
     let failed = AtomicBool::new(false);
@@ -860,27 +895,32 @@ where
     let results: Mutex<Vec<(usize, ToolResult<T>)>> = Mutex::new(Vec::with_capacity(n));
     std::thread::scope(|s| {
         for _ in 0..workers {
-            s.spawn(|| loop {
-                if failed.load(Ordering::Relaxed) {
-                    break;
+            s.spawn(|| {
+                let _rt = runtime.as_ref().map(|h| h.enter());
+                loop {
+                    if failed.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i >= n {
+                        break;
+                    }
+                    let file = &files[i];
+                    let r = ctx.check_cancelled().and_then(|_| {
+                        let _held = budget.take(weight(file));
+                        ctx.check_cancelled()?;
+                        ctx.progress(
+                            done.load(Ordering::Relaxed) as f32 / n as f32,
+                            format!("{verb} {} ({}/{n})", file.name, i + 1),
+                        );
+                        f(file)
+                    });
+                    if r.is_err() {
+                        failed.store(true, Ordering::Relaxed);
+                    }
+                    done.fetch_add(1, Ordering::Relaxed);
+                    results.lock().unwrap().push((i, r));
                 }
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                if i >= n {
-                    break;
-                }
-                let file = &files[i];
-                let r = ctx.check_cancelled().and_then(|_| {
-                    ctx.progress(
-                        done.load(Ordering::Relaxed) as f32 / n as f32,
-                        format!("{verb} {} ({}/{n})", file.name, i + 1),
-                    );
-                    f(file)
-                });
-                if r.is_err() {
-                    failed.store(true, Ordering::Relaxed);
-                }
-                done.fetch_add(1, Ordering::Relaxed);
-                results.lock().unwrap().push((i, r));
             });
         }
     });
@@ -892,6 +932,107 @@ where
     }
     ctx.progress(1.0, "done");
     Ok(out)
+}
+
+/// Whether two inputs could be written under the same output name. Every
+/// batch tool names its output after the input's stem, so equal stems (as
+/// the output folder sees them: sanitized, case-blind) may collide, and the
+/// order in which files finish would then decide who gets the plain name.
+/// Very long names are cut when sanitized, so they count as colliding too.
+fn names_may_collide(files: &[InputFile]) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    files.iter().any(|f| {
+        let clean = dogubako_core::policy::sanitize_filename(&f.name);
+        let stem = Path::new(&clean)
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        clean.len() > 150 || !seen.insert(stem)
+    })
+}
+
+/// Rough peak memory to process one image: decoded input, a working copy and
+/// the output, about 16 bytes per pixel. Read from the file's header (or an
+/// SVG's own size); other files count 64 bytes per byte of file.
+pub fn estimate_bytes(_ctx: &ToolContext, file: &InputFile) -> u64 {
+    const PER_PIXEL: u64 = 16;
+    if looks_like_svg(&file.path) {
+        if let Some(size) = std::fs::read(&file.path)
+            .ok()
+            .and_then(|d| crate::svg::parse_svg(&d).ok())
+            .map(|t| t.size().to_int_size())
+        {
+            return size.width() as u64 * size.height() as u64 * PER_PIXEL;
+        }
+    }
+    match ImageReader::open(&file.path)
+        .and_then(|r| r.with_guessed_format())
+        .ok()
+        .and_then(|r| r.into_dimensions().ok())
+    {
+        Some((w, h)) => w as u64 * h as u64 * PER_PIXEL,
+        None => file.size().saturating_mul(64),
+    }
+}
+
+/// Bytes a batch may hold in images at once: half the machine's memory,
+/// at least 1 GiB.
+fn memory_budget() -> u64 {
+    static BUDGET: OnceLock<u64> = OnceLock::new();
+    *BUDGET.get_or_init(|| {
+        #[cfg(not(target_family = "wasm"))]
+        let total = sysinfo::System::new().map_or(0, |mut sys| {
+            sys.refresh_memory();
+            sys.total_memory()
+        });
+        #[cfg(target_family = "wasm")]
+        let total = 0;
+        (total / 2).max(1 << 30)
+    })
+}
+
+/// Counts bytes in use by running files. A file waits until its share fits,
+/// except when nothing else is running, so one file bigger than the whole
+/// budget still runs (alone), as it would have one at a time.
+struct MemoryBudget {
+    limit: u64,
+    used: std::sync::Mutex<u64>,
+    freed: std::sync::Condvar,
+}
+
+struct Held<'a> {
+    budget: &'a MemoryBudget,
+    bytes: u64,
+}
+
+impl MemoryBudget {
+    fn new(limit: u64) -> Self {
+        Self {
+            limit,
+            used: std::sync::Mutex::new(0),
+            freed: std::sync::Condvar::new(),
+        }
+    }
+
+    fn take(&self, bytes: u64) -> Held<'_> {
+        let bytes = bytes.min(self.limit);
+        let mut used = self.used.lock().unwrap();
+        while *used > 0 && *used + bytes > self.limit {
+            used = self.freed.wait(used).unwrap();
+        }
+        *used += bytes;
+        Held {
+            budget: self,
+            bytes,
+        }
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        *self.budget.used.lock().unwrap() -= self.bytes;
+        self.budget.freed.notify_all();
+    }
 }
 
 /// Summarize per-file sizes for batch tools.
@@ -989,4 +1130,32 @@ pub fn ratio_string(w: u64, h: u64) -> String {
 
 pub fn opt_dim(p: &Params, name: &str) -> Option<u32> {
     p.opt_int(name).filter(|v| *v > 0).map(|v| v as u32)
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::MemoryBudget;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[test]
+    fn memory_budget_limits_what_runs_at_once() {
+        let budget = MemoryBudget::new(100);
+        let peak = AtomicU64::new(0);
+        let live = AtomicU64::new(0);
+        std::thread::scope(|s| {
+            for w in [60u64, 60, 30, 30, 250, 10] {
+                let (budget, peak, live) = (&budget, &peak, &live);
+                s.spawn(move || {
+                    let held = budget.take(w);
+                    let now = live.fetch_add(held.bytes, Ordering::SeqCst) + held.bytes;
+                    peak.fetch_max(now, Ordering::SeqCst);
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    live.fetch_sub(held.bytes, Ordering::SeqCst);
+                });
+            }
+        });
+        // The 250-byte file is clamped to the whole budget and runs alone.
+        assert!(peak.load(Ordering::SeqCst) <= 100);
+        assert_eq!(*budget.used.lock().unwrap(), 0);
+    }
 }

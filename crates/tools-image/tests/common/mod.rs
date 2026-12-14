@@ -5,6 +5,10 @@ use image::{DynamicImage, Rgba, RgbaImage};
 use std::path::{Path, PathBuf};
 
 pub fn harness() -> TestHarness {
+    // Batches run on four workers whatever the machine, so the parallel path
+    // is tested on single-core CI too.
+    static WORKERS: std::sync::Once = std::sync::Once::new();
+    WORKERS.call_once(|| std::env::set_var("DOGUBAKO_BATCH_WORKERS", "4"));
     TestHarness::new(dogubako_tools_image::tools())
 }
 

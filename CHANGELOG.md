@@ -13,7 +13,9 @@ All notable changes to Dogubako are recorded here. The format follows
   tools now work on several files at once (one per core, at most 12) instead
   of one after another. Twelve 12 MP photos resize about 3.7× faster on a
   4-core machine; a 10–12 core Mac should see close to 10×. Outputs, tables
-  and errors keep the input order.
+  and errors keep the input order. Files that would share an output name
+  still run one after another, so the first input keeps the plain name, and
+  very large images share a memory budget (half the machine's memory).
 - **Faster CSV tools on big files**: a CSV is parsed once instead of twice
   when the header row is detected, Filter & Sort works out each cell's sort
   key once instead of on every comparison, and Column Statistics finds text
