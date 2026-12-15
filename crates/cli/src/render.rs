@@ -273,7 +273,7 @@ pub fn tool_list(infos: &[ToolInfo], out: &Out) {
     if out.json {
         let v: Vec<Value> = infos
             .iter()
-            .map(|i| json!({"id": i.spec.id, "name": i.spec.name, "category": i.spec.category.id(), "description": i.spec.description, "available": i.availability.available, "reason": i.availability.reason}))
+            .map(|i| json!({"id": i.spec.id, "name": i.spec.name, "category": i.spec.category.id(), "description": i.spec.description, "available": i.availability.available, "reason": i.availability.reason, "dev": i.spec.dev}))
             .collect();
         println!("{}", serde_json::to_string_pretty(&v).unwrap());
         return;
@@ -286,7 +286,8 @@ pub fn tool_list(infos: &[ToolInfo], out: &Out) {
             last_cat = Some(i.spec.category);
         }
         let mark = if i.availability.available { " " } else { "·" };
-        println!("  {mark} {:w$}  {}", i.spec.id, i.spec.description);
+        let dev = if i.spec.dev { "[dev] " } else { "" };
+        println!("  {mark} {:w$}  {dev}{}", i.spec.id, i.spec.description);
     }
     let unavailable = infos.iter().filter(|i| !i.availability.available).count();
     out.info(&format!(
@@ -345,10 +346,13 @@ pub fn tool_info(i: &ToolInfo, out: &Out) {
             ParamKind::Text { .. } => "text".to_string(),
             ParamKind::Secret => "secret".into(),
             ParamKind::Integer { min, max } => format!(
-                "integer{}",
-                range(min.map(|x| x as f64), max.map(|x| x as f64))
+                "integer{}{}",
+                range(min.map(|x| x as f64), max.map(|x| x as f64)),
+                caps(p)
             ),
-            ParamKind::Number { min, max, .. } => format!("number{}", range(*min, *max)),
+            ParamKind::Number { min, max, .. } => {
+                format!("number{}{}", range(*min, *max), caps(p))
+            }
             ParamKind::Boolean => "boolean".into(),
             ParamKind::Enum { options, multi } => format!(
                 "{}one of: {}",
@@ -384,6 +388,29 @@ pub fn tool_info(i: &ToolInfo, out: &Out) {
     }
 }
 
+fn caps(p: &dogubako_core::spec::ParamSpec) -> String {
+    p.max_if
+        .iter()
+        .map(|c| {
+            let vals: Vec<String> = c
+                .values
+                .iter()
+                .map(|v| {
+                    v.as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| v.to_string())
+                })
+                .collect();
+            let unless: String = c
+                .unless_set
+                .iter()
+                .map(|q| format!(", unless {q}"))
+                .collect();
+            format!(" (≤{} when {}={}{unless})", c.max, c.param, vals.join("|"))
+        })
+        .collect()
+}
+
 fn range(min: Option<f64>, max: Option<f64>) -> String {
     match (min, max) {
         (Some(a), Some(b)) => format!(" {a}..{b}"),
@@ -401,7 +428,7 @@ pub fn deps(engine: &Engine, out: &Out) -> i32 {
     }
     for d in &deps {
         let users = engine
-            .registry
+            .registry()
             .specs()
             .filter(|s| s.requires.contains(&d.id))
             .count();
@@ -428,7 +455,8 @@ pub fn deps(engine: &Engine, out: &Out) -> i32 {
 /// Markdown capability matrix generated from the registry.
 pub fn matrix(engine: &Engine) {
     use dogubako_core::spec::{Category, Platform};
-    let specs: Vec<&ToolSpec> = engine.registry.specs().collect();
+    let registry = engine.registry();
+    let specs: Vec<&ToolSpec> = registry.specs().collect();
     println!("# Capability matrix\n");
     println!(
         "Generated from the tool registry by `dogubako tools matrix` (Dogubako {}). {} tools.\n",

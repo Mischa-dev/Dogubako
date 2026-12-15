@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "tools": [
+    {
+      "id": "data.exchange_rates",
+      "name": "Exchange rates",
+      "description": "Latest reference exchange rates from the European Central Bank (Frankfurter, no API key)",
+      "keywords": [
+        "currency",
+        "exchange",
+        "rates",
+        "forex",
+        "ecb",
+        "money"
+      ],
+      "category": "data",
+      "version": "1.0.0",
+      "sha256": "ec0a934025d99e22913563e8f8e7c67e1714c88c65c98e21b7904dc5601d7684",
+      "permissions": [
+        "network"
+      ],
+      "requires": [],
+      "platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "url": "data.exchange_rates/manifest.toml"
+    },
+    {
+      "id": "data.weather",
+      "name": "Weather",
+      "description": "Current conditions and a short daily forecast for a saved or given location (Open-Meteo, no API key)",
+      "keywords": [
+        "weather",
+        "temperature",
+        "forecast",
+        "open-meteo"
+      ],
+      "category": "data",
+      "version": "1.2.0",
+      "sha256": "7236d138214ce0a3f99ab476a571845716ec37e2ebf9c66fc857a4b0ac932042",
+      "permissions": [
+        "network"
+      ],
+      "requires": [],
+      "platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "url": "data.weather/manifest.toml"
+    },
+    {
+      "id": "system.print",
+      "name": "Print",
+      "description": "Send a PDF to a CUPS printer queue. Returns the job ID once the job is queued, not when the page is printed; check it with print_status before retrying. If it times out with no job ID, list the queue's latest jobs with print_status and look for this one (by time) before retrying.",
+      "keywords": [
+        "print",
+        "printer",
+        "cups",
+        "lp",
+        "pdf",
+        "paper"
+      ],
+      "category": "system",
+      "version": "1.0.1",
+      "sha256": "4b43405bcceef0a5d8ae5cc713a9a5399cc0047e448daf8f31efa5adde28a169",
+      "permissions": [
+        "network"
+      ],
+      "requires": [
+        "cups"
+      ],
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "url": "system.print/manifest.toml",
+      "min_dogubako": "0.1.0-alpha.3"
+    },
+    {
+      "id": "system.print_status",
+      "name": "Print status",
+      "description": "Check a print job by the ID print returned: queued, printing, completed (CUPS finished with it, including canceled) or not found. When print timed out without a job ID, give the queue instead to list its latest jobs (ID, user, size, time) and check before retrying.",
+      "keywords": [
+        "print",
+        "printer",
+        "cups",
+        "lpstat",
+        "job",
+        "status",
+        "queue"
+      ],
+      "category": "system",
+      "version": "1.1.0",
+      "sha256": "212927727cfe92e0612ea9dbdaeaeb0e0553a44e7ecdecb5738691f307b7737f",
+      "permissions": [
+        "network"
+      ],
+      "requires": [
+        "cups"
+      ],
+      "platforms": [
+        "linux",
+        "macos"
+      ],
+      "url": "system.print_status/manifest.toml",
+      "min_dogubako": "0.1.0-alpha.3"
+    },
+    {
+      "id": "text.define",
+      "name": "Define a word",
+      "description": "English dictionary definitions, parts of speech and phonetics (Free Dictionary API)",
+      "keywords": [
+        "dictionary",
+        "definition",
+        "meaning",
+        "word",
+        "english"
+      ],
+      "category": "text",
+      "version": "1.0.0",
+      "sha256": "06e4dcd2a1f2fb3b4ca536d0e5ea3275f81384cc0c731183c2793dbad9e20244",
+      "permissions": [
+        "network"
+      ],
+      "requires": [],
+      "platforms": [
+        "linux",
+        "macos",
+        "windows"
+      ],
+      "url": "text.define/manifest.toml"
+    }
+  ]
+}

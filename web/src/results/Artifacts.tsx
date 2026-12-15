@@ -1,11 +1,13 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Download, ExternalLink, FolderOpen, Columns2, Eye, Archive } from 'lucide-react';
+import { ChevronDown, Download, ExternalLink, FolderOpen, FolderDown, Columns2, Eye, Archive } from 'lucide-react';
 import type { Artifact } from '../lib/types';
 import { useApp } from '../lib/app';
 import { asServer } from '../lib/backend';
 import { formatBytes } from '../lib/format';
 import { Button, IconButton, Segmented, Spinner, cx } from '../components/ui';
 import { fileKindIcon } from '../form/FileField';
+import { PlayableMedia, PREVIEW_UNSUPPORTED, useStillImage } from './MediaPreview';
+import { toast } from '../components/toast';
 
 const TEXTY = /^(text\/|application\/(json|xml|x-subrip|yaml|toml|javascript|sql|x-ndjson))/;
 const MAX_TEXT_PREVIEW = 512 * 1024;
@@ -25,16 +27,37 @@ export const ArtifactList = memo(function ArtifactList({ artifacts, jobId, input
   const server = asServer(backend);
   // Preview the first few previewable artifacts by default.
   const autoOpen = !collapsed && artifacts.length <= 4;
+  const [saving, setSaving] = useState(false);
+  const hasFolders = artifacts.some((a) => a.rel_path?.includes('/'));
+  const canZip = !!server && !!jobId && artifacts.length > 1;
+  const canSaveAll = artifacts.length > 1 && !server && !!backend.saveArtifacts && artifacts.some((a) => a.path);
+  const saveAll = async () => {
+    setSaving(true);
+    try {
+      const r = await backend.saveArtifacts!(artifacts);
+      if (r) toast.success(`Saved ${r.saved} ${r.saved === 1 ? 'file' : 'files'} to ${r.dir}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <div className="artifacts">
       <div className="output-head">
         <span className="output-title">{artifacts.length === 1 ? 'Output file' : `${artifacts.length} output files`}</span>
-        {server && jobId && artifacts.length > 1 && (
-          <a className="btn btn-secondary btn-sm" href={server.zipUrl(jobId)} download>
+        {server && jobId && canZip && (
+          <a className="btn btn-secondary btn-sm" href={server.zipUrl(jobId)} download title={hasFolders ? 'The zip keeps the folders shown on each file' : undefined}>
             <Archive size={14} aria-hidden /><span>Download all (.zip)</span>
           </a>
         )}
+        {canSaveAll && (
+          <Button size="sm" icon={FolderDown} loading={saving} onClick={() => void saveAll()} title={hasFolders ? 'Saves every file into a folder you pick, keeping the folders shown on each file' : 'Saves every file into a folder you pick'}>Save all…</Button>
+        )}
       </div>
+      {hasFolders && (
+        <p className="muted small">{canZip ? 'Download all keeps these folders.' : canSaveAll ? 'Save all keeps these folders.' : 'Saving one file at a time saves it without its folder.'}</p>
+      )}
       <ul className="artifact-list">
         {artifacts.map((a, i) => (
           <ArtifactItem key={(a.id ?? a.path ?? a.name) + i} a={a} defaultOpen={autoOpen && i < 2} inputImage={artifacts.length === 1 || i === 0 ? inputImage : undefined} />
@@ -56,7 +79,7 @@ function ArtifactItem({ a, defaultOpen, inputImage }: { a: Artifact; defaultOpen
       <div className="artifact-row">
         <span className="artifact-icon" aria-hidden><Icon size={16} /></span>
         <span className="artifact-meta">
-          <span className="artifact-name" title={a.name}>{a.name}</span>
+          <span className="artifact-name" title={a.rel_path ?? a.name}>{a.name}</span>
           <span className="artifact-sub">{formatBytes(a.size)} · {a.mime}{a.label ? <> · <span className="artifact-label">{a.label}</span></> : null}</span>
         </span>
         <span className="artifact-actions">
@@ -92,15 +115,15 @@ function Preview({ a, kind, url, inputImage }: { a: Artifact; kind: NonNullable<
               ]} />
             </div>
           )}
-          {mode === 'compare' && inputImage ? <BeforeAfter before={inputImage} after={url} /> : (
-            <div className="img-preview checker"><img src={url} alt={a.name} /></div>
+          {mode === 'compare' && inputImage ? <BeforeAfter before={inputImage} after={url} afterMime={a.mime} afterName={a.name} /> : (
+            <ResultImage url={url} a={a} />
           )}
         </div>
       );
     case 'audio':
-      return <div className="preview"><audio controls src={url} preload="metadata" className="media" aria-label={a.name} /></div>;
+      return <div className="preview"><PlayableMedia kind="audio" controls url={url} name={a.name} className="media" /></div>;
     case 'video':
-      return <div className="preview"><video controls src={url} preload="metadata" className="media media-video" aria-label={a.name} /></div>;
+      return <div className="preview"><PlayableMedia kind="video" controls url={url} name={a.name} className="media media-video" /></div>;
     case 'pdf':
       return (
         <div className="preview">
@@ -111,6 +134,14 @@ function Preview({ a, kind, url, inputImage }: { a: Artifact; kind: NonNullable<
     case 'text':
       return <TextFilePreview url={url} />;
   }
+}
+
+function ResultImage({ url, a }: { url: string; a: Artifact }) {
+  const { src, failed } = useStillImage(url, a.mime, a.name);
+  const [broken, setBroken] = useState<string | null>(null);
+  if (failed || (src && broken === src)) return <p className="muted small preview-note">{PREVIEW_UNSUPPORTED}</p>;
+  if (!src) return <Spinner />;
+  return <div className="img-preview checker"><img src={src} alt={a.name} onError={() => setBroken(src)} /></div>;
 }
 
 function TextFilePreview({ url }: { url: string }) {
@@ -130,7 +161,8 @@ function TextFilePreview({ url }: { url: string }) {
 }
 
 /** Draggable before/after comparison slider. */
-export function BeforeAfter({ before, after }: { before: string; after: string }) {
+export function BeforeAfter({ before, after, afterMime = '', afterName = '' }: { before: string; after: string; afterMime?: string; afterName?: string }) {
+  const shown = useStillImage(after, afterMime, afterName);
   const [pos, setPos] = useState(50);
   // Show both at the original's pixel size (never upscale beyond it) so quality differences are visible.
   const [maxW, setMaxW] = useState<number | undefined>(undefined);
@@ -141,6 +173,7 @@ export function BeforeAfter({ before, after }: { before: string; after: string }
     if (!r) return;
     setPos(Math.max(0, Math.min(100, ((clientX - r.left) / r.width) * 100)));
   };
+  if (shown.failed) return <p className="muted small preview-note">{PREVIEW_UNSUPPORTED}</p>;
   return (
     <div
       className="ba checker"
@@ -150,7 +183,7 @@ export function BeforeAfter({ before, after }: { before: string; after: string }
       onPointerMove={(e) => drag.current && update(e.clientX)}
       onPointerUp={() => { drag.current = false; }}
     >
-      <img src={after} alt="After" className="ba-img" draggable={false} />
+      {shown.src ? <img src={shown.src} alt="After" className="ba-img" draggable={false} /> : <div className="preview-note"><Spinner /></div>}
       <div className="ba-before" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}>
         <img src={before} alt="Before" className="ba-img" draggable={false} onLoad={(e) => setMaxW(e.currentTarget.naturalWidth || undefined)} />
       </div>

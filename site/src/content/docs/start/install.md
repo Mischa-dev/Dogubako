@@ -18,12 +18,14 @@ side by side.
 
 ## Desktop app
 
-The current release is **0.1.0-alpha.1**, a test build. The desktop app is
-available for **macOS 15 (Sequoia) or newer on Apple silicon**. Installers for
-Windows, Linux and Intel Macs aren't part of the alpha; you can
-[build those yourself](/develop/building/#desktop-app-tauri-2).
+The current release is **0.1.0-alpha.3**, a test build. The desktop app is
+available for **macOS 15 (Sequoia) or newer on Apple silicon** and for
+**Linux on x86-64** (Debian 12+, Ubuntu 22.04+). Installers for
+Windows and Intel Macs aren't part of the alpha; you can
+[build those yourself](/develop/building/#desktop-app-tauri-2). For the Linux
+app, see [Linux](#linux) below.
 
-1. Download `Dogubako_0.1.0-alpha.1_aarch64.dmg` from the
+1. Download `Dogubako_0.1.0-alpha.3_aarch64.dmg` from the
    [GitHub release](https://github.com/mischa-dev/dogubako/releases), open it
    and drag **Dogubako** into **Applications**.
 2. Open Dogubako. If the build isn't signed yet, macOS refuses the first time;
@@ -32,6 +34,22 @@ Windows, Linux and Intel Macs aren't part of the alpha; you can
 3. That's it: the common engines (FFmpeg, qpdf, Poppler, ExifTool and 7-Zip)
    are inside the app, and the bigger ones download with one click the first
    time a tool needs them. See [Engines](#engines) below.
+
+### Linux
+
+The [GitHub release](https://github.com/mischa-dev/dogubako/releases) has
+the app for Linux on x86-64 as `Dogubako_0.1.0-alpha.3_amd64.deb`. It installs on
+Debian 12 or newer, Ubuntu 22.04 or newer, and distros based on them (Linux
+Mint 21+, Pop!_OS 22.04+, elementary OS 7+):
+
+```sh
+sudo apt install ./Dogubako_0.1.0-alpha.3_amd64.deb   # then start Dogubako from the menu
+```
+
+apt pulls in WebKitGTK and GTK and the recommended engines. The app uses the
+engines installed on the system; add the others as shown under
+[Engines](#engines). On Fedora, Arch and other distros, use the [CLI](#cli) or
+[Docker](#docker), or [build the app](/develop/building/#desktop-app-tauri-2).
 
 ## CLI
 
@@ -45,8 +63,9 @@ cargo install --path crates/cli
 ```
 
 Each release also has standalone CLI binaries for Linux (x86-64), macOS
-(Apple silicon) and Windows (x86-64), plus `SHA256SUMS.txt`. Put the binary on
-your `PATH` and check it:
+(Apple silicon) and Windows (x86-64), plus `SHA256SUMS.txt`. The Linux binary
+needs glibc 2.28 or newer: Debian 10+, Ubuntu 20.04+, RHEL / AlmaLinux /
+Rocky 8+ and Fedora 29+. Put the binary on your `PATH` and check it:
 
 ```sh
 dogubako --version

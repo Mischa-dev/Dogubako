@@ -1,8 +1,9 @@
+import type { AvailableTool, ExtensionReport, ExtensionSettings, StorePin, StoreResult } from '../types';
 import type {
   AdminConfig, Artifact, AuditRow, Category, DepInfo, FileView, JobView, Me, ModelDownload, ModelInfo,
-  NewToken, Policy, Role, Status, ToolInfo, TokenRow, UserRow,
+  NewToken, Policy, Role, Status, ToolErrorView, ToolInfo, TokenRow, UserRow,
 } from '../types';
-import { ApiError, type AssistantInfo, type AssistantTarget, type Backend, type FileRef, type RunHandle, type RunOptions } from './types';
+import { ApiError, type AssistantInfo, type AssistantTarget, type Backend, type FileRef, type PacksState, type ReloadResult, type RunHandle, type RunOptions } from './types';
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 export const isTerminal = (s: string) => TERMINAL.has(s);
@@ -87,6 +88,11 @@ export class HttpBackend implements Backend {
   async listCategories(): Promise<Category[]> {
     const r = await this.get<{ categories: Category[] }>('/categories');
     return r.categories;
+  }
+
+  async check(toolId: string, params: Record<string, unknown>): Promise<ToolErrorView | null> {
+    const r = await this.post<{ ok: boolean; error?: ToolErrorView }>(`/tools/${encodeURIComponent(toolId)}/check`, { params });
+    return r.ok ? null : (r.error ?? null);
   }
 
   run(toolId: string, params: Record<string, unknown>, opts: RunOptions = {}): RunHandle {
@@ -235,7 +241,7 @@ export class HttpBackend implements Backend {
   async discardRun(id: string) { await this.deleteJob(id); }
 
   // ---------------------------------------------------------------- deps/models
-  deps() { return this.get<{ dependencies: DepInfo[]; platform?: string }>('/deps'); }
+  deps() { return this.get<{ dependencies: DepInfo[]; platform?: string; docker_image?: boolean }>('/deps'); }
   models() { return this.get<{ models: ModelInfo[]; downloads: ModelDownload[] }>('/models'); }
   async modelDownload(id: string) { await this.post(`/models/${encodeURIComponent(id)}/download`); }
   async modelRemove(id: string) { await this.del(`/models/${encodeURIComponent(id)}`); }
@@ -308,7 +314,30 @@ export class HttpBackend implements Backend {
   }
   adminConfig() { return this.get<AdminConfig>('/admin/config'); }
   adminJobs(limit = 50) { return this.get<{ jobs: JobView[] }>(`/jobs?all=true&limit=${limit}`); }
-  extensions() { return this.get<{ extensions: any[]; dir?: string }>('/extensions'); }
+  reloadRegistry() { return this.post<ReloadResult>('/admin/reload'); }
+  packs() { return this.get<PacksState>('/admin/packs'); }
+  setPack(id: string, enabled: boolean) { return this.request<PacksState>('PUT', `/admin/packs/${encodeURIComponent(id)}`, { enabled }); }
+  packsCleanup(ids?: string[]) { return this.post<PacksState>('/admin/packs/cleanup', ids ? { ids } : {}); }
+  async onToolsChanged(cb: () => void) {
+    if (typeof EventSource === 'undefined') return () => {};
+    const source = new EventSource(this.url('/tools/events'), { withCredentials: true });
+    source.addEventListener('tools', () => cb());
+    // A reload while disconnected sends nothing on reconnect: refresh then.
+    let opened = false;
+    source.addEventListener('open', () => { if (opened) cb(); opened = true; });
+    return () => source.close();
+  }
+  extensions() { return this.get<{ extensions: any[]; dir?: string; settings?: ExtensionSettings[] }>('/extensions'); }
+  async extensionSettings() { return (await this.get<{ settings: ExtensionSettings[] }>('/extensions/settings')).settings; }
+  configureExtension(id: string, values: Record<string, unknown>) {
+    return this.request<ExtensionSettings>('PUT', `/extensions/${encodeURIComponent(id)}/settings`, values);
+  }
+  promoteExtension(id: string) { return this.post<ExtensionReport>(`/extensions/${encodeURIComponent(id)}/promote`); }
+  availableTools() { return this.get<{ tools: AvailableTool[] }>('/tools/available'); }
+  storeSearch(query = '') { return this.get<StoreResult>(`/store?q=${encodeURIComponent(query)}`); }
+  storeInstalled() { return this.get<StoreResult>('/store/installed'); }
+  storeInstall(id: string, pin?: StorePin) { return this.post<ExtensionReport>('/store/install', { id, ...pin }); }
+  storeUpdate(id?: string) { return this.post<{ updated: ExtensionReport[] }>('/store/update', id ? { id } : {}); }
   async openapi() {
     const res = await fetch(this.url('/openapi.json'), { credentials: 'same-origin' });
     if (!res.ok) throw new ApiError(res.status, 'http', 'Could not load the OpenAPI document');

@@ -1,3 +1,4 @@
+import type { AvailableTool, ExtensionReport, ExtensionSettings, StorePin, StoreResult } from '../types';
 import type {
   Artifact, Category, DepInfo, JobView, Me, ModelDownload, ModelInfo, Status, ToolErrorView, ToolInfo,
 } from '../types';
@@ -38,6 +39,8 @@ export interface Backend {
   listTools(): Promise<ToolInfo[]>;
   listCategories(): Promise<Category[] | null>;
   run(toolId: string, params: Record<string, unknown>, opts?: RunOptions): RunHandle;
+  /** Pre-run check of a tool's inputs (tools with `prechecks`): the error a run would fail with, or null. */
+  check?(toolId: string, params: Record<string, unknown>): Promise<ToolErrorView | null>;
 
   /** Turn browser File objects into tool input references (upload or stage). */
   uploadFiles(files: File[], onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<FileRef[]>;
@@ -52,6 +55,8 @@ export interface Backend {
   artifactUrl(a: Artifact): string;
   downloadArtifact(a: Artifact): Promise<void>;
   revealArtifact?(a: Artifact): Promise<void>;
+  /** Save a whole result set into a folder the user picks (desktop). Null when cancelled. */
+  saveArtifacts?(artifacts: Artifact[]): Promise<{ saved: number; dir: string } | null>;
   zipUrl?(jobId: string): string;
 
   listJobs(limit?: number): Promise<JobView[]>;
@@ -59,10 +64,38 @@ export interface Backend {
   /** Remove a run's output files as well as its history entry (server: deleteJob already does). */
   discardRun(id: string): Promise<void>;
 
-  deps(): Promise<{ dependencies: DepInfo[]; platform?: string }>;
+  deps(): Promise<{ dependencies: DepInfo[]; platform?: string; docker_image?: boolean }>;
+  /** Rebuild the tool registry (builtins, trusted extensions, packs) without a restart. Server: admin only. */
+  reloadRegistry?(): Promise<ReloadResult>;
+  /** Tool packs and downloads no turned-on pack uses (admins on a server). */
+  packs?(): Promise<PacksState>;
+  /** Turn one pack on or off for this installation; applies without a restart. */
+  setPack?(id: string, enabled: boolean): Promise<PacksState>;
+  /** First-run choice: `null` = Everything, else the pack ids to keep (desktop). */
+  choosePacks?(enabled: string[] | null): Promise<PacksState>;
+  /** Delete unused engines and models (all when `ids` is omitted). */
+  packsCleanup?(ids?: string[]): Promise<PacksState>;
+  /** Called after a reload changed the tool set (any client's). Returns unsubscribe. */
+  onToolsChanged?(cb: () => void): Promise<() => void>;
   models(): Promise<{ models: ModelInfo[]; downloads: ModelDownload[] }>;
   modelDownload(id: string): Promise<void>;
   modelRemove(id: string): Promise<void>;
+  /** Extension settings, kept outside the manifests (desktop; admins on a server). */
+  extensionSettings?(): Promise<ExtensionSettings[]>;
+  /** Store settings; null or '' clears one. Secrets are write-only. */
+  configureExtension?(id: string, values: Record<string, unknown>): Promise<ExtensionSettings>;
+  /** Promote a dev tool to trusted (desktop; an owner or admin signed in on a server, never a token). */
+  promoteExtension?(id: string): Promise<ExtensionReport>;
+  /** Official tool store (desktop; admins on a server). Search uses the cached index when offline. */
+  /** Tools not installed here (turned-off packs, store tools), for search. */
+  availableTools?(): Promise<{ tools: AvailableTool[] }>;
+  storeSearch?(query?: string): Promise<StoreResult>;
+  /** Tools installed from the store, with their version and available updates. */
+  storeInstalled?(): Promise<StoreResult>;
+  /** Install a store tool (SHA-256 checked against the index, then trusted and tested). */
+  storeInstall?(id: string, pin?: StorePin): Promise<ExtensionReport>;
+  /** Update store tools with a newer version (one, or all). */
+  storeUpdate?(id?: string): Promise<{ updated: ExtensionReport[] }>;
 
   /** Natural-language assistant: what this host offers (relay, server provider). */
   assistantInfo(): Promise<AssistantInfo>;
@@ -70,6 +103,39 @@ export interface Backend {
   assistantChat(target: AssistantTarget, body: Record<string, unknown>, signal?: AbortSignal): Promise<any>;
   /** The endpoint's model ids, for the model picker. */
   assistantModels(target: AssistantTarget): Promise<{ id: string; owned_by?: string }[]>;
+}
+
+export interface PackInfo {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  tools: number;
+  engines: { id: string; name: string }[];
+  models: string[];
+  download_bytes: number;
+  disk_bytes: number;
+  /** The engines and models behind the sizes; one shared by several packs appears in each. */
+  downloads: { kind: 'engine' | 'model'; id: string; download_bytes: number; disk_bytes: number }[];
+}
+
+/** A downloaded engine or model no turned-on tool uses. */
+export interface UnusedDownload { kind: 'engine' | 'model'; id: string; name: string; bytes: number }
+
+export interface PacksState {
+  packs: PackInfo[];
+  unused: UnusedDownload[];
+  unused_bytes: number;
+  /** Desktop: whether Everything/Custom was chosen (or skipped) yet. */
+  chosen?: boolean;
+  removed?: UnusedDownload[];
+  freed_bytes?: number;
+}
+
+/** What a registry reload changed, by tool id. */
+export interface ReloadResult {
+  reload: { added: string[]; removed: string[]; changed: string[]; tools: number; generation: number };
+  extensions: any[];
 }
 
 /** Where assistant requests go. `provider: 'server'` uses the server's own endpoint and key. */

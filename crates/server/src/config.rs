@@ -3,6 +3,7 @@
 //! Precedence: defaults < config file (`DOGUBAKO_CONFIG` or
 //! `<data_dir>/dogubako.toml`) < environment variables < CLI flags.
 
+use dogubako_core::packs::PackSelection;
 use dogubako_core::policy::SandboxMode;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
@@ -45,9 +46,19 @@ pub struct ServerConfig {
     pub fs_roots: Vec<PathBuf>,
     /// Allow network tools to reach private/loopback addresses (SSRF risk).
     pub allow_private_network: bool,
+    /// Let admins install extension manifests over HTTP. Off by default:
+    /// a manifest runs a host program, outside any sandbox unless one is set.
+    pub allow_extension_install: bool,
+    /// Tool store index URL (`DOGUBAKO_STORE_URL`); empty turns the store off.
+    /// Self-hosters can point it at their own copy of the index.
+    pub store_url: String,
     pub mcp_enabled: bool,
     /// Default MCP discovery mode: "full" or "compact".
     pub mcp_discovery: String,
+    /// Built-in tool packs turned on (`DOGUBAKO_PACKS`, or `packs = [...]`
+    /// in the config file); unset means every pack.
+    #[serde(default, deserialize_with = "packs_de", serialize_with = "packs_ser")]
+    pub packs: PackSelection,
     /// Extra allowed Origins for browser requests / MCP (besides same-origin).
     pub allowed_origins: Vec<String>,
     pub sandbox: SandboxMode,
@@ -99,8 +110,11 @@ impl Default for ServerConfig {
             per_user_concurrency: 2,
             fs_roots: vec![],
             allow_private_network: false,
+            allow_extension_install: false,
+            store_url: dogubako_core::store::OFFICIAL_INDEX_URL.into(),
             mcp_enabled: true,
             mcp_discovery: "full".into(),
+            packs: PackSelection::all(),
             allowed_origins: vec![],
             sandbox: SandboxMode::None,
             worker_exe: None,
@@ -219,11 +233,22 @@ impl ServerConfig {
         if let Some(v) = env_bool("ALLOW_PRIVATE_NETWORK") {
             cfg.allow_private_network = v;
         }
+        if let Some(v) = env_bool("ALLOW_EXTENSION_INSTALL") {
+            cfg.allow_extension_install = v;
+        }
+        if let Ok(v) = std::env::var("DOGUBAKO_STORE_URL") {
+            cfg.store_url = v;
+        }
         if let Some(v) = env_bool("MCP_ENABLED") {
             cfg.mcp_enabled = v;
         }
         if let Some(v) = env("MCP_DISCOVERY") {
             cfg.mcp_discovery = v;
+        }
+        if let Some(v) = env("PACKS") {
+            cfg.packs = PackSelection::parse_checked(&v).map_err(|bad| {
+                anyhow_lite::Error(format!("DOGUBAKO_PACKS: {}", unknown_packs(&bad)))
+            })?;
         }
         if let Some(v) = env_list("ALLOWED_ORIGINS") {
             cfg.allowed_origins = v;
@@ -281,6 +306,10 @@ impl ServerConfig {
                 self.bind
             )));
         }
+        let unknown = self.packs.unknown();
+        if !unknown.is_empty() {
+            return Err(anyhow_lite::Error(unknown_packs(&unknown)));
+        }
         if !["full", "compact"].contains(&self.mcp_discovery.as_str()) {
             return Err(anyhow_lite::Error(
                 "mcp_discovery must be 'full' or 'compact'".into(),
@@ -312,6 +341,11 @@ impl ServerConfig {
             .clone()
             .unwrap_or_else(|| self.data_dir.join("models"))
     }
+    /// The tool store index URL, or `None` when the store is turned off.
+    pub fn store_url(&self) -> Option<String> {
+        dogubako_core::store::resolve_url(Some(&self.store_url))
+    }
+
     pub fn extensions_dir(&self) -> PathBuf {
         self.extensions_dir
             .clone()
@@ -347,6 +381,110 @@ pub mod anyhow_lite {
     impl From<rusqlite::Error> for Error {
         fn from(e: rusqlite::Error) -> Self {
             Error(format!("database: {e}"))
+        }
+    }
+}
+
+impl ServerConfig {
+    /// Where packs chosen in the web admin are saved.
+    pub fn packs_file(&self) -> PathBuf {
+        self.data_dir.join(dogubako_core::packs::PACKS_FILE)
+    }
+
+    /// Packs to start with: `DOGUBAKO_PACKS` wins, then what an admin saved
+    /// in the web admin, then the config file's `packs`.
+    pub fn saved_packs(&self) -> PackSelection {
+        let env_set =
+            std::env::var(dogubako_core::packs::PACKS_ENV).is_ok_and(|v| !v.trim().is_empty());
+        if !env_set && self.packs_file().exists() {
+            PackSelection::load(&self.packs_file())
+        } else {
+            self.packs.clone()
+        }
+    }
+}
+
+fn unknown_packs(bad: &[String]) -> String {
+    format!(
+        "unknown tool pack(s) {}; known packs: {}",
+        bad.join(", "),
+        dogubako_core::packs::builtin_packs()
+            .iter()
+            .map(|p| p.id)
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+/// `packs` in the config file: a list (`["image", "pdf"]`, `[]` for none) or
+/// a string (`"all,-speech"`).
+fn packs_de<'de, D: serde::Deserializer<'de>>(d: D) -> Result<PackSelection, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Raw {
+        List(Vec<String>),
+        Text(String),
+        Selection(PackSelection),
+    }
+    let checked = |t: &str| {
+        PackSelection::parse_checked(t).map_err(|bad| serde::de::Error::custom(unknown_packs(&bad)))
+    };
+    match Raw::deserialize(d)? {
+        Raw::List(v) if v.is_empty() => Ok(PackSelection::only(v)),
+        Raw::List(v) => checked(&v.join(",")),
+        Raw::Text(t) => checked(&t),
+        Raw::Selection(s) => Ok(s),
+    }
+}
+
+/// Written the way [`packs_de`] reads it, so `dogubako server config` output
+/// loads back: `"all"` or the list of packs turned on.
+fn packs_ser<S: serde::Serializer>(p: &PackSelection, s: S) -> Result<S::Ok, S::Error> {
+    match &p.enabled {
+        None => s.serialize_str("all"),
+        Some(set) => s.collect_seq(set),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn packs_from(toml_text: &str) -> Result<PackSelection, String> {
+        toml::from_str::<ServerConfig>(toml_text)
+            .map(|c| c.packs)
+            .map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn packs_in_config_file() {
+        assert!(packs_from("").unwrap().is_all());
+        assert_eq!(
+            packs_from("packs = []").unwrap(),
+            PackSelection::only(Vec::<String>::new())
+        );
+        assert_eq!(
+            packs_from("packs = [\"pdf\"]").unwrap(),
+            PackSelection::only(["pdf"])
+        );
+        assert!(packs_from("packs = \"all,-spech\"")
+            .unwrap_err()
+            .contains("spech"));
+    }
+
+    #[test]
+    fn packs_round_trip_through_toml() {
+        for p in [
+            PackSelection::all(),
+            PackSelection::only(["image", "pdf"]),
+            PackSelection::only(Vec::<String>::new()),
+        ] {
+            let cfg = ServerConfig {
+                packs: p.clone(),
+                ..Default::default()
+            };
+            let text = toml::to_string(&cfg).unwrap();
+            assert_eq!(toml::from_str::<ServerConfig>(&text).unwrap().packs, p);
         }
     }
 }

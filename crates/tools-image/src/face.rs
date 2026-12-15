@@ -29,6 +29,7 @@ fn model_path(ctx: &ToolContext) -> ToolResult<std::path::PathBuf> {
         .ok_or_else(|| ToolError::MissingModel {
             message: "install the 'seeta-face' face detection model (models → face-detection)"
                 .into(),
+            model: Some("seeta-face".into()),
         })
 }
 
@@ -39,6 +40,13 @@ pub fn detect_faces(
     min_face: u32,
     threshold: f64,
 ) -> ToolResult<Vec<Face>> {
+    // rustface panics on a threshold <= 0, so reject it before loading the detector.
+    if !(threshold.is_finite() && threshold >= MIN_THRESHOLD) {
+        return Err(ToolError::invalid(
+            "threshold",
+            format!("must be at least {MIN_THRESHOLD}"),
+        ));
+    }
     let path = model_path(ctx)?;
     let mut det = rustface::create_detector(&path.to_string_lossy())
         .map_err(|e| ToolError::failed(format!("could not load face model: {e}")))?;
@@ -90,6 +98,8 @@ pub fn detect_faces(
         .collect())
 }
 
+const MIN_THRESHOLD: f64 = 0.1;
+
 fn detection_params() -> Vec<ParamSpec> {
     vec![
         ParamSpec::integer("min_face_size")
@@ -99,7 +109,7 @@ fn detection_params() -> Vec<ParamSpec> {
             .advanced(),
         ParamSpec::number("threshold")
             .describe("Detection score threshold (higher = fewer false positives)")
-            .range(0.0, 20.0)
+            .range(MIN_THRESHOLD, 20.0)
             .default_num(2.0)
             .advanced(),
     ]
@@ -134,6 +144,7 @@ fn regions_json(faces: &[Face]) -> Vec<Value> {
 
 fn face_detect() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.face_detect", "Detect Faces", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Find faces in a photo locally (SeetaFace model) and return their bounding boxes with an annotated preview")
         .keywords(&["face", "detect", "faces", "find faces", "privacy", "people"])
         .param(image_param())
@@ -164,6 +175,7 @@ fn face_detect() -> Arc<dyn Tool> {
 
 fn face_blur() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.face_blur", "Blur Faces", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Automatically detect and blur, pixelate or black out faces in photos; returns the regions for review")
         .keywords(&["blur faces", "anonymize", "privacy", "pixelate faces", "censor", "gdpr", "redact"])
         .param(images_param())
@@ -183,10 +195,8 @@ fn face_blur() -> Arc<dyn Tool> {
         let mode = p.str_or("mode", "blur").to_string();
         let strength = p.num_or("strength", 25.0) as f32;
         let color = color_param(p, "color", "#000000")?;
-        let mut first_regions = vec![];
-        let mut table = vec![];
         let files = p.files("input");
-        let arts = for_each_file(ctx, files, "Blurring faces in", |f| {
+        let done = map_files(ctx, files, "Blurring faces in", |f| {
             let img = load_image(ctx, f)?;
             let faces = detect_faces(
                 ctx,
@@ -203,11 +213,13 @@ fn face_blur() -> Arc<dyn Tool> {
                     clip_rect((fc.x - dx, fc.y - dy, fc.w + 2 * dx, fc.h + 2 * dy), w, h)
                 })
                 .collect();
-            if first_regions.is_empty() && table.is_empty() {
+            // Manual regions apply to the first image, as in the editor.
+            let mut first_regions = None;
+            if std::ptr::eq(f, &files[0]) {
                 rects.extend(extra.iter().filter_map(|r| clip_rect(*r, w, h)));
-                first_regions = rects.iter().map(|(x, y, rw, rh)| json!({"x": x, "y": y, "width": rw, "height": rh, "label": "face"})).collect();
+                first_regions = Some(rects.iter().map(|(x, y, rw, rh)| json!({"x": x, "y": y, "width": rw, "height": rh, "label": "face"})).collect::<Vec<_>>());
             }
-            table.push(json!([f.name, faces.len()]));
+            let row = json!([f.name, faces.len()]);
             let had_alpha = img.color().has_alpha();
             let mut rgba = img.to_rgba8();
             redact_regions(&mut rgba, &rects, &mode, strength, color);
@@ -217,7 +229,7 @@ fn face_blur() -> Arc<dyn Tool> {
                 DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(rgba).to_rgb8())
             };
             let fmt = OutFmt::from_name(&f.name).unwrap_or(OutFmt::Png);
-            save_output(
+            let art = save_output(
                 ctx,
                 &out,
                 &suffixed(&f.name, "faces-blurred", Some(fmt.ext())),
@@ -226,8 +238,19 @@ fn face_blur() -> Arc<dyn Tool> {
                     quality: p.int_or("quality", 92) as u8,
                     ..Default::default()
                 },
-            )
+            )?;
+            Ok((art, row, first_regions))
         })?;
+        let mut arts = Vec::with_capacity(done.len());
+        let mut table = Vec::with_capacity(done.len());
+        let mut first_regions = vec![];
+        for (art, row, regions) in done {
+            arts.push(art);
+            table.push(row);
+            if let Some(r) = regions {
+                first_regions = r;
+            }
+        }
         let total: u64 = table.iter().filter_map(|r| r[1].as_u64()).sum();
         let mut out = ToolOutput::files(arts).with_data(json!({"faces": total, "regions": first_regions, "table": {"columns": ["File", "Faces"], "rows": table}}));
         if total == 0 {

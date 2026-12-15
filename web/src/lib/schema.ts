@@ -1,4 +1,4 @@
-import type { ParamSpec, ToolInfo } from './types';
+import type { EnumOption, ParamSpec, ShowIf, ToolInfo } from './types';
 import type { FileRef } from './backend/types';
 
 /** A file in a form value: either uploading or ready (with ref). */
@@ -66,11 +66,86 @@ export function isVisible(p: ParamSpec, values: FormValues, all?: ParamSpec[], d
   return true;
 }
 
+function matches(cond: ShowIf, values: FormValues): boolean {
+  const cur = values[cond.param];
+  const vals = cond.values ?? [];
+  return Array.isArray(cur) ? cur.some((c) => vals.some((v) => looseEq(c, v))) : vals.some((v) => looseEq(cur, v));
+}
+
+/** A numeric param's maximum under the current values (its max_if caps applied). */
+export function effectiveMax(p: ParamSpec, values: FormValues): number | undefined {
+  if (p.type !== 'integer' && p.type !== 'number') return undefined;
+  let max = p.max;
+  for (const cap of p.max_if ?? []) {
+    const lifted = cap.unless_set?.some((q) => values[q] != null && values[q] !== '');
+    if (!lifted && matches(cap, values) && (max == null || cap.max < max)) max = cap.max;
+  }
+  return max;
+}
+
+/** The param as the form should show it now: numeric maximums lowered by max_if. */
+export function withLimits(p: ParamSpec, values: FormValues): ParamSpec {
+  if ((p.type !== 'integer' && p.type !== 'number') || !p.max_if?.length) return p;
+  const max = effectiveMax(p, values);
+  return max === p.max ? p : { ...p, max };
+}
+
+/** Why an enum option can't be used right now (install capability or another param's value), or null. */
+export function optionIssue(o: EnumOption, values: FormValues, all?: ParamSpec[]): string | null {
+  if (o.unavailable) return o.unavailable;
+  if (o.only_if && !matches(o.only_if, values)) {
+    const dep = all?.find((x) => x.name === o.only_if!.param);
+    const cur = values[o.only_if.param];
+    const curLabel = dep?.type === 'enum' ? dep.options.find((x) => looseEq(x.value, cur))?.label : undefined;
+    return curLabel ? `Not available with ${curLabel}` : `Not available with this ${dep?.label ?? o.only_if.param}`;
+  }
+  return null;
+}
+
+/** Why the param's current value can't work here, or null. */
+export function valueIssue(p: ParamSpec, values: FormValues, all?: ParamSpec[]): string | null {
+  const v = values[p.name];
+  if (p.unavailable && !isEmpty(v) && v !== false) return p.unavailable;
+  if (p.type !== 'enum') return null;
+  const chosen = Array.isArray(v) ? v : isEmpty(v) ? [] : [v];
+  for (const c of chosen) {
+    const o = p.options.find((x) => looseEq(x.value, c));
+    const issue = o && optionIssue(o, values, all);
+    if (issue) return `${o.label}: ${issue}`;
+  }
+  return null;
+}
+
+const DECIMAL = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
+
+/** Parse a number param value; text that is not a plain decimal (`0x3`, `1.2.3`, `Infinity`) is NaN. */
+export function parseNum(v: unknown): number {
+  if (typeof v === 'number') return v;
+  const t = String(v).trim();
+  return DECIMAL.test(t) ? Number(t) : NaN;
+}
+
 export function isEmpty(v: unknown): boolean {
   return v == null || v === '' || (Array.isArray(v) && v.length === 0);
 }
 
 /** Validate visible params. Returns map param -> message. */
+const utf8 = new TextEncoder();
+
+/** Text length as the engine counts it (UTF-8 bytes), so the form's limit matches the server's. */
+export function textLength(s: string): number {
+  // eslint-disable-next-line no-control-regex
+  return /^[\x00-\x7f]*$/.test(s) ? s.length : utf8.encode(s).length;
+}
+
+export function textLengthError(s: string, max: number): string | undefined {
+  const n = textLength(s);
+  if (n <= max) return undefined;
+  const over = (n - max).toLocaleString();
+  const unit = n === s.length ? 'characters' : 'bytes';
+  return `Too long: ${n.toLocaleString()} of ${max.toLocaleString()} ${unit} allowed. Remove ${over} to run.`;
+}
+
 export function validate(tool: Pick<ToolInfo, 'params'>, values: FormValues): FormErrors {
   const errs: FormErrors = {};
   for (const p of tool.params) {
@@ -87,12 +162,15 @@ export function validate(tool: Pick<ToolInfo, 'params'>, values: FormValues): Fo
       if (p.required && p.type !== 'boolean') errs[p.name] = 'Required';
       continue;
     }
+    const issue = valueIssue(p, values, tool.params);
+    if (issue) { errs[p.name] = issue; continue; }
     if (p.type === 'integer' || p.type === 'number') {
-      const n = Number(v);
+      const n = parseNum(v);
       if (!Number.isFinite(n)) { errs[p.name] = 'Enter a number'; continue; }
       if (p.type === 'integer' && !Number.isInteger(n)) { errs[p.name] = 'Enter a whole number'; continue; }
       if (p.min != null && n < p.min) { errs[p.name] = `Must be at least ${p.min}`; continue; }
-      if (p.max != null && n > p.max) { errs[p.name] = `Must be at most ${p.max}`; continue; }
+      const max = effectiveMax(p, values);
+      if (max != null && n > max) { errs[p.name] = `Must be at most ${max}`; continue; }
     }
     if (p.type === 'json') {
       try { JSON.parse(String(v)); } catch (e) { errs[p.name] = `Invalid JSON: ${(e as Error).message}`; }
@@ -100,8 +178,9 @@ export function validate(tool: Pick<ToolInfo, 'params'>, values: FormValues): Fo
     if (p.type === 'color' && !/^#?([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(String(v).trim())) {
       errs[p.name] = 'Use a hex color like #3366ff';
     }
-    if (p.type === 'text' && p.max_len && String(v).length > p.max_len) {
-      errs[p.name] = `At most ${p.max_len} characters`;
+    if (p.type === 'text' && p.max_len) {
+      const err = textLengthError(String(v), p.max_len);
+      if (err) errs[p.name] = err;
     }
   }
   return errs;
@@ -122,7 +201,7 @@ export function toRunParams(tool: Pick<ToolInfo, 'params'>, values: FormValues):
       }
       case 'integer':
       case 'number':
-        if (!isEmpty(v) && Number.isFinite(Number(v))) out[p.name] = Number(v);
+        if (!isEmpty(v) && Number.isFinite(parseNum(v))) out[p.name] = parseNum(v);
         break;
       case 'boolean':
         out[p.name] = !!v;

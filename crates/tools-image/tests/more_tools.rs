@@ -579,6 +579,56 @@ async fn qr_roundtrip() {
 }
 
 #[tokio::test]
+async fn qr_over_capacity_is_invalid_input() {
+    let h = harness();
+    // 2331 bytes is the most a QR code holds at the default (Medium) level.
+    let fits = "x".repeat(2331);
+    let out = h
+        .run("dev.qr_generate", json!({"text": fits, "format": "svg"}))
+        .await
+        .unwrap();
+    assert_eq!(out.data["error_correction"], "M");
+    assert_eq!(out.data["version"], 40);
+    for tool in ["dev.qr_generate", "design.qr_style"] {
+        let err = h
+            .run(tool, json!({"text": "x".repeat(4296)}))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "invalid_input", "{tool}");
+        match &err {
+            dogubako_core::prelude::ToolError::InvalidInput { param, message } => {
+                assert_eq!(param.as_deref(), Some("text"));
+                assert!(message.contains("Medium error correction"), "{message}");
+                assert!(message.contains("2331 bytes"), "{message}");
+            }
+            e => panic!("{tool}: {e}"),
+        }
+        let ok = h
+            .run(tool, json!({"text": "https://example.com"}))
+            .await
+            .unwrap();
+        assert_eq!(ok.data["verified_scan"], true, "{tool}");
+    }
+    // Uppercase/digit content packs denser and still fits at Low.
+    h.run(
+        "dev.qr_generate",
+        json!({"text": "A1".repeat(2148), "error_correction": "L", "format": "svg"}),
+    )
+    .await
+    .unwrap();
+    // A logo forces High, so the advice is about the logo, not the level.
+    let logo = save(&h, "logo.png", &pattern(64, 64, false));
+    let err = h
+        .run(
+            "design.qr_style",
+            json!({"text": "x".repeat(1300), "error_correction": "L", "logo": s(&logo)}),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("remove the logo"), "{err}");
+}
+
+#[tokio::test]
 async fn barcode_roundtrip() {
     let h = harness();
     for (fmt, text, expect) in [
@@ -678,6 +728,78 @@ async fn face_detection_with_model() {
             .await
             .unwrap();
         assert!(out.data["faces"].as_u64().unwrap() > 0);
+    }
+}
+
+#[test]
+fn face_threshold_minimum_is_positive() {
+    for t in dogubako_tools_image::tools() {
+        let sp = t.spec();
+        if !matches!(sp.id.as_str(), "image.face_detect" | "image.face_blur") {
+            continue;
+        }
+        let p = sp.params.iter().find(|p| p.name == "threshold").unwrap();
+        match &p.kind {
+            dogubako_core::spec::ParamKind::Number { min: Some(m), .. } => {
+                assert!(*m > 0.0, "{}: threshold minimum {m}", sp.id)
+            }
+            k => panic!("{}: unexpected threshold kind {k:?}", sp.id),
+        }
+    }
+}
+
+#[tokio::test]
+async fn face_tools_reject_zero_threshold() {
+    let Some(models) = std::env::var_os("DOGUBAKO_TEST_MODELS")
+        .map(std::path::PathBuf::from)
+        .filter(|d| d.join("seeta_fd_frontal_v1.0.bin").is_file())
+    else {
+        eprintln!("skipping: set DOGUBAKO_TEST_MODELS to a dir with seeta_fd_frontal_v1.0.bin");
+        return;
+    };
+    let h = harness();
+    assert!(h.engine.models.dir() == models.as_path());
+    if !h.available("image.face_detect") {
+        return;
+    }
+    let a = save(&h, "scene.png", &pattern(320, 240, false));
+    for threshold in [json!(0), json!(0.0), json!("0"), json!(-1)] {
+        let err = h
+            .run(
+                "image.face_detect",
+                json!({"input": s(&a), "threshold": threshold}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "invalid_input", "{err}");
+        assert!(err.to_string().contains("threshold"), "{err}");
+        let err = h
+            .run(
+                "image.face_blur",
+                json!({"input": [s(&a)], "threshold": threshold}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "invalid_input", "{err}");
+        assert!(err.to_string().contains("threshold"), "{err}");
+    }
+    for threshold in [0.1, 2.0] {
+        let out = h
+            .run(
+                "image.face_detect",
+                json!({"input": s(&a), "threshold": threshold}),
+            )
+            .await
+            .unwrap();
+        assert!(out.data["regions"].is_array());
+        let out = h
+            .run(
+                "image.face_blur",
+                json!({"input": [s(&a)], "threshold": threshold}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(out.artifacts.len(), 1);
     }
 }
 

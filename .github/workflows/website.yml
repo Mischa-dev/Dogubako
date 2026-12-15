@@ -1,8 +1,9 @@
 name: Website
 
 # Builds the dogubako.app site into _site and, only when run by hand with
-# deploy ticked and the Cloudflare secrets present, publishes it to the
-# Cloudflare Pages project "dogubako-website". Pull requests only build.
+# deploy ticked (or by ship.yml when Mischa ships a release) and the
+# Cloudflare secrets present, publishes it to the Cloudflare Pages project
+# "dogubako-website". Pull requests only build.
 #
 # It publishes website/ (the design concepts in design/website-concepts/ are
 # never published). Inputs flip the links once things are live:
@@ -25,6 +26,17 @@ on:
         description: Publish to Cloudflare Pages (production)
         type: boolean
         default: false
+      ref:
+        description: Tag or commit to build (e.g. the release tag), or empty for this branch
+        type: string
+        default: ""
+  # ship.yml deploys the site for the release it just published.
+  workflow_call:
+    inputs:
+      docs_live: { type: boolean, default: true }
+      release: { type: string, default: "" }
+      deploy: { type: boolean, default: false }
+      ref: { type: string, default: "" }
 
 permissions:
   contents: read
@@ -42,6 +54,8 @@ jobs:
       RELEASE: ${{ inputs.release }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Test catalog search in Chromium
@@ -58,13 +72,15 @@ jobs:
             echo "NO_SITE=1" >> "$GITHUB_ENV"
             exit 0
           fi
-          # The trailer is copied only when its review manifest allows it
-          # (website/scripts/trailer.sh); otherwise the page shows its placeholder.
-          if [ -f website/scripts/trailer.sh ]; then
-            sh website/scripts/trailer.sh || echo "::warning::Trailer not copied; the page shows its placeholder."
-          fi
           mkdir _site
           cp -R website/. _site/
+          # The trailer lives once in trailer/dist; without it the page shows its placeholder.
+          if [ -f trailer/dist/dogubako-alpha-trailer.mp4 ] && [ -f trailer/dist/poster.jpg ]; then
+            mkdir -p _site/trailer
+            cp trailer/dist/dogubako-alpha-trailer.mp4 trailer/dist/poster.jpg _site/trailer/
+          else
+            echo "::warning::Trailer not found in trailer/dist; the page shows its placeholder."
+          fi
           # Build scripts, notes and review material don't belong on the public site.
           rm -rf _site/concepts _site/review _site/scripts _site/README.md _site/NOTES.md _site/.gitignore
           cp deploy/website/_headers _site/_headers
@@ -74,7 +90,9 @@ jobs:
           args=""
           [ -n "$DOCS_LIVE" ] && args="$args --docs"
           [ -n "$RELEASE" ] && args="$args --release $RELEASE"
-          if [ -n "$args" ]; then python3 -I packaging/release/website_links.py _site $args; fi
+          # Always version the CSS and script links, so a browser that still has the
+          # previous files cached never pairs them with the new pages.
+          python3 -I packaging/release/website_links.py _site ${args:---stamp}
           echo "### Still pointing at branches or saying prerelease" >> "$GITHUB_STEP_SUMMARY"
           python3 -I packaging/release/website_links.py _site --check | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Check local references resolve
@@ -103,7 +121,7 @@ jobs:
   deploy:
     name: Deploy to Cloudflare Pages
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy
+    if: inputs.deploy
     runs-on: ubuntu-latest
     environment:
       name: website

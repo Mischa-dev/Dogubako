@@ -38,7 +38,10 @@ async fn convert_compress() {
             Ok(o) => o,
             // FFmpeg builds differ (e.g. Homebrew ships without libvorbis):
             // the tool must say so clearly rather than fail obscurely.
-            Err(e) if e.code() == "unsupported" && !common::has_encoder_for(fmt) => {
+            Err(e)
+                if matches!(e.code(), "unsupported" | "invalid_input")
+                    && !common::has_encoder_for(fmt) =>
+            {
                 assert!(e.to_string().contains("encoder"), "{fmt}: {e}");
                 continue;
             }
@@ -54,6 +57,8 @@ async fn convert_compress() {
     let j = probe_json(&out.artifacts[0].path);
     assert_eq!(j["streams"][0]["codec_name"], "pcm_s24le");
     assert_eq!(j["streams"][0]["channels"], 1);
+    assert_eq!(out.data["files"][0]["encoder"], "pcm_s24le");
+    assert_eq!(out.data["files"][0]["bit_depth"], 24);
     assert_eq!(sr(&out.artifacts[0].path), "16000");
     let out = h
         .run(
@@ -74,6 +79,125 @@ async fn convert_compress() {
         .await
         .unwrap_err();
     assert_eq!(e.code(), "invalid_input");
+}
+
+#[tokio::test]
+async fn convert_ogg_default_bitrate_fits_input() {
+    let h = harness();
+    need!(h, "audio.convert");
+    if !has_encoder("libvorbis") {
+        return;
+    }
+    // The default 192 kbit/s is above what libvorbis allows for 16 kHz mono.
+    let mono16 = gen(
+        &h,
+        "mono16.wav",
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=2:sample_rate=16000",
+            "-ac",
+            "1",
+        ],
+    );
+    let out = h
+        .run(
+            "audio.convert",
+            json!({"input": [s(&mono16)], "format": "ogg"}),
+        )
+        .await
+        .unwrap();
+    let j = probe_json(&out.artifacts[0].path);
+    assert_eq!(j["streams"][0]["codec_name"], "vorbis");
+    assert_eq!(sr(&out.artifacts[0].path), "16000");
+    assert!(
+        out.warnings.iter().any(|w| w.contains("16-100 kbit/s")),
+        "{:?}",
+        out.warnings
+    );
+
+    // libvorbis has no fixed-bitrate mode above 50 kHz: resample to 48 kHz.
+    let hi = gen(
+        &h,
+        "hi96.wav",
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=1:sample_rate=96000",
+            "-ac",
+            "2",
+        ],
+    );
+    let out = h
+        .run("audio.convert", json!({"input": [s(&hi)], "format": "ogg"}))
+        .await
+        .unwrap();
+    assert_eq!(sr(&out.artifacts[0].path), "48000");
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+
+    let out = h
+        .run(
+            "audio.convert",
+            json!({"input": [s(&mono16)], "format": "ogg", "bitrate": 64}),
+        )
+        .await
+        .unwrap();
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+}
+
+#[tokio::test]
+async fn convert_mp3_rejects_high_sample_rates() {
+    let h = harness();
+    need!(h, "audio.convert");
+    if !has_encoder("libmp3lame") {
+        return;
+    }
+    let t = tone(&h, "tone.wav");
+    // LAME only encodes up to 48 kHz: say so up front instead of failing in FFmpeg.
+    for rate in ["88200", "96000", "192000"] {
+        let e = h
+            .run(
+                "audio.convert",
+                json!({"input": [s(&t)], "format": "mp3", "sample_rate": rate}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.code(), "invalid_input", "{rate}: {e}");
+        assert!(e.to_string().contains("MP3 cannot encode"), "{rate}: {e}");
+    }
+    let out = h
+        .run(
+            "audio.convert",
+            json!({"input": [s(&t)], "format": "mp3", "sample_rate": "48000"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sr(&out.artifacts[0].path), "48000");
+
+    // A high-rate source with the rate kept still encodes, at 48 kHz.
+    let hi = gen(
+        &h,
+        "hi96.wav",
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=1:sample_rate=96000",
+            "-ac",
+            "2",
+        ],
+    );
+    let out = h
+        .run("audio.convert", json!({"input": [s(&hi)], "format": "mp3"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        codec(&out.artifacts[0].path, "audio").as_deref(),
+        Some("mp3")
+    );
+    assert_eq!(sr(&out.artifacts[0].path), "48000");
 }
 
 #[tokio::test]
@@ -347,6 +471,28 @@ async fn visuals_info_tags() {
         .await
         .unwrap();
     assert_eq!(out.artifacts[0].mime, "image/png");
+    let pix = |p: &std::path::Path| {
+        probe_json(p)["streams"][0]["pix_fmt"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    };
+    let out = h
+        .run(
+            "audio.waveform",
+            json!({"input": [s(&t)], "background": "#00000080"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pix(&out.artifacts[0].path), "rgba");
+    let out = h
+        .run(
+            "audio.waveform",
+            json!({"input": [s(&t)], "background": "#000000"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pix(&out.artifacts[0].path), "rgb24");
     let out = h
         .run(
             "audio.spectrogram",
@@ -422,4 +568,122 @@ async fn visuals_info_tags() {
             .unwrap_err();
         assert_eq!(e.code(), "invalid_input");
     }
+}
+
+#[tokio::test]
+async fn compress_m4a_levels_differ_on_low_rate_audio() {
+    let h = harness();
+    need!(h, "audio.compress");
+    // AAC tops out far below 96 kbit/s for 16 kHz mono, so fixed level bitrates collapse.
+    let src = gen(
+        &h,
+        "noise16.wav",
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "anoisesrc=d=3:a=0.3:r=16000",
+            "-ac",
+            "1",
+        ],
+    );
+    let mut sizes = Vec::new();
+    for level in ["light", "balanced", "strong"] {
+        let out = h
+            .run(
+                "audio.compress",
+                json!({"input": [s(&src)], "level": level, "format": "m4a"}),
+            )
+            .await
+            .unwrap();
+        assert!(
+            out.warnings.iter().any(|w| w.contains("AAC uses at most")),
+            "{level}: {:?}",
+            out.warnings
+        );
+        let size = out.artifacts[0].size;
+        std::fs::remove_file(&out.artifacts[0].path).unwrap();
+        sizes.push(size);
+    }
+    assert!(sizes[0] > sizes[1] && sizes[1] > sizes[2], "{sizes:?}");
+
+    // Full-rate stereo keeps the labelled bitrates and needs no warning.
+    let t = tone(&h, "tone.wav");
+    let out = h
+        .run(
+            "audio.compress",
+            json!({"input": [s(&t)], "level": "light", "format": "m4a"}),
+        )
+        .await
+        .unwrap();
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+}
+
+#[tokio::test]
+async fn compress_voice_matches_label() {
+    let tools = dogubako_tools_media::tools();
+    let spec = tools
+        .iter()
+        .find(|t| t.spec().id == "audio.compress")
+        .unwrap()
+        .spec();
+    let level = spec.params.iter().find(|p| p.name == "level").unwrap();
+    let label = serde_json::to_value(level).unwrap()["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["value"] == "voice")
+        .unwrap()["label"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(label.contains("32 kbit/s mono"), "{label}");
+
+    let h = harness();
+    need!(h, "audio.compress");
+    let t = tone(&h, "tone.wav");
+    let out = h
+        .run(
+            "audio.compress",
+            json!({"input": [s(&t)], "level": "voice", "format": "mp3"}),
+        )
+        .await
+        .unwrap();
+    let j = probe_json(&out.artifacts[0].path);
+    assert_eq!(j["streams"][0]["bit_rate"], "32000");
+    assert_eq!(j["streams"][0]["channels"], 1);
+}
+
+#[tokio::test]
+async fn convert_mp3_bitrate_capped_at_320() {
+    let h = harness();
+    need!(h, "audio.convert");
+    let t = tone(&h, "tone.wav");
+    let e = h
+        .run(
+            "audio.convert",
+            json!({"input": [s(&t)], "format": "mp3", "bitrate": 640}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(e.code(), "invalid_input");
+    assert!(e.to_string().contains("320"), "{e}");
+    let out = h
+        .run(
+            "audio.convert",
+            json!({"input": [s(&t)], "format": "mp3", "bitrate": 320}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        probe_json(&out.artifacts[0].path)["streams"][0]["bit_rate"],
+        "320000"
+    );
+    // VBR ignores the fixed bitrate, so a leftover value above 320 is fine.
+    h.run(
+        "audio.convert",
+        json!({"input": [s(&t)], "format": "mp3", "bitrate": 500, "vbr_quality": 2}),
+    )
+    .await
+    .unwrap();
 }

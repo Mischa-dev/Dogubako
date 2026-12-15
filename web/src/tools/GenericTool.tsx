@@ -5,6 +5,7 @@ import { Zap } from 'lucide-react';
 import type { ToolInfo } from '../lib/types';
 import { ParamForm } from '../form/ParamForm';
 import { ResultView } from '../results/ResultView';
+import { StaleNotice } from '../results/Stale';
 import { useToolForm, type ToolForm } from './useToolForm';
 import { RunBar } from './RunBar';
 import { Spinner, cx } from '../components/ui';
@@ -13,18 +14,25 @@ import type { FileItem } from '../lib/schema';
 
 export const MONO_CATEGORIES = new Set(['dev', 'data', 'network']);
 
-/** Ctrl/Cmd+Enter runs; paste of files anywhere on the page goes to the first file param. */
-export function useToolShortcuts(form: ToolForm, enabled = true) {
+/** Ctrl/Cmd+Enter runs (`onRun` when the page records runs its own way); paste of files anywhere on the page goes to the first file param. */
+export function useToolShortcuts(form: ToolForm, enabled = true, onRun?: () => void) {
   const fileParam = form.tool.params.find((p) => p.type === 'file') as (ToolInfo['params'][number] & { type: 'file' }) | undefined;
   const add = useFileAdder((fileParam ?? { name: '', label: '', type: 'file' }) as any, form.setValue);
   const formRef = useRef(form);
   formRef.current = form;
+  const onRunRef = useRef(onRun);
+  onRunRef.current = onRun;
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        // Already handled, or meant for a dialog over the tool (e.g. the command palette).
+        if (e.defaultPrevented || (e.target as Element | null)?.closest?.('[aria-modal="true"]')) return;
         e.preventDefault();
-        if (!formRef.current.job.running && formRef.current.tool.availability.available) void formRef.current.run();
+        const { job, tool } = formRef.current;
+        if ((job.running && !job.live) || !tool.availability.available) return;
+        if (onRunRef.current) onRunRef.current();
+        else void formRef.current.run();
       }
     };
     const onPaste = (e: ClipboardEvent) => {
@@ -65,6 +73,8 @@ export function useLiveRun(form: ToolForm, enabled: boolean, delay = 250) {
   }, [form.values, enabled, form.valid]);
 }
 
+const scrollBehavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
 export function GenericTool({ tool, jobId, head, meta }: { tool: ToolInfo; jobId?: string | null; head?: React.ReactNode; meta?: React.ReactNode }) {
   const form = useToolForm(tool, { jobId });
   const live = tool.ui === 'live';
@@ -82,8 +92,10 @@ export function GenericTool({ tool, jobId, head, meta }: { tool: ToolInfo; jobId
     const s = form.job.job?.status;
     if (!live && s && s !== lastStatus.current && (s === 'succeeded' || s === 'failed')) {
       // With a stage, the result shows next to the original: bring that into view rather than the detail below.
-      const target = stageShown.current ? stageRef.current : resultsRef.current;
-      target?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: stageShown.current ? 'start' : 'nearest' });
+      // A result with no file has nothing to show on the stage, so go to the detail below instead.
+      const onStage = stageShown.current && (s === 'failed' || !!form.job.job?.result?.artifacts?.length);
+      const target = onStage ? stageRef.current : resultsRef.current;
+      target?.scrollIntoView({ behavior: scrollBehavior(), block: onStage ? 'start' : 'nearest' });
     }
     lastStatus.current = s;
   }, [form.job.job?.status, live]);
@@ -104,24 +116,26 @@ export function GenericTool({ tool, jobId, head, meta }: { tool: ToolInfo; jobId
   return (
     <div className={cx('tool-body tool-work', `place-${layout.controls}`, hasStage && 'has-stage', live && 'tool-live')}>
       {hasStage && (
-        <div className="tool-stage" ref={stageRef}>
-          <Stage files={files} job={result} running={form.job.running} live={live} mode={layout.preview} />
+        <div className={cx('tool-stage', form.stale && 'is-stale')} ref={stageRef}>
+          <Stage files={files} job={result} running={form.job.running} live={live} mode={layout.preview} onShowResult={() => resultsRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })} />
         </div>
       )}
       <section className="tool-input tool-controls" aria-label="Settings">
         {head}
         {noParams ? <p className="muted">This tool has no options.</p> : (
-          <ParamForm params={tool.params} values={form.values} errors={form.shownErrors} onChange={form.setValue} mono={mono} />
+          <ParamForm resetKey={form.resetKey} params={tool.params} values={form.values} errors={form.shownErrors} onChange={form.setValue} mono={mono} />
         )}
         <RunBar
           form={form}
-          label={live ? 'Run now' : 'Run'}
+          label={tool.action ?? (live ? 'Run now' : 'Run')}
+          live={live}
           disabled={!available}
-          disabledReason={!available ? 'Unavailable until the missing dependency is installed' : undefined}
+          disabledReason={!available ? (tool.availability.reason ?? 'Unavailable until the missing dependency is installed') : undefined}
         />
         {meta}
       </section>
-      <div className="tool-output" ref={resultsRef} aria-label="Result">
+      <div className={cx('tool-output', form.stale && 'is-stale')} ref={resultsRef} aria-label="Result">
+        <StaleNotice stale={form.stale} />
         {live && !result && (
           <div className="live-placeholder">
             {form.job.running ? <Spinner /> : <Zap size={16} aria-hidden />}

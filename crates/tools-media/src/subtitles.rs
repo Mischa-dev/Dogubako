@@ -33,6 +33,51 @@ pub struct Segment {
     /// escaped literal tag text is not turned back into markup on output.
     #[serde(skip)]
     pub vtt_markup: Option<String>,
+    /// WebVTT cue settings after the end time (`align:start position:10%`).
+    #[serde(skip)]
+    pub vtt_settings: Option<String>,
+    /// The text came from SRT, where `<i>`/`<b>`/`<u>`/`<font>` are
+    /// formatting tags rather than literal text.
+    #[serde(skip)]
+    pub srt_markup: bool,
+}
+
+impl Segment {
+    /// The cue text without inline formatting tags, for plain text, JSON
+    /// and Markdown output.
+    pub fn plain_text(&self) -> String {
+        match &self.vtt_markup {
+            Some(m) => decode_char_refs(&remove_tags(m, |_| true)),
+            None if !self.srt_markup => self.text.clone(),
+            None => remove_tags(&self.text, |t| {
+                let name = t.trim_start_matches('/');
+                let name = name.split([' ', '\t']).next().unwrap_or("");
+                ["i", "b", "u", "s", "font"]
+                    .iter()
+                    .any(|n| n.eq_ignore_ascii_case(name))
+            }),
+        }
+    }
+}
+
+/// Remove `<tag>`s for which `drop` returns true; other text is kept as is.
+fn remove_tags(s: &str, drop: impl Fn(&str) -> bool) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('<') {
+        out.push_str(&rest[..i]);
+        match rest[i + 1..].find(['>', '<']) {
+            Some(j) if rest.as_bytes()[i + 1 + j] == b'>' && drop(&rest[i + 1..i + 1 + j]) => {
+                rest = &rest[i + j + 2..];
+            }
+            _ => {
+                out.push('<');
+                rest = &rest[i + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -71,12 +116,18 @@ fn fmt_time(t: f64, sep: char) -> String {
     )
 }
 
-fn parse_timing(line: &str) -> Option<(f64, f64)> {
+/// Returns (start, end, WebVTT cue settings following the end time).
+fn parse_timing(line: &str) -> Option<(f64, f64, Option<String>)> {
     let (a, b) = line.split_once("-->")?;
     let start = parse_cue_time(a)?;
-    // WebVTT cue settings may follow the end time.
-    let end = parse_cue_time(b.split_whitespace().next()?)?;
-    Some((start, end.max(start)))
+    let mut rest = b.split_whitespace();
+    let end = parse_cue_time(rest.next()?)?;
+    let settings = rest.collect::<Vec<_>>().join(" ");
+    Some((
+        start,
+        end.max(start),
+        Some(settings).filter(|s| !s.is_empty()),
+    ))
 }
 
 fn normalize(s: &str) -> String {
@@ -113,7 +164,7 @@ pub fn parse_srt(input: &str) -> Result<Vec<Segment>, String> {
         let Some(ti) = b.iter().position(|l| l.contains("-->")) else {
             continue;
         };
-        let Some((start, end)) = parse_timing(b[ti]) else {
+        let Some((start, end, _)) = parse_timing(b[ti]) else {
             return Err(format!("invalid timing line: '{}'", b[ti].trim()));
         };
         let text = b[ti + 1..].join("\n").trim().to_string();
@@ -121,6 +172,7 @@ pub fn parse_srt(input: &str) -> Result<Vec<Segment>, String> {
             start,
             end,
             text,
+            srt_markup: true,
             ..Default::default()
         });
     }
@@ -238,7 +290,7 @@ pub fn parse_vtt(input: &str) -> Result<Vec<Segment>, String> {
         let Some(ti) = b.iter().position(|l| l.contains("-->")) else {
             continue;
         };
-        let Some((start, end)) = parse_timing(b[ti]) else {
+        let Some((start, end, settings)) = parse_timing(b[ti]) else {
             return Err(format!("invalid timing line: '{}'", b[ti].trim()));
         };
         let (text, speaker, markup) = strip_vtt_tags(b[ti + 1..].join("\n").trim());
@@ -248,6 +300,7 @@ pub fn parse_vtt(input: &str) -> Result<Vec<Segment>, String> {
             text,
             speaker,
             vtt_markup: Some(markup),
+            vtt_settings: settings,
             ..Default::default()
         });
     }
@@ -394,8 +447,13 @@ pub fn to_vtt(segs: &[Segment]) -> String {
             None if marks[i] => format!("- {esc}"),
             None => esc,
         };
+        let settings = s
+            .vtt_settings
+            .as_deref()
+            .map(|v| format!(" {v}"))
+            .unwrap_or_default();
         out.push_str(&format!(
-            "{}\n{} --> {}\n{}\n\n",
+            "{}\n{} --> {}{settings}\n{}\n\n",
             i + 1,
             fmt_time(s.start, '.'),
             fmt_time(s.end, '.'),
@@ -409,7 +467,8 @@ fn paragraphs(segs: &[Segment]) -> Vec<(f64, Option<String>, String)> {
     let marks = turn_marks(segs);
     let mut out: Vec<(f64, Option<String>, String)> = vec![];
     for (i, s) in segs.iter().enumerate() {
-        let t = s.text.trim();
+        let t = s.plain_text();
+        let t = t.trim();
         if t.is_empty() {
             continue;
         }
@@ -461,9 +520,16 @@ pub fn to_md(segs: &[Segment], title: &str) -> String {
 }
 
 pub fn to_json(segs: &[Segment], extra: Value) -> String {
+    let segs: Vec<Segment> = segs
+        .iter()
+        .map(|s| Segment {
+            text: s.plain_text().trim().to_string(),
+            ..s.clone()
+        })
+        .collect();
     let text = segs
         .iter()
-        .map(|s| s.text.trim())
+        .map(|s| s.text.as_str())
         .filter(|t| !t.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
@@ -623,8 +689,8 @@ fn subtitle_shift() -> Arc<dyn Tool> {
         .keywords(&["sync subtitles", "delay", "offset", "subtitle timing", "resync", "framerate", "srt"])
         .param(ParamSpec::number("offset").label("Offset (seconds, negative = earlier)").range(-86400.0, 86400.0).default_num(0.0))
         .param(ParamSpec::number("factor").label("Speed factor").range(0.1, 10.0).default_num(1.0).describe("Multiply all times (e.g. 1.001 or 25/23.976)").advanced())
-        .param(ParamSpec::number("fps_from").label("Convert from frame rate").range(1.0, 240.0).describe("Sets the factor to fps_from / fps_to").advanced())
-        .param(ParamSpec::number("fps_to").label("…to frame rate").range(1.0, 240.0).advanced())
+        .param(ParamSpec::number("fps_from").label("Convert from frame rate").range(1.0, 240.0).describe("Sets the factor to fps_from / fps_to (give both; replaces the speed factor)").advanced())
+        .param(ParamSpec::number("fps_to").label("…to frame rate").range(1.0, 240.0).describe("Give together with the 'from' frame rate").advanced())
         .param(ParamSpec::text("from_time").placeholder("00:10:00").describe("Only shift cues starting at or after this time").advanced())
         .param(ParamSpec::choice("output_format", &[("same", "Same as input"), ("srt", "SRT"), ("vtt", "WebVTT")]).default_str("same"))
         .text_output("text/plain")
@@ -635,13 +701,32 @@ fn subtitle_shift() -> Arc<dyn Tool> {
             return Err(ToolError::input("the input has no timing to shift"));
         }
         let mut factor = p.num_or("factor", 1.0);
-        if let (Some(a), Some(b)) = (p.opt_num("fps_from"), p.opt_num("fps_to")) {
-            factor = a / b;
+        match (p.opt_num("fps_from"), p.opt_num("fps_to")) {
+            (Some(a), Some(b)) => factor = a / b,
+            (Some(_), None) => {
+                return Err(ToolError::invalid(
+                    "fps_to",
+                    "give the frame rate to convert to as well",
+                ))
+            }
+            (None, Some(_)) => {
+                return Err(ToolError::invalid(
+                    "fps_from",
+                    "give the frame rate to convert from as well",
+                ))
+            }
+            (None, None) => {}
         }
         let from = opt_time(p, "from_time")?.unwrap_or(0.0);
         let offset = p.num_or("offset", 0.0);
         let shifted = shift(&segs, offset, factor, from);
         let dropped = segs.len() - shifted.len();
+        if shifted.is_empty() && !segs.is_empty() {
+            return Err(ToolError::invalid(
+                "offset",
+                format!("all {dropped} cue(s) would move before 0:00, leaving an empty file"),
+            ));
+        }
         let to = match p.str("output_format")? {
             "same" if from_fmt == "vtt" => "vtt",
             "same" if from_fmt == "json" => "json",
@@ -682,6 +767,56 @@ fn sub_codec_for(fmt: &str, src_ext: &str) -> &'static str {
             _ => "srt",
         },
     }
+}
+
+/// Output container for Add Subtitles.
+fn subtitles_format(p: &Params, f: &InputFile) -> ToolResult<String> {
+    Ok(match p.str("format")? {
+        "same" => match same_container(f) {
+            "avi" => "mkv",
+            c => c,
+        },
+        o => o,
+    }
+    .to_string())
+}
+
+fn webm_copy_check(fmt: &str, pr: &Probe) -> ToolResult<()> {
+    match webm_copy_problem(fmt, pr) {
+        Some(msg) => Err(ToolError::invalid("format", msg)),
+        None => Ok(()),
+    }
+}
+
+/// Why the probed streams cannot be stream-copied into WebM, which only
+/// holds VP8/VP9/AV1 video and Opus/Vorbis audio.
+fn webm_copy_problem(fmt: &str, pr: &Probe) -> Option<String> {
+    if fmt != "webm" {
+        return None;
+    }
+    let mut bad: Vec<String> = vec![];
+    for st in pr.streams() {
+        let c = st["codec_name"].as_str().unwrap_or("unknown");
+        let problem = match st["codec_type"].as_str() {
+            Some("video") if !VCodec::from_probe(c).is_some_and(|v| video_ok_in(fmt, v)) => {
+                format!("{c} video (it needs VP8, VP9 or AV1)")
+            }
+            Some("audio") if !audio_copy_ok(fmt, c) => {
+                format!("{c} audio (it needs Opus or Vorbis)")
+            }
+            _ => continue,
+        };
+        if !bad.contains(&problem) {
+            bad.push(problem);
+        }
+    }
+    if bad.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "WebM cannot hold {} without re-encoding, and Add Subtitles does not re-encode; choose MKV or MP4, or convert the video to WebM first",
+        bad.join(" or ")
+    ))
 }
 
 /// Mux subtitle files into a video (stream copy for audio/video).
@@ -751,61 +886,63 @@ fn subtitles_add() -> Arc<dyn Tool> {
         .param(ParamSpec::text("languages").placeholder("eng, deu").describe("ISO 639 language codes, one per subtitle file"))
         .param(ParamSpec::boolean("default_track").default_bool(true).describe("Mark the first added track as default"))
         .param(ParamSpec::choice("format", &[("same", "Same as input (AVI → MKV)"), ("mkv", "MKV"), ("mp4", "MP4"), ("mov", "MOV"), ("webm", "WebM")]).default_str("same"));
-    async_tool(spec, |ctx, p| async move {
-        let f = p.file("input")?.clone();
-        let pr = probe_video(&ctx, &f).await?;
-        let subs = p.files("subtitles").to_vec();
-        let langs: Vec<String> = p
-            .opt_str("languages")
-            .unwrap_or("")
-            .split([',', ' ', ';'])
-            .map(|s| s.trim().to_lowercase())
-            .filter(|s| !s.is_empty())
-            .collect();
-        for l in &langs {
-            if !lang_ok(l) {
-                return Err(ToolError::invalid(
-                    "languages",
-                    format!("'{l}' is not an ISO 639 code like 'en' or 'eng'"),
-                ));
+    checked_tool(
+        spec,
+        |ctx, p| async move {
+            let f = p.file("input")?;
+            let pr = probe_video(&ctx, f).await?;
+            webm_copy_check(&subtitles_format(&p, f)?, &pr)
+        },
+        |ctx, p| async move {
+            let f = p.file("input")?.clone();
+            let pr = probe_video(&ctx, &f).await?;
+            let subs = p.files("subtitles").to_vec();
+            let langs: Vec<String> = p
+                .opt_str("languages")
+                .unwrap_or("")
+                .split([',', ' ', ';'])
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect();
+            for l in &langs {
+                if !lang_ok(l) {
+                    return Err(ToolError::invalid(
+                        "languages",
+                        format!("'{l}' is not an ISO 639 code like 'en' or 'eng'"),
+                    ));
+                }
             }
-        }
-        let fmt = match p.str("format")? {
-            "same" => match same_container(&f) {
-                "avi" => "mkv",
-                c => c,
-            },
-            o => o,
-        }
-        .to_string();
-        // validate subtitle files by parsing text formats
-        let mut list = vec![];
-        for (k, s) in subs.iter().enumerate() {
-            let ext = s.extension();
-            if matches!(ext.as_str(), "srt" | "vtt") {
-                let text = String::from_utf8_lossy(&std::fs::read(&s.path)?).to_string();
-                parse_any(&text, &ext)
-                    .map_err(|e| ToolError::invalid("subtitles", format!("{}: {e}", s.name)))?;
+            let fmt = subtitles_format(&p, &f)?;
+            webm_copy_check(&fmt, &pr)?;
+            // validate subtitle files by parsing text formats
+            let mut list = vec![];
+            for (k, s) in subs.iter().enumerate() {
+                let ext = s.extension();
+                if matches!(ext.as_str(), "srt" | "vtt") {
+                    let text = String::from_utf8_lossy(&std::fs::read(&s.path)?).to_string();
+                    parse_any(&text, &ext)
+                        .map_err(|e| ToolError::invalid("subtitles", format!("{}: {e}", s.name)))?;
+                }
+                list.push((s.path.clone(), langs.get(k).cloned()));
             }
-            list.push((s.path.clone(), langs.get(k).cloned()));
-        }
-        let out = out_path(&ctx, &f, "subtitled", &fmt);
-        mux_subtitles(
-            &ctx,
-            &f.path,
-            &pr,
-            &list,
-            &fmt,
-            p.bool("default_track"),
-            &out,
-            (0.0, 1.0),
-        )
-        .await?;
-        let npr = probe(&ctx, &out).await?;
-        let tracks: Vec<Value> = npr.subtitle_streams().iter().map(|s| json!({"index": s["index"], "codec": s["codec_name"], "language": s["tags"]["language"]})).collect();
-        Ok(ToolOutput::files(vec![ctx.artifact(&out)?])
-            .with_data(json!({"subtitle_tracks": tracks})))
-    })
+            let out = out_path(&ctx, &f, "subtitled", &fmt);
+            mux_subtitles(
+                &ctx,
+                &f.path,
+                &pr,
+                &list,
+                &fmt,
+                p.bool("default_track"),
+                &out,
+                (0.0, 1.0),
+            )
+            .await?;
+            let npr = probe(&ctx, &out).await?;
+            let tracks: Vec<Value> = npr.subtitle_streams().iter().map(|s| json!({"index": s["index"], "codec": s["codec_name"], "language": s["tags"]["language"]})).collect();
+            Ok(ToolOutput::files(vec![ctx.artifact(&out)?])
+                .with_data(json!({"subtitle_tracks": tracks})))
+        },
+    )
 }
 
 fn subtitles_remove() -> Arc<dyn Tool> {
@@ -911,7 +1048,7 @@ pub(crate) async fn burn_subtitles(
     let ext = out_ext_hint.unwrap_or(re.ext);
     let out = out_path(ctx, f, "burned", ext);
     let mut ff = Ff::new().input(&f.path).cwd(&dir);
-    let bitmap_stream = stream.and_then(|k| {
+    let bitmap_stream = stream.filter(|_| sub_file.is_none()).and_then(|k| {
         let s = pr
             .subtitle_streams()
             .get(k)
@@ -1044,7 +1181,7 @@ fn subtitles_burn() -> Arc<dyn Tool> {
             .keywords(&["hardsub", "hard subtitles", "open captions", "burn subtitles", "render captions"])
             .param(video_input(true))
             .param(ParamSpec::file("subtitles").accept(SUB_ACCEPT))
-            .param(ParamSpec::integer("stream").range(0.0, 99.0).describe("…or burn this embedded subtitle track (0 = first)")),
+            .param(ParamSpec::integer("stream").range(0.0, 99.0).describe("…or burn this embedded subtitle track (0 = first; ignored when a subtitle file is chosen)")),
         None,
     )
     .param(ParamSpec::boolean("override_ass_style").describe("Apply the style options to ASS files too").advanced())
@@ -1068,6 +1205,12 @@ fn subtitles_burn() -> Arc<dyn Tool> {
         }
         let style = burn_style(&p);
         let mut rep = Report::files(&[]);
+        if let (Some(s), Some(k)) = (&sub, stream) {
+            rep.warnings.push(format!(
+                "burned '{}'; the embedded track number ({k}) only applies without a subtitle file",
+                s.name
+            ));
+        }
         for (i, f) in files.iter().enumerate() {
             let pr = probe_video(&ctx, f).await?;
             let out = burn_subtitles(
@@ -1104,13 +1247,25 @@ fn subtitles_extract() -> Arc<dyn Tool> {
         let mut artifacts = vec![];
         let mut warnings = vec![];
         let mut tracks = vec![];
+        let want = if p.bool("list_only") {
+            None
+        } else {
+            p.opt_int("track").map(|t| t as usize)
+        };
+        let mut max_tracks = 0;
         for (i, f) in files.iter().enumerate() {
             let pr = probe_video(&ctx, f).await?;
             let subs = pr.subtitle_streams();
+            let n = subs.len();
+            max_tracks = max_tracks.max(n);
             if subs.is_empty() {
                 warnings.push(format!("{}: no subtitle tracks", f.name));
+            } else if let Some(t) = want.filter(|&t| t >= n) {
+                warnings.push(format!(
+                    "{}: no subtitle track {t} (the video has {n})",
+                    f.name
+                ));
             }
-            let n = subs.len();
             for (k, s) in subs.iter().enumerate() {
                 let codec = s["codec_name"].as_str().unwrap_or("?").to_string();
                 let lang = s["tags"]["language"].as_str().unwrap_or("und").to_string();
@@ -1187,6 +1342,16 @@ fn subtitles_extract() -> Arc<dyn Tool> {
                 tracks.push(json!({"file": f.name, "track": k, "codec": codec, "language": lang, "title": title, "bitmap": bitmap, "output": file_name}));
             }
         }
+        if let Some(t) = want.filter(|&t| t >= max_tracks) {
+            return Err(ToolError::invalid(
+                "track",
+                if files.len() == 1 {
+                    format!("no subtitle track {t}: the video has {max_tracks} subtitle track(s) (0 = first)")
+                } else {
+                    format!("no subtitle track {t}: the videos have at most {max_tracks} subtitle track(s) (0 = first)")
+                },
+            ));
+        }
         let mut o = ToolOutput::files(artifacts).with_data(json!({"tracks": tracks, "table": {"columns": ["Video", "Track", "Codec", "Language", "Title", "Type", "Output"], "rows": rows}}));
         o.warnings = warnings;
         Ok(o)
@@ -1247,7 +1412,7 @@ mod tests {
         assert_eq!(s[1].start, 3.5);
         let out = to_vtt(&s);
         assert!(out
-            .starts_with("WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n<v Alice>Hi &amp; welcome"));
+            .starts_with("WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000 align:start position:10%\n<v Alice>Hi &amp; welcome"));
         assert_eq!(parse_vtt(&out).unwrap(), s);
         assert!(parse_vtt("1\n00:00:01,000 --> 00:00:02,000\nx").is_err());
         // Cue identifiers that merely start with a block keyword are cues;
@@ -1295,6 +1460,40 @@ mod tests {
         assert_eq!(parse_cue_time("00:01:02,500"), Some(62.5));
         assert_eq!(parse_cue_time("abc"), None);
         assert_eq!(parse_cue_time("-1:00"), None);
+    }
+
+    #[test]
+    fn vtt_settings_and_markup() {
+        let v = "WEBVTT\n\n00:01.000 --> 00:02.000 align:start position:10%  line:0\n<b>Bold</b> &lt;b&gt;kept&lt;/b&gt; <i>it</i>\n\n00:03.000 --> 00:04.000\nplain\n";
+        let s = parse_vtt(v).unwrap();
+        assert_eq!(
+            s[0].vtt_settings.as_deref(),
+            Some("align:start position:10% line:0")
+        );
+        assert_eq!(s[0].plain_text(), "Bold <b>kept</b> it");
+        let out = to_vtt(&s);
+        assert!(
+            out.contains(
+                "00:00:01.000 --> 00:00:02.000 align:start position:10% line:0\n<b>Bold</b>"
+            ),
+            "{out}"
+        );
+        assert!(
+            out.contains("00:00:03.000 --> 00:00:04.000\nplain"),
+            "{out}"
+        );
+        assert_eq!(parse_vtt(&out).unwrap(), s);
+        assert_eq!(to_txt(&s), "Bold <b>kept</b> it plain\n");
+        assert!(!to_md(&s, "T").contains("<i>"));
+        let j: Value = serde_json::from_str(&to_json(&s, json!({}))).unwrap();
+        assert_eq!(j["segments"][0]["text"], "Bold <b>kept</b> it");
+        // SRT formatting tags are dropped from plain output too.
+        let s = parse_srt(
+            "1\n00:00:01,000 --> 00:00:02,000\n<B>Hi</B> <font color=\"red\">there</font> a<b\n",
+        )
+        .unwrap();
+        assert_eq!(s[0].plain_text(), "Hi there a<b");
+        assert!(to_srt(&s).contains("<B>Hi</B>"));
     }
 
     #[test]

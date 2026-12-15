@@ -36,6 +36,7 @@ Sizes are real numbers from the current lock (macOS, Apple silicon).
 | whisper.cpp | on-demand | v1.7.6 | ~3 MB | ~5 MB | Speech tools need a model download first anyway |
 | LibreOffice | system | | | ~700 MB | Too big for now; detected if installed |
 | Piper | system | | | | Last native release's macOS build is broken (below) |
+| yt-dlp | system | | | | Video sites change often; users keep it current with their package manager or `yt-dlp -U` |
 | rembg | system | | | | Python app, not relocatable; better replaced by an in-process model |
 | libvips | dropped | | | | No tool uses it |
 
@@ -141,9 +142,11 @@ output is unsigned there and only runs after signing on a Mac.
 ## Homelab
 
 The Docker image bakes **every** engine in, installed from a fixed Debian
-snapshot at exact versions (`docker-packages.txt`), plus whisper.cpp (pinned
-tag) and Piper (checksum-pinned release). LibreOffice is opt-in
-(`DOGUBAKO_WITH_OFFICE=1`, about 500 MB). The same engines as the desktop, from
+snapshot at exact versions (`docker-packages-<arch>.txt`, one list per
+architecture because the dependency closure differs), plus whisper.cpp (pinned
+tag) and Piper (checksum-pinned release). LibreOffice and rembg are opt-in
+(`DOGUBAKO_WITH_OFFICE=1`, about 500 MB; `DOGUBAKO_WITH_REMBG=1`, about 600 MB,
+from PyPI at the versions in `rembg-requirements.txt`). The same engines as the desktop, from
 Debian's builds.
 
 Why not the on-demand flow on a server:
@@ -156,7 +159,8 @@ Why not the on-demand flow on a server:
 * The desktop packs are macOS binaries; Debian already builds, patches and
   ships these engines for Linux.
 
-Bump the snapshot in `engines.toml`, run `docker-lock.py`, rebuild, check
+Bump the snapshot in `engines.toml`, run `docker-lock.py` (it needs QEMU for
+the architecture you are not on, or run `--arch` on each), rebuild, check
 `docker run --rm dogubako deps`, commit. Pinning trades automatic security
 updates for reproducibility, so bump it regularly (monthly is a good default).
 

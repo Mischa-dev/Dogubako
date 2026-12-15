@@ -8,6 +8,7 @@ use crate::subtitles::{
 };
 use dogubako_core::models::{ModelSpec, KNOWN_MODELS};
 use dogubako_core::prelude::*;
+use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -138,7 +139,7 @@ const AUTO_ORDER: &[&str] = &[
 ];
 const TDRZ: &str = "whisper-small.en-tdrz";
 
-fn model_param() -> ParamSpec {
+pub(crate) fn model_param() -> ParamSpec {
     let mut opts: Vec<(&str, &str)> = vec![("auto", "Best installed")];
     opts.extend(
         KNOWN_MODELS
@@ -174,6 +175,15 @@ fn parse_language(p: &Params) -> ToolResult<String> {
 }
 
 /// Pick the whisper model to use.
+/// Speaker turn detection always runs on the tinydiarize model; say so
+/// unless that is what was picked.
+fn tdrz_note(tdrz: bool, choice: &str) -> Option<String> {
+    (tdrz && choice != TDRZ).then(|| {
+        let picked = if choice == "auto" { "the automatic choice".to_string() } else { format!("'{choice}'") };
+        format!("speaker turns need the '{TDRZ}' model (English only), so it was used instead of {picked}")
+    })
+}
+
 fn select_model(
     ctx: &ToolContext,
     choice: &str,
@@ -189,6 +199,7 @@ fn select_model(
                 message: format!(
                     "speaker turn detection needs the '{TDRZ}' model (Whisper small + tinydiarize)"
                 ),
+                model: Some(TDRZ.into()),
             })?;
         return Ok((m, ctx.models().path(m.id).unwrap()));
     }
@@ -199,6 +210,7 @@ fn select_model(
                 .find(|m| m.id == choice)
                 .ok_or_else(|| ToolError::MissingModel {
                     message: format!("model '{choice}' is not installed"),
+                    model: Some(choice.into()),
                 })?;
         return Ok((m, ctx.models().path(m.id).unwrap()));
     }
@@ -210,11 +222,12 @@ fn select_model(
         .find_map(|id| installed.iter().find(|m| m.id == *id))
         .ok_or_else(|| ToolError::MissingModel {
             message: "no Whisper model is installed".into(),
+            model: dogubako_core::models::recommended_model("whisper").map(|m| m.id.to_string()),
         })?;
     Ok((pick, ctx.models().path(pick.id).unwrap()))
 }
 
-fn default_threads() -> i64 {
+pub(crate) fn default_threads() -> i64 {
     std::thread::available_parallelism()
         .map(|n| n.get() as i64)
         .unwrap_or(4)
@@ -364,6 +377,9 @@ pub async fn run_whisper(
     }
     let (model, model_path) = select_model(ctx, &o.model, &o.language, tdrz)?;
     res.model = model.id.to_string();
+    if let Some(note) = tdrz_note(tdrz, &o.model) {
+        res.warnings.push(note);
+    }
     if model.languages == "en" && o.language != "en" && o.language != "auto" {
         res.warnings.push(format!(
             "{} is English-only; the language setting is ignored",
@@ -446,9 +462,77 @@ pub async fn run_whisper(
         .filter(|s| !s.text.trim().is_empty())
         .collect();
     res.words = words;
+    if let Some(d) = pr.duration().filter(|d| *d > 0.0) {
+        clamp_to_duration(&mut res.segments, &mut res.words, d);
+    }
+    if o.translate {
+        strip_stray_quotes(&mut res.segments, &mut res.words);
+    }
     res.language = detected.lock().unwrap().clone().or(lang);
     let _ = std::fs::remove_file(&wav);
     Ok(res)
+}
+
+/// whisper.cpp works on 30 s windows, so the last segment of a short clip
+/// can end at 0:30; keep cue and word times within the media duration.
+pub fn clamp_to_duration(segs: &mut Vec<Segment>, words: &mut Vec<Value>, duration: f64) {
+    segs.retain(|s| s.start < duration);
+    for s in segs.iter_mut() {
+        s.end = s.end.min(duration);
+    }
+    words.retain(|w| w["start"].as_f64().is_none_or(|t| t < duration));
+    for w in words.iter_mut() {
+        if w["end"].as_f64().is_some_and(|e| e > duration) {
+            w["end"] = json!(duration);
+        }
+    }
+}
+
+/// Whisper's translate task often wraps its English output in quotation
+/// marks it never balances. Drop the only quote of the transcript when it
+/// opens it, and a pair that only wraps the whole transcript, from the cues
+/// and the matching words. Any other quotes are left alone.
+pub fn strip_stray_quotes(segs: &mut [Segment], words: &mut [Value]) {
+    let is_q = |c: char| matches!(c, '"' | '\u{201c}' | '\u{201d}');
+    let count: usize = segs
+        .iter()
+        .map(|s| s.text.chars().filter(|c| is_q(*c)).count())
+        .sum();
+    let Some(first) = segs.iter().position(|s| !s.text.trim().is_empty()) else {
+        return;
+    };
+    let last = segs
+        .iter()
+        .rposition(|s| !s.text.trim().is_empty())
+        .unwrap_or(first);
+    let starts = segs[first].text.trim_start().starts_with(is_q);
+    let ends = segs[last].text.trim_end().ends_with(is_q);
+    let strip_start = |t: &str| {
+        t.trim_start()
+            .trim_start_matches(is_q)
+            .trim_start()
+            .to_string()
+    };
+    let strip_end = |t: &str| t.trim_end().trim_end_matches(is_q).trim_end().to_string();
+    let wraps =
+        count == 2 && ends && (first != last || segs[first].text.trim().chars().count() > 1);
+    if !starts || !(count == 1 || wraps) {
+        return;
+    }
+    segs[first].text = strip_start(&segs[first].text);
+    if let Some(w) = words.first_mut() {
+        if let Some(t) = w["text"].as_str().filter(|t| t.starts_with(is_q)) {
+            w["text"] = json!(strip_start(t));
+        }
+    }
+    if wraps {
+        segs[last].text = strip_end(&segs[last].text);
+        if let Some(w) = words.last_mut() {
+            if let Some(t) = w["text"].as_str().filter(|t| t.ends_with(is_q)) {
+                w["text"] = json!(strip_end(t));
+            }
+        }
+    }
 }
 
 /// `auto-detected language: en (p = 0.97)` → ("en", 0.97)
@@ -465,7 +549,8 @@ pub fn parse_detected(line: &str) -> Option<(String, f64)> {
 }
 
 fn whisper_params(spec: ToolSpec) -> ToolSpec {
-    spec.param(model_param())
+    spec.optional_model("whisper-vad")
+        .param(model_param())
         .param(language_param())
         .param(ParamSpec::boolean("translate").describe("Translate the speech to English"))
         .param(
@@ -510,7 +595,7 @@ fn transcribe() -> Arc<dyn Tool> {
             .param(ParamSpec::multi_choice("formats", &[("txt", "Text"), ("srt", "SRT"), ("vtt", "WebVTT"), ("json", "JSON"), ("md", "Markdown")]).default_value(json!(["txt", "srt"]))),
     )
     .param(ParamSpec::boolean("word_timestamps").describe("Include per-word timings in the JSON / data").advanced())
-    .param(ParamSpec::choice("diarize", &[("none", "Off"), ("tinydiarize", "Speaker turns (tinydiarize model)"), ("stereo", "Stereo: one speaker per channel")]).default_str("none").advanced())
+    .param(ParamSpec::choice("diarize", &[("none", "Off"), ("tinydiarize", "Speaker turns (uses whisper-small.en-tdrz)"), ("stereo", "Stereo: one speaker per channel")]).default_str("none").advanced())
     .text_output("text/plain");
     async_tool(spec, |ctx, p| async move {
         let o = WhisperOpts::from_params(&p)?;
@@ -681,11 +766,11 @@ fn subtitles() -> Arc<dyn Tool> {
                     l
                 }
             });
-            let suffix = lang.as_deref().map(|l| format!(".{l}")).unwrap_or_default();
+            let sub_stem = subtitle_stem(&stem, lang.as_deref());
             let mut first_sub = None;
             for fmt in fmts {
                 let (body, ext, _) = format_segments(&r.segments, fmt, "");
-                let a = ctx.write_output(&format!("{stem}{suffix}.{ext}"), body.as_bytes())?;
+                let a = ctx.write_output(&format!("{sub_stem}.{ext}"), body.as_bytes())?;
                 if first_sub.is_none() {
                     first_sub = Some(a.path.clone());
                 }
@@ -746,6 +831,21 @@ fn subtitles() -> Arc<dyn Tool> {
 }
 
 /// ISO 639-1 → 639-2 (as used in MKV/MP4 language tags) for common languages.
+/// Subtitle file stem: `{stem}.{lang}` (the tag players read), unless the
+/// stem already ends with that tag, as with subtitles made from subtitle output.
+pub fn subtitle_stem(stem: &str, lang: Option<&str>) -> String {
+    match lang {
+        Some(l)
+            if !stem
+                .to_lowercase()
+                .ends_with(&format!(".{}", l.to_lowercase())) =>
+        {
+            format!("{stem}.{l}")
+        }
+        _ => stem.to_string(),
+    }
+}
+
 fn iso639_2(code: &str) -> &str {
     match code {
         "en" => "eng",
@@ -816,6 +916,8 @@ fn tts() -> Arc<dyn Tool> {
                 .copied()
                 .ok_or_else(|| ToolError::MissingModel {
                     message: "no Piper voice is installed".into(),
+                    model: dogubako_core::models::recommended_model("piper")
+                        .map(|m| m.id.to_string()),
                 })?,
             id => installed
                 .iter()
@@ -823,6 +925,7 @@ fn tts() -> Arc<dyn Tool> {
                 .find(|m| m.id == id)
                 .ok_or_else(|| ToolError::MissingModel {
                     message: format!("voice '{id}' is not installed"),
+                    model: Some(id.into()),
                 })?,
         };
         let model = ctx
@@ -830,6 +933,7 @@ fn tts() -> Arc<dyn Tool> {
             .path(voice.id)
             .ok_or_else(|| ToolError::MissingModel {
                 message: format!("voice '{}' is not installed", voice.id),
+                model: Some(voice.id.into()),
             })?;
         let config = voice
             .extra
@@ -838,31 +942,62 @@ fn tts() -> Arc<dyn Tool> {
             .unwrap_or_else(|| PathBuf::from(format!("{}.json", model.to_string_lossy())));
         let wav = ctx.temp_path("tts.wav");
         let speed = p.num_or("speed", 1.0);
+        let sample_rate = std::fs::read(&config)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|c| c["audio"]["sample_rate"].as_u64())
+            .unwrap_or(22_050) as u32;
         ctx.message(format!("Synthesizing with {}", voice.name));
-        let mut cmd = ctx
-            .command("piper")?
-            .arg("-m")
-            .arg(&model)
-            .arg("-c")
-            .arg(&config)
-            .arg("-f")
-            .arg(arg_path(&wav))
-            .args([
-                "--length-scale",
-                &format!("{:.4}", 1.0 / speed),
-                "--sentence-silence",
-                &format!("{:.3}", p.num_or("sentence_pause", 0.2)),
-            ])
-            .readable(ctx.models_dir())
-            .stdin(text.replace("\r\n", "\n").into_bytes());
-        if let Some(s) = p.opt_int("speaker") {
-            cmd = cmd.args(["-s", &s.to_string()]);
+        // Raw mode synthesizes each stdin line on its own (file mode joins
+        // them into one utterance), so short lines keep Piper's memory bounded.
+        let pause = p.num_or("sentence_pause", 0.2);
+        let max_sentences = if pause > 0.0 {
+            ((PIPER_MAX_PAUSE_SECS / pause) as usize).max(1)
+        } else {
+            usize::MAX
+        };
+        let batches = piper_batches(
+            &piper_lines(&text, PIPER_MAX_LINE),
+            PIPER_MAX_BATCH,
+            max_sentences,
+        );
+        let mut out = std::fs::File::create(&wav)?;
+        out.write_all(&wav_header(sample_rate, 0))?;
+        let mut pcm_len = 0usize;
+        for (i, batch) in batches.iter().enumerate() {
+            ctx.progress(
+                0.8 * i as f32 / batches.len() as f32,
+                format!("Synthesizing ({}/{})", i + 1, batches.len()),
+            );
+            let mut cmd = ctx
+                .command("piper")?
+                .arg("-m")
+                .arg(&model)
+                .arg("-c")
+                .arg(&config)
+                .arg("--output-raw")
+                .args([
+                    "--length-scale",
+                    &format!("{:.4}", 1.0 / speed),
+                    "--sentence-silence",
+                    &format!("{:.3}", pause),
+                ])
+                .readable(ctx.models_dir())
+                .stdin(batch.clone().into_bytes());
+            if let Some(s) = p.opt_int("speaker") {
+                cmd = cmd.args(["-s", &s.to_string()]);
+            }
+            let pcm = cmd.run().await?.stdout;
+            out.write_all(&pcm)?;
+            pcm_len += pcm.len();
         }
-        cmd.run().await?;
-        if !wav.is_file() {
+        if pcm_len == 0 {
             return Err(ToolError::failed("piper produced no audio"));
         }
-        let duration = wav_duration(&wav);
+        out.seek(SeekFrom::Start(0))?;
+        out.write_all(&wav_header(sample_rate, pcm_len))?;
+        drop(out);
+        let duration = Some(pcm_len as f64 / (sample_rate as f64 * 2.0));
         let fmt = p.str("format")?;
         let base = text
             .split_whitespace()
@@ -900,6 +1035,98 @@ fn tts() -> Arc<dyn Tool> {
     })
 }
 
+/// Longest line handed to Piper. Piper runs one inference per sentence, and a
+/// long run without sentence breaks grows its memory quadratically (about
+/// 4 GB at 4,000 characters) until onnxruntime aborts or the process is killed.
+const PIPER_MAX_LINE: usize = 400;
+/// Characters per Piper process, which keeps its raw audio on stdout well
+/// under the output limit even at the slowest speed.
+const PIPER_MAX_BATCH: usize = 2_000;
+/// Seconds of sentence-pause silence per Piper process. Raw mode adds the pause
+/// after every sentence of every line, so many short lines with a long pause
+/// would otherwise overflow stdout.
+const PIPER_MAX_PAUSE_SECS: f64 = 300.0;
+
+/// Upper bound on the sentences Piper sees in a line (each gets a pause).
+fn piper_sentences(line: &str) -> usize {
+    1 + line
+        .chars()
+        .filter(|c| matches!(c, '.' | '!' | '?' | '…' | '。' | '！' | '？'))
+        .count()
+}
+
+/// Groups lines into stdin batches of at most `max_chars` characters and
+/// `max_sentences` sentences (a line over either gets a batch of its own).
+fn piper_batches(lines: &str, max_chars: usize, max_sentences: usize) -> Vec<String> {
+    let mut out: Vec<(String, usize, usize)> = Vec::new();
+    for line in lines.lines().filter(|l| !l.trim().is_empty()) {
+        let (chars, sentences) = (line.chars().count(), piper_sentences(line));
+        match out.last_mut() {
+            Some((b, c, s)) if *c + 1 + chars <= max_chars && *s + sentences <= max_sentences => {
+                b.push('\n');
+                b.push_str(line);
+                *c += 1 + chars;
+                *s += sentences;
+            }
+            _ => out.push((line.to_string(), chars, sentences)),
+        }
+    }
+    out.into_iter().map(|(b, _, _)| b).collect()
+}
+
+/// The header of a 16-bit mono PCM WAV holding `pcm_len` bytes of audio.
+fn wav_header(sample_rate: u32, pcm_len: usize) -> Vec<u8> {
+    let mut b = Vec::with_capacity(44);
+    b.extend(b"RIFF");
+    b.extend((36 + pcm_len as u32).to_le_bytes());
+    b.extend(b"WAVEfmt ");
+    b.extend(16u32.to_le_bytes());
+    b.extend([1, 0, 1, 0]);
+    b.extend(sample_rate.to_le_bytes());
+    b.extend((sample_rate * 2).to_le_bytes());
+    b.extend([2, 0, 16, 0]);
+    b.extend(b"data");
+    b.extend((pcm_len as u32).to_le_bytes());
+    b
+}
+
+/// Text for Piper's stdin: one utterance per line, each at most `max` characters,
+/// broken after a sentence end, else after a comma-like pause, else at a space,
+/// else mid-word.
+fn piper_lines(text: &str, max: usize) -> String {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let mut rest = line.trim();
+        while rest.chars().count() > max {
+            let head: String = rest.chars().take(max).collect();
+            let after = |set: &[char]| {
+                head.char_indices()
+                    .filter(|&(i, c)| {
+                        set.contains(&c)
+                            && head[i + c.len_utf8()..].starts_with(char::is_whitespace)
+                    })
+                    .map(|(i, c)| i + c.len_utf8())
+                    .next_back()
+            };
+            let cut = after(&['.', '!', '?', '…'])
+                .or_else(|| {
+                    head.char_indices()
+                        .filter(|&(_, c)| matches!(c, '。' | '！' | '？'))
+                        .map(|(i, c)| i + c.len_utf8())
+                        .next_back()
+                })
+                .or_else(|| after(&[',', ';', ':', '—', '–', ')']))
+                .or_else(|| head.rfind(char::is_whitespace))
+                .filter(|&i| i > 0)
+                .unwrap_or(head.len());
+            out.push(rest[..cut].trim_end());
+            rest = rest[cut..].trim_start();
+        }
+        out.push(rest);
+    }
+    out.join("\n")
+}
+
 /// Duration of a PCM WAV file from its header.
 pub fn wav_duration(path: &Path) -> Option<f64> {
     let b = std::fs::read(path).ok()?;
@@ -930,7 +1157,53 @@ pub fn wav_duration(path: &Path) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn subtitle_stem_adds_language_tag_once() {
+        assert_eq!(subtitle_stem("speech_en", Some("en")), "speech_en.en");
+        assert_eq!(subtitle_stem("speech_en.en", Some("en")), "speech_en.en");
+        assert_eq!(subtitle_stem("talk.EN", Some("en")), "talk.EN");
+        assert_eq!(subtitle_stem("talk", None), "talk");
+    }
+
     use super::*;
+
+    #[test]
+    fn piper_lines_stay_short_and_keep_text() {
+        let words = "word ".repeat(40_000);
+        let solid = "a".repeat(1_000);
+        let prose = "The quick brown fox jumps over the lazy dog. ".repeat(50);
+        let cjk = "这是一个句子。".repeat(100);
+        for text in [words.as_str(), solid.as_str(), prose.as_str(), cjk.as_str()] {
+            let out = piper_lines(text, 400);
+            assert!(out.lines().all(|l| l.chars().count() <= 400), "{text:.20}");
+            let squash = |s: &str| s.split_whitespace().collect::<String>();
+            assert_eq!(squash(&out), squash(text));
+        }
+        assert!(piper_lines(&prose, 400)
+            .lines()
+            .all(|l| l.ends_with("dog.")));
+        assert!(piper_lines(&cjk, 400).lines().all(|l| l.ends_with('。')));
+        assert_eq!(piper_lines("Hi.\r\nThere.", 400), "Hi.\nThere.");
+        assert_eq!(piper_lines("a, b c", 4), "a,\nb c");
+    }
+
+    #[test]
+    fn piper_batches_group_lines() {
+        let b = piper_batches("aa\nbb\n\ncc\ndddddd", 5, usize::MAX);
+        assert_eq!(b, ["aa\nbb", "cc", "dddddd"]);
+        let b = piper_batches("a\nb. c\nd\ne", 100, 3);
+        assert_eq!(b, ["a\nb. c", "d\ne"]);
+        let a = vec!["a"; 400].join("\n");
+        assert_eq!(piper_batches(&a, PIPER_MAX_BATCH, 60).len(), 7);
+        let mut w = wav_header(16000, 16000);
+        w.extend([0u8; 16000]);
+        let dir = std::env::temp_dir().join(format!("dgb-tts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.wav");
+        std::fs::write(&p, w).unwrap();
+        assert_eq!(wav_duration(&p), Some(0.5));
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn detected_line() {
@@ -939,6 +1212,15 @@ mod tests {
             Some(("de".into(), 0.912345))
         );
         assert_eq!(parse_detected("nothing"), None);
+    }
+
+    #[test]
+    fn tinydiarize_discloses_model_swap() {
+        assert_eq!(tdrz_note(false, "auto"), None);
+        assert_eq!(tdrz_note(true, TDRZ), None);
+        assert!(tdrz_note(true, "auto").unwrap().contains(TDRZ));
+        let n = tdrz_note(true, "whisper-base").unwrap();
+        assert!(n.contains(TDRZ) && n.contains("'whisper-base'"), "{n}");
     }
 
     #[test]
@@ -959,7 +1241,7 @@ mod tests {
     }
 
     #[test]
-    fn wav_header() {
+    fn wav_duration_reads_header() {
         let dir = std::env::temp_dir().join(format!("dgb-wav-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("a.wav");
@@ -975,6 +1257,79 @@ mod tests {
         std::fs::write(&p, b).unwrap();
         assert_eq!(wav_duration(&p), Some(0.5));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn seg(start: f64, end: f64, text: &str) -> Segment {
+        Segment {
+            start,
+            end,
+            text: text.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn short_clip_cues_end_within_duration() {
+        let mut segs = vec![
+            seg(0.0, 2.3, "Hello."),
+            seg(2.3, 30.0, "Bye."),
+            seg(31.0, 32.0, "x"),
+        ];
+        let mut words = vec![
+            json!({"text": "Bye.", "start": 2.3, "end": 30.0}),
+            json!({"text": "x", "start": 31.0, "end": 32.0}),
+        ];
+        clamp_to_duration(&mut segs, &mut words, 3.3);
+        assert_eq!(segs.len(), 2);
+        assert_eq!(segs[1].end, 3.3);
+        assert_eq!(words.len(), 1);
+        assert_eq!(words[0]["end"], 3.3);
+    }
+
+    #[test]
+    fn translate_stray_quotes() {
+        let texts = |s: &[Segment]| s.iter().map(|x| x.text.clone()).collect::<Vec<_>>();
+        let mut s = vec![
+            seg(0.0, 1.0, "\"Hello there."),
+            seg(1.0, 2.0, "How are you?"),
+        ];
+        strip_stray_quotes(&mut s, &mut []);
+        assert_eq!(texts(&s), ["Hello there.", "How are you?"]);
+        let mut s = vec![
+            seg(0.0, 1.0, "\"Hello there."),
+            seg(1.0, 2.0, "How are you?\""),
+        ];
+        strip_stray_quotes(&mut s, &mut []);
+        assert_eq!(texts(&s), ["Hello there.", "How are you?"]);
+        // A quote that is part of the text stays.
+        let mut s = vec![
+            seg(0.0, 1.0, "\"The cloud\" is tested."),
+            seg(1.0, 2.0, "He said \"hi\"."),
+        ];
+        strip_stray_quotes(&mut s, &mut []);
+        assert_eq!(texts(&s), ["\"The cloud\" is tested.", "He said \"hi\"."]);
+        let mut s = vec![seg(0.0, 1.0, "Plain text.")];
+        strip_stray_quotes(&mut s, &mut []);
+        assert_eq!(texts(&s), ["Plain text."]);
+        // With an unmatched quote later on, the first quote may be a real one.
+        let mut s = vec![
+            seg(0.0, 1.0, "\"Hello\" she said."),
+            seg(1.0, 2.0, "Then \"wait"),
+        ];
+        strip_stray_quotes(&mut s, &mut []);
+        assert_eq!(texts(&s), ["\"Hello\" she said.", "Then \"wait"]);
+        // Words lose the same quotes as the cues.
+        let mut s = vec![seg(0.0, 1.0, "\"Hello there.\"")];
+        let mut w = vec![
+            json!({"text": "\"Hello", "start": 0.0, "end": 0.5}),
+            json!({"text": "there.\"", "start": 0.5, "end": 1.0}),
+        ];
+        strip_stray_quotes(&mut s, &mut w);
+        assert_eq!(texts(&s), ["Hello there."]);
+        assert_eq!(
+            (w[0]["text"].as_str(), w[1]["text"].as_str()),
+            (Some("Hello"), Some("there."))
+        );
     }
 
     #[test]

@@ -18,6 +18,11 @@ pub struct TestHarness {
 
 impl TestHarness {
     pub fn new(tools: Vec<Arc<dyn Tool>>) -> Self {
+        Self::with_bin_dirs(tools, vec![])
+    }
+
+    /// Like [`TestHarness::new`], finding dependencies in `bin_dirs` first.
+    pub fn with_bin_dirs(tools: Vec<Arc<dyn Tool>>, bin_dirs: Vec<PathBuf>) -> Self {
         let mut reg = Registry::new();
         reg.register_all(tools);
         let dir = tempfile::tempdir().expect("tempdir");
@@ -27,7 +32,7 @@ impl TestHarness {
             cfg.models_dir = PathBuf::from(m);
         }
         TestHarness {
-            engine: Engine::new(reg, cfg, vec![]),
+            engine: Engine::new(reg, cfg, bin_dirs),
             dir,
         }
     }
@@ -47,7 +52,7 @@ impl TestHarness {
     pub fn available(&self, id: &str) -> bool {
         let spec = self
             .engine
-            .registry
+            .registry()
             .get(id)
             .expect("tool registered")
             .spec()
@@ -81,6 +86,26 @@ impl TestHarness {
             })
             .await
             .map(|(o, _)| o)
+    }
+
+    /// Run a tool's pre-run check (`Engine::check`), as UIs do before Run.
+    pub async fn check(&self, id: &str, params: Value) -> ToolResult<()> {
+        let map: Map<String, Value> = params.as_object().cloned().unwrap_or_default();
+        let resolver = LocalFileResolver::unrestricted();
+        self.engine
+            .check(RunRequest {
+                tool_id: id,
+                params: map,
+                resolver: &resolver,
+                out_dir: self.dir.path().join("check"),
+                permissions: PermissionSet::all(),
+                authorize: None,
+                progress: None,
+                cancel: Default::default(),
+                timeout: None,
+                fs: None,
+            })
+            .await
     }
 }
 

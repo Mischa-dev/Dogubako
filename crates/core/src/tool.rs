@@ -32,6 +32,29 @@ pub enum Environment {
 pub trait Tool: Send + Sync + 'static {
     fn spec(&self) -> &ToolSpec;
     async fn run(&self, ctx: ToolContext, params: Params) -> ToolResult<ToolOutput>;
+    /// Quick checks of the chosen inputs (e.g. probing a file) that UIs run
+    /// before Run, for problems the spec alone cannot express. Tools that
+    /// override this set [`ToolSpec::prechecks`].
+    async fn check(&self, _ctx: ToolContext, _params: Params) -> ToolResult<()> {
+        Ok(())
+    }
+    /// Identifies this version of the tool's code or manifest, so a registry
+    /// reload can tell a changed tool from an unchanged one. `None` falls back
+    /// to a hash of the spec.
+    fn fingerprint(&self) -> Option<String> {
+        None
+    }
+
+    /// Required settings ([`ToolSpec::settings`]) that have no value yet.
+    fn unset_settings(&self) -> Vec<String> {
+        vec![]
+    }
+
+    /// Whether a run needs the spec's external programs (false for a test
+    /// run that replays recorded program output).
+    fn runs_programs(&self) -> bool {
+        true
+    }
 }
 
 /// An output file produced by a tool.
@@ -46,6 +69,10 @@ pub struct Artifact {
     /// Optional short label ("compressed", "page 3", "preview").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// Path with folders ("docs/a.txt") for saving the whole result set with
+    /// its structure; `path` itself is flat inside the run directory.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rel_path: Option<String>,
 }
 
 /// Result of a tool run.
@@ -284,6 +311,7 @@ impl ToolContext {
             name,
             size: meta.len(),
             label: None,
+            rel_path: None,
         })
     }
 
@@ -316,27 +344,66 @@ impl ToolContext {
     /// next to `pdftoppm` for Poppler, `ffprobe` next to `ffmpeg`).
     pub fn command_sibling(&self, dep_id: &str, binary: &str) -> ToolResult<Exec> {
         let status = self.inner.deps.status(dep_id);
-        let Some(p) = status.path else {
+        if status.path.is_none() {
             return Err(ToolError::MissingDependency {
                 dependency: dep_id.to_string(),
                 hint: status.install_hint,
             });
-        };
-        let exe = if cfg!(windows) {
-            format!("{binary}.exe")
-        } else {
-            binary.to_string()
-        };
-        let sib = p.parent().map(|d| d.join(&exe)).filter(|c| c.is_file());
+        }
         // An app-managed engine's siblings come from the same folder only.
         let system = self.inner.deps.system_lookup_allowed(dep_id);
-        let path = sib
-            .or_else(|| system.then(|| which::which(binary).ok()).flatten())
+        let path = self
+            .sibling_path(dep_id, binary)
+            .or_else(|| system.then(|| self.inner.deps.search(binary)).flatten())
             .ok_or_else(|| ToolError::MissingDependency {
                 dependency: binary.to_string(),
                 hint: status.install_hint.clone(),
             })?;
         Ok(Exec::new(self.clone(), path, binary.to_string()))
+    }
+
+    /// `binary` in the folder the dependency's own binary was found in.
+    pub fn sibling_path(&self, dep_id: &str, binary: &str) -> Option<PathBuf> {
+        let p = self.inner.deps.path(dep_id)?;
+        let exe = if cfg!(windows) {
+            format!("{binary}.exe")
+        } else {
+            binary.to_string()
+        };
+        p.parent().map(|d| d.join(exe)).filter(|c| c.is_file())
+    }
+
+    /// Command for `program` of a dependency: the binary the registry found
+    /// when `program` is the dependency id, that binary's own name, or the
+    /// main executable a renamed `DOGUBAKO_<ID>_PATH` stands in for;
+    /// otherwise the sibling of that name.
+    pub fn command_program(&self, dep_id: &str, program: &str) -> ToolResult<Exec> {
+        let same = |a: &str, b: &str| {
+            if cfg!(windows) {
+                a.eq_ignore_ascii_case(b)
+            } else {
+                a == b
+            }
+        };
+        if let (Some(p), Some(spec)) = (self.inner.deps.path(dep_id), crate::deps::dep_spec(dep_id))
+        {
+            let file = p
+                .file_name()
+                .map(|f| f.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let found = if cfg!(windows) && file.to_ascii_lowercase().ends_with(".exe") {
+                &file[..file.len() - 4]
+            } else {
+                &file
+            };
+            let mut names = spec.binaries.iter().chain(spec.unix_only_binaries);
+            let renamed = !names.any(|b| same(b, found));
+            let main = spec.binaries.first().is_some_and(|b| same(b, program));
+            if same(spec.id, program) || same(found, program) || (renamed && main) {
+                return self.command(dep_id);
+            }
+        }
+        self.command_sibling(dep_id, program)
     }
 
     /// A separate, killable worker process for in-process engines that cannot
@@ -433,6 +500,9 @@ type SyncFn = dyn Fn(&ToolContext, &Params) -> ToolResult<ToolOutput> + Send + S
 type AsyncFn = dyn Fn(ToolContext, Params) -> Pin<Box<dyn Future<Output = ToolResult<ToolOutput>> + Send>>
     + Send
     + Sync;
+type CheckFn = dyn Fn(ToolContext, Params) -> Pin<Box<dyn Future<Output = ToolResult<()>> + Send>>
+    + Send
+    + Sync;
 
 /// A tool whose body is a synchronous function, run on the blocking pool.
 pub struct SyncTool {
@@ -456,6 +526,7 @@ impl Tool for SyncTool {
 pub struct AsyncTool {
     spec: ToolSpec,
     f: Box<AsyncFn>,
+    check: Option<Box<CheckFn>>,
 }
 
 #[async_trait::async_trait]
@@ -465,6 +536,12 @@ impl Tool for AsyncTool {
     }
     async fn run(&self, ctx: ToolContext, params: Params) -> ToolResult<ToolOutput> {
         (self.f)(ctx, params).await
+    }
+    async fn check(&self, ctx: ToolContext, params: Params) -> ToolResult<()> {
+        match &self.check {
+            Some(c) => c(ctx, params).await,
+            None => Ok(()),
+        }
     }
 }
 
@@ -488,5 +565,23 @@ where
     Arc::new(AsyncTool {
         spec,
         f: Box::new(move |c, p| Box::pin(f(c, p))),
+        check: None,
+    })
+}
+
+/// Create a tool from an async function plus a pre-run `check` of its
+/// inputs, which UIs call before Run (the tool should repeat it in `f`).
+pub fn checked_tool<C, CFut, F, Fut>(mut spec: ToolSpec, check: C, f: F) -> Arc<dyn Tool>
+where
+    C: Fn(ToolContext, Params) -> CFut + Send + Sync + 'static,
+    CFut: Future<Output = ToolResult<()>> + Send + 'static,
+    F: Fn(ToolContext, Params) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = ToolResult<ToolOutput>> + Send + 'static,
+{
+    spec.prechecks = true;
+    Arc::new(AsyncTool {
+        spec,
+        f: Box::new(move |c, p| Box::pin(f(c, p))),
+        check: Some(Box::new(move |c, p| Box::pin(check(c, p)))),
     })
 }

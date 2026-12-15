@@ -6,12 +6,14 @@ use crate::render::Out;
 use clap::ArgMatches;
 use dogubako_core::engine::{Engine, RunRequest, ToolInfo};
 use dogubako_core::error::{ToolError, ToolResult};
+use dogubako_core::extensions::ExtensionReport;
 use dogubako_core::params::{FileResolver, InputFile, LocalFileResolver};
 use dogubako_core::policy::{FsPolicy, PermissionSet};
 use dogubako_core::spec::{Permission, ToolSpec};
 use dogubako_core::tool::ProgressFn;
 use dogubako_mcp::{
-    ArtifactView, DiscoveryMode, FileView, JobStatus, JobView, McpBackend, McpServer, ResultView,
+    ArtifactView, DiscoveryMode, ExtensionView, FileView, JobStatus, JobView, McpBackend,
+    McpServer, ResultView,
 };
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -33,6 +35,8 @@ struct LocalBackend {
     engine: Arc<Engine>,
     allow: Vec<String>,
     deny: Vec<String>,
+    /// Offer dev-slot tools (`--dev`).
+    dev: bool,
     permissions: PermissionSet,
     fs: FsPolicy,
     output_dir: PathBuf,
@@ -49,8 +53,26 @@ fn matches(p: &str, spec: &ToolSpec) -> bool {
 }
 
 impl LocalBackend {
+    fn ext_dir() -> PathBuf {
+        dogubako_core::paths::AppDirs::default_local().extensions
+    }
+
+    fn author_allowed(&self) -> Result<(), ToolError> {
+        if self.can_author() {
+            Ok(())
+        } else {
+            Err(dogubako_mcp::author_denied())
+        }
+    }
+
+    fn visible_extensions(&self, id: Option<&str>) -> Vec<ExtensionView> {
+        dogubako_mcp::extension_views(&self.engine, id, |st, spec| {
+            st.dev || spec.is_some_and(|s| self.permitted(s))
+        })
+    }
     fn permitted(&self, spec: &ToolSpec) -> bool {
-        self.allow.iter().any(|p| matches(p, spec))
+        (self.dev || self.can_author() || !spec.dev)
+            && self.allow.iter().any(|p| matches(p, spec))
             && !self.deny.iter().any(|p| matches(p, spec))
             && self.permissions.missing(&spec.permissions).is_empty()
     }
@@ -79,15 +101,95 @@ impl FileResolver for SessionResolver {
 impl McpBackend for LocalBackend {
     fn tools(&self) -> Vec<ToolInfo> {
         self.engine
-            .registry
+            .registry()
             .specs()
             .filter(|s| self.permitted(s))
             .map(|s| self.engine.info(s))
             .collect()
     }
 
+    fn not_installed(&self, name: &str) -> Option<ToolError> {
+        self.engine.not_installed(name)
+    }
+    async fn available_tools(&self) -> Vec<dogubako_core::store::AvailableTool> {
+        use dogubako_core::store;
+        let index = match store::local_url() {
+            Some(u) => store::index_for_search(&u, &Self::ext_dir(), &self.engine.config.net).await,
+            None => None,
+        };
+        store::available(&self.engine, index.as_ref(), |s| self.permitted(s))
+    }
     fn file_mode(&self) -> &'static str {
         "path"
+    }
+
+    fn can_author(&self) -> bool {
+        self.permissions.has(Permission::ExtensionsAuthor)
+    }
+
+    async fn extension_install(
+        &self,
+        manifest: &str,
+        replace: bool,
+    ) -> Result<ExtensionReport, ToolError> {
+        use dogubako_core::extensions as ext;
+        self.author_allowed()?;
+        if let Ok(tool) = dogubako_core::manifest::parse_manifest(manifest, "dev") {
+            let mut spec = dogubako_core::tool::Tool::spec(&tool).clone();
+            spec.dev = true;
+            if !self.permitted(&spec) {
+                return Err(ToolError::denied(format!(
+                    "'{}' or its permissions are not permitted for this MCP server",
+                    spec.id
+                )));
+            }
+        }
+        ext::install_dev(
+            &self.engine,
+            &Self::ext_dir(),
+            manifest,
+            dogubako_core::manifest::LOCAL_AUTHOR,
+            ext::InstallOptions { replace },
+        )
+        .await
+    }
+
+    async fn extension_test(&self, id: &str) -> Result<ExtensionReport, ToolError> {
+        self.author_allowed()?;
+        if self.visible_extensions(Some(id)).is_empty() {
+            return Err(ToolError::NotFound {
+                id: format!("{id} (no extension you can see)"),
+            });
+        }
+        dogubako_core::extensions::test(&self.engine, &Self::ext_dir(), id).await
+    }
+
+    async fn extension_status(&self, id: Option<&str>) -> Result<Vec<ExtensionView>, ToolError> {
+        self.author_allowed()?;
+        Ok(self.visible_extensions(id))
+    }
+
+    async fn store_install(
+        &self,
+        id: &str,
+        pin: &dogubako_core::store::Pin,
+    ) -> Result<ExtensionReport, ToolError> {
+        use dogubako_core::store;
+        self.author_allowed()?;
+        let url = store::local_url().ok_or_else(store::disabled_error)?;
+        let dir = Self::ext_dir();
+        let index = store::load_index(&url, &dir, &self.engine.config.net).await?;
+        // Checked against the fetched manifest, not the index's summary.
+        store::install_if(&self.engine, &dir, &index, id, pin, &|spec| {
+            if self.permitted(spec) {
+                Ok(())
+            } else {
+                Err(ToolError::denied(format!(
+                    "'{id}' or its permissions are not permitted for this MCP server"
+                )))
+            }
+        })
+        .await
     }
 
     async fn run_tool(
@@ -97,13 +199,8 @@ impl McpBackend for LocalBackend {
         progress: Option<ProgressFn>,
         wait: Duration,
     ) -> Result<JobView, ToolError> {
-        let spec = self
-            .engine
-            .registry
-            .find(tool_id)
-            .ok_or_else(|| ToolError::NotFound { id: tool_id.into() })?
-            .spec()
-            .clone();
+        let tool = self.engine.find(tool_id)?;
+        let spec = tool.spec().clone();
         if !self.permitted(&spec) {
             return Err(ToolError::denied(format!(
                 "'{}' is not permitted for this MCP server",
@@ -162,18 +259,21 @@ impl McpBackend for LocalBackend {
                 allow.iter().any(|p| matches(p, s)) && !deny.iter().any(|p| matches(p, s))
             };
             let res = engine
-                .run(RunRequest {
-                    tool_id: &spec.id,
-                    params: args,
-                    resolver: &resolver,
-                    out_dir,
-                    permissions,
-                    authorize: Some(&authorize),
-                    progress: Some(progress_fn),
-                    cancel,
-                    timeout: None,
-                    fs: Some(fs),
-                })
+                .run_tool(
+                    tool,
+                    RunRequest {
+                        tool_id: &spec.id,
+                        params: args,
+                        resolver: &resolver,
+                        out_dir,
+                        permissions,
+                        authorize: Some(&authorize),
+                        progress: Some(progress_fn),
+                        cancel,
+                        timeout: None,
+                        fs: Some(fs),
+                    },
+                )
                 .await;
             let mut v = tx2.borrow().clone();
             v.finished_at = Some(now());
@@ -205,6 +305,7 @@ impl McpBackend for LocalBackend {
                             label: a.label.clone(),
                             url: None,
                             path: Some(a.path.to_string_lossy().to_string()),
+                            rel_path: a.rel_path.clone(),
                         });
                     }
                     v.status = JobStatus::Succeeded;
@@ -367,10 +468,12 @@ pub async fn serve(engine: Engine, m: &ArgMatches) -> i32 {
             .unwrap_or("full"),
     )
     .unwrap_or(DiscoveryMode::Full);
+    let engine = Arc::new(engine);
     let backend = Arc::new(LocalBackend {
-        engine: Arc::new(engine),
+        engine: engine.clone(),
         allow,
         deny,
+        dev: m.get_flag("dev"),
         permissions,
         fs,
         output_dir,
@@ -381,6 +484,19 @@ pub async fn serve(engine: Engine, m: &ArgMatches) -> i32 {
     let stdout = Arc::new(tokio::sync::Mutex::new(tokio::io::stdout()));
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let mut inflight = tokio::task::JoinSet::new();
+    watch_extensions(
+        engine.clone(),
+        dogubako_core::paths::AppDirs::default_local().extensions,
+    );
+    {
+        let mut changes = engine.subscribe();
+        let stdout = stdout.clone();
+        tokio::spawn(async move {
+            while changes.changed().await.is_ok() {
+                write_line(&stdout, &McpServer::tools_list_changed()).await;
+            }
+        });
+    }
     tracing::info!("dogubako MCP stdio server ready");
     while let Ok(Some(line)) = lines.next_line().await {
         if line.trim().is_empty() {
@@ -411,6 +527,29 @@ pub async fn serve(engine: Engine, m: &ArgMatches) -> i32 {
     // Client closed stdin: finish answering in-flight requests before exiting.
     while inflight.join_next().await.is_some() {}
     0
+}
+
+/// Reload the registry when the extensions folder changes, so installed or
+/// removed tools show up without restarting the MCP client.
+fn watch_extensions(engine: Arc<Engine>, dir: PathBuf) {
+    tokio::spawn(async move {
+        let mut last = dogubako_tools::extensions_stamp(&dir);
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
+        loop {
+            tick.tick().await;
+            let stamp = dogubako_tools::extensions_stamp(&dir);
+            if stamp == last {
+                continue;
+            }
+            last = stamp;
+            let engine = engine.clone();
+            if let Ok(r) = tokio::task::spawn_blocking(move || engine.reload()).await {
+                if r.tool_set_changed() {
+                    tracing::info!(added = ?r.added, removed = ?r.removed, changed = ?r.changed, "reloaded tools");
+                }
+            }
+        }
+    });
 }
 
 async fn write_line(out: &Arc<tokio::sync::Mutex<tokio::io::Stdout>>, v: &Value) {

@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::sync::{watch, Semaphore};
+use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 struct Live {
@@ -81,6 +81,28 @@ impl JobManager {
 
     /// The user's limit is one semaphore shared by all their sessions and
     /// tokens; a token scope with a narrower limit adds a second one.
+    /// The token, user and global concurrency permits a run holds;
+    /// `None` when cancelled while waiting.
+    async fn permits(
+        &self,
+        p: &Principal,
+        cancel: &CancellationToken,
+    ) -> Option<Vec<OwnedSemaphorePermit>> {
+        let (user_sem, token_sem) = self.user_sems(p);
+        tokio::select! {
+            r = async {
+                let mut held = vec![];
+                if let Some(s) = token_sem {
+                    held.extend(s.acquire_owned().await.ok());
+                }
+                held.extend(user_sem.acquire_owned().await.ok());
+                held.extend(self.global.clone().acquire_owned().await.ok());
+                held
+            } => Some(r),
+            _ = cancel.cancelled() => None,
+        }
+    }
+
     fn user_sems(&self, p: &Principal) -> (Arc<Semaphore>, Option<Arc<Semaphore>>) {
         let n = p.concurrency(self.per_user_default);
         let user = self.sem(format!("user:{}:{n}", p.user_id), n);
@@ -96,6 +118,42 @@ impl JobManager {
     }
 
     /// Validate and enqueue a job; returns immediately with the queued view.
+    /// Check a tool's inputs before Run (`Engine::check`), with the same
+    /// authorization and file access a run would get.
+    pub async fn check(
+        &self,
+        p: &Principal,
+        tool_id: &str,
+        params: Map<String, Value>,
+    ) -> Result<(), ToolError> {
+        // Checks may probe files (ffprobe), so they wait for the same
+        // concurrency permits a run takes.
+        let cancel = CancellationToken::new();
+        let _permits = self.permits(p, &cancel).await;
+        let resolver = self.storage.resolver(&p.user_id);
+        let principal = p.clone();
+        let authorize = move |s: &dogubako_core::spec::ToolSpec| principal.can_use(s);
+        let fs = if self.host_fs_enabled {
+            None
+        } else {
+            Some(FsPolicy::deny_all())
+        };
+        self.engine
+            .check(RunRequest {
+                tool_id,
+                params,
+                resolver: &resolver,
+                out_dir: self.jobs_dir.clone(),
+                permissions: p.permissions(self.host_fs_enabled),
+                authorize: Some(&authorize),
+                progress: None,
+                cancel,
+                timeout: Some(self.max_job),
+                fs,
+            })
+            .await
+    }
+
     pub fn submit(
         self: &Arc<Self>,
         principal: &Principal,
@@ -104,12 +162,13 @@ impl JobManager {
         via: &str,
         quota_default_mb: u64,
     ) -> ApiResult<JobView> {
-        let tool = self
-            .engine
-            .registry
+        let tools = self.engine.snapshot();
+        let spec = tools
+            .catalog
             .find(tool_id)
-            .ok_or_else(|| ApiError::not_found(format!("unknown tool '{tool_id}'")))?;
-        let spec = tool.spec().clone();
+            .ok_or_else(|| ApiError::not_found(format!("unknown tool '{tool_id}'")))?
+            .spec()
+            .clone();
         if !principal.can_use(&spec) {
             self.db.audit(
                 &principal.username,
@@ -124,6 +183,10 @@ impl JobManager {
                 spec.id
             )));
         }
+        if let Some(e) = tools.not_installed(tool_id) {
+            return Err(ApiError::from(e));
+        }
+        let tool = tools.find(tool_id).map_err(ApiError::from)?;
         if self.db.storage_used(&principal.user_id) >= principal.quota_bytes(quota_default_mb) {
             return Err(ApiError::too_large(
                 "storage quota exceeded; delete some files first",
@@ -167,7 +230,8 @@ impl JobManager {
         let via = via.to_string();
         let quota = principal.quota_bytes(quota_default_mb);
         tokio::spawn(async move {
-            me.execute(job_id, p, params, tx, cancel, via, quota).await;
+            me.execute(tool, job_id, p, params, tx, cancel, via, quota)
+                .await;
         });
         Ok(view)
     }
@@ -175,6 +239,7 @@ impl JobManager {
     #[allow(clippy::too_many_arguments)]
     async fn execute(
         self: Arc<Self>,
+        tool: Arc<dyn dogubako_core::tool::Tool>,
         job_id: String,
         p: Principal,
         params: Map<String, Value>,
@@ -183,19 +248,7 @@ impl JobManager {
         via: String,
         quota: u64,
     ) {
-        let (user_sem, token_sem) = self.user_sems(&p);
-        let permits = tokio::select! {
-            r = async {
-                let t = match token_sem {
-                    Some(s) => Some(s.acquire_owned().await),
-                    None => None,
-                };
-                let u = user_sem.acquire_owned().await;
-                let g = self.global.clone().acquire_owned().await;
-                (t, u, g)
-            } => Some(r),
-            _ = cancel.cancelled() => None,
-        };
+        let permits = self.permits(&p, &cancel).await;
         let mut view = tx.borrow().clone();
         if permits.is_none() {
             view.status = JobStatus::Cancelled;
@@ -237,18 +290,21 @@ impl JobManager {
         };
         let result = self
             .engine
-            .run(RunRequest {
-                tool_id: &view.tool_id,
-                params,
-                resolver: &resolver,
-                out_dir: out_dir.clone(),
-                permissions: p.permissions(self.host_fs_enabled),
-                authorize: Some(&authorize),
-                progress: Some(progress),
-                cancel: cancel.clone(),
-                timeout: Some(self.max_job),
-                fs,
-            })
+            .run_tool(
+                tool,
+                RunRequest {
+                    tool_id: &view.tool_id,
+                    params,
+                    resolver: &resolver,
+                    out_dir: out_dir.clone(),
+                    permissions: p.permissions(self.host_fs_enabled),
+                    authorize: Some(&authorize),
+                    progress: Some(progress),
+                    cancel: cancel.clone(),
+                    timeout: Some(self.max_job),
+                    fs,
+                },
+            )
             .await;
         let mut view = tx.borrow().clone();
         view.finished_at = Some(now());

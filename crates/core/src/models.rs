@@ -50,6 +50,31 @@ macro_rules! whisper {
     };
 }
 
+/// rembg's models, as published by rembg. The file names are the ones rembg
+/// looks for in `U2NET_HOME`, so the tool can point it at the models folder.
+macro_rules! rembg {
+    ($model:expr, $name:expr, $desc:expr, $size:expr, $sha256:expr, $license:expr) => {
+        ModelSpec {
+            id: concat!("rembg-", $model),
+            group: "rembg",
+            name: $name,
+            description: $desc,
+            url: concat!(
+                "https://github.com/danielgatis/rembg/releases/download/v0.0.0/",
+                $model,
+                ".onnx"
+            ),
+            extra: &[],
+            file_name: concat!($model, ".onnx"),
+            size_bytes: $size,
+            sha1: None,
+            sha256: Some($sha256),
+            license: $license,
+            languages: "",
+        }
+    };
+}
+
 pub static KNOWN_MODELS: &[ModelSpec] = &[
     whisper!("whisper-tiny", "ggml-tiny.bin", "Whisper tiny", "Fastest, lowest accuracy (75 MiB)", 77_691_713, "bd577a113a864445d4c299885e0cb97d4ba92b5f", "multilingual"),
     whisper!("whisper-tiny.en", "ggml-tiny.en.bin", "Whisper tiny (English)", "Fastest English-only model (75 MiB)", 77_704_715, "c78c86eb1a8faa21b369bcd33207cc90d64ae9df", "en"),
@@ -57,7 +82,21 @@ pub static KNOWN_MODELS: &[ModelSpec] = &[
     whisper!("whisper-base.en", "ggml-base.en.bin", "Whisper base (English)", "English-only base model (142 MiB)", 147_964_211, "137c40403d78fd54d454da0f9bd998f78703390c", "en"),
     whisper!("whisper-small", "ggml-small.bin", "Whisper small", "Higher accuracy, slower (466 MiB)", 487_601_967, "55356645c2b361a969dfd0ef2c5a50d530afd8d5", "multilingual"),
     whisper!("whisper-small.en", "ggml-small.en.bin", "Whisper small (English)", "English-only small model (466 MiB)", 487_614_201, "db8a495a91d927739e50b3fc1cc4c6b8f6c2d022", "en"),
-    whisper!("whisper-small.en-tdrz", "ggml-small.en-tdrz.bin", "Whisper small + tinydiarize", "English model that marks speaker turns (465 MiB)", 487_601_967, "b6c6e7e89af1a35c08e6de56b66ca6a02a2fdfa1", "en"),
+    // tinydiarize is published by its author, not in ggerganov/whisper.cpp.
+    ModelSpec {
+        id: "whisper-small.en-tdrz",
+        group: "whisper",
+        name: "Whisper small + tinydiarize",
+        description: "English model that marks speaker turns (465 MiB)",
+        url: "https://huggingface.co/akashmjn/tinydiarize-whisper.cpp/resolve/main/ggml-small.en-tdrz.bin",
+        extra: &[],
+        file_name: "ggml-small.en-tdrz.bin",
+        size_bytes: 487_614_184,
+        sha1: Some("b6c6e7e89af1a35c08e6de56b66ca6a02a2fdfa1"),
+        sha256: None,
+        license: "MIT (OpenAI Whisper weights)",
+        languages: "en",
+    },
     whisper!("whisper-large-v3-turbo-q5_0", "ggml-large-v3-turbo-q5_0.bin", "Whisper large-v3 turbo (q5)", "Best accuracy per MiB, quantized (547 MiB)", 574_041_195, "e050f7970618a659205450ad97eb95a18d69c9ee", "multilingual"),
     whisper!("whisper-large-v3-turbo", "ggml-large-v3-turbo.bin", "Whisper large-v3 turbo", "Highest accuracy (1.5 GiB)", 1_624_555_275, "4af2b29d7ec73d781377bfd1758ca957a807e941", "multilingual"),
     ModelSpec {
@@ -130,6 +169,54 @@ pub static KNOWN_MODELS: &[ModelSpec] = &[
         license: "CC0 (see voice card)",
         languages: "de-DE",
     },
+    rembg!(
+        "u2net",
+        "U²-Net (general)",
+        "General-purpose background removal (168 MiB)",
+        175_997_641,
+        "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491",
+        "Apache-2.0"
+    ),
+    rembg!(
+        "u2netp",
+        "U²-Net lite",
+        "Small, fast background removal (4.4 MiB)",
+        4_574_861,
+        "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+        "Apache-2.0"
+    ),
+    rembg!(
+        "u2net_human_seg",
+        "U²-Net human segmentation",
+        "Cuts out people (168 MiB)",
+        175_997_641,
+        "01eb6a29a5c4d8edb30b56adad9bb3a2a0535338e480724a213e0acfd2d1c73c",
+        "Apache-2.0"
+    ),
+    rembg!(
+        "isnet-general-use",
+        "IS-Net (general)",
+        "Sharper general-purpose background removal (170 MiB)",
+        178_648_008,
+        "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a",
+        "Apache-2.0"
+    ),
+    rembg!(
+        "isnet-anime",
+        "IS-Net anime",
+        "Background removal for anime and illustrations (168 MiB)",
+        176_069_933,
+        "f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99",
+        "Apache-2.0"
+    ),
+    rembg!(
+        "silueta",
+        "Silueta",
+        "Compact U²-Net variant (42 MiB)",
+        44_173_029,
+        "75da6c8d2f8096ec743d071951be73b4a8bc7b3e51d9a6625d63644f90ffeedb",
+        "see rembg"
+    ),
 ];
 
 #[allow(dead_code)]
@@ -137,6 +224,23 @@ const _HF: &str = HF_WHISPER;
 
 pub fn model_spec(id: &str) -> Option<&'static ModelSpec> {
     KNOWN_MODELS.iter().find(|m| m.id == id)
+}
+
+/// The model offered first when a group has none installed: a good everyday
+/// choice, not the smallest or the most accurate.
+const RECOMMENDED: &[(&str, &str)] = &[
+    ("whisper", "whisper-base"),
+    ("piper", "piper-en_US-lessac-medium"),
+    ("rembg", "rembg-u2net"),
+];
+
+/// The recommended model of a group (its first model when none is named).
+pub fn recommended_model(group: &str) -> Option<&'static ModelSpec> {
+    RECOMMENDED
+        .iter()
+        .find(|(g, _)| *g == group)
+        .and_then(|(_, id)| model_spec(id))
+        .or_else(|| KNOWN_MODELS.iter().find(|m| m.group == group))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -317,5 +421,53 @@ impl ModelRegistry {
             std::fs::rename(&part, self.dir.join(file_name))?;
         }
         Ok(self.file_path(spec))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_group_has_a_recommended_model_in_that_group() {
+        for g in KNOWN_MODELS.iter().map(|m| m.group) {
+            assert_eq!(recommended_model(g).unwrap().group, g);
+        }
+        assert_eq!(recommended_model("whisper").unwrap().id, "whisper-base");
+        assert_eq!(
+            recommended_model("piper").unwrap().id,
+            "piper-en_US-lessac-medium"
+        );
+        assert_eq!(
+            recommended_model("face-detection").unwrap().id,
+            "seeta-face"
+        );
+        assert!(recommended_model("nope").is_none());
+    }
+
+    #[test]
+    fn tinydiarize_model_comes_from_its_own_repo() {
+        let spec = model_spec("whisper-small.en-tdrz").unwrap();
+        assert_eq!(
+            spec.url,
+            "https://huggingface.co/akashmjn/tinydiarize-whisper.cpp/resolve/main/ggml-small.en-tdrz.bin"
+        );
+        assert_eq!(spec.size_bytes, 487_614_184);
+        assert_eq!(spec.sha1, Some("b6c6e7e89af1a35c08e6de56b66ca6a02a2fdfa1"));
+    }
+
+    #[test]
+    fn other_whisper_models_stay_on_whisper_cpp() {
+        for spec in KNOWN_MODELS
+            .iter()
+            .filter(|m| m.group == "whisper" && m.id != "whisper-small.en-tdrz")
+        {
+            assert_eq!(
+                spec.url,
+                format!("{HF_WHISPER}{}", spec.file_name),
+                "{}",
+                spec.id
+            );
+        }
     }
 }

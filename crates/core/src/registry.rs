@@ -23,6 +23,14 @@ pub enum RegistryError {
     InvalidSpec(String, String),
 }
 
+/// What identifies a tool's current version: its own fingerprint (an
+/// extension's manifest hash) or a hash of its spec.
+pub fn fingerprint(tool: &dyn Tool) -> String {
+    tool.fingerprint().unwrap_or_else(|| {
+        crate::manifest::sha256_hex(&serde_json::to_vec(tool.spec()).unwrap_or_default())
+    })
+}
+
 pub fn valid_tool_id(id: &str) -> bool {
     let parts: Vec<&str> = id.split('.').collect();
     parts.len() >= 2
@@ -105,6 +113,19 @@ impl Registry {
                 panic!("{e}");
             }
         }
+    }
+
+    /// A registry holding only the tools `keep` accepts (shared, not copied).
+    pub fn filtered(&self, keep: impl Fn(&ToolSpec) -> bool) -> Registry {
+        let mut out = Registry::new();
+        for (i, t) in self.tools.iter().enumerate() {
+            if keep(t.spec()) {
+                out.by_id.insert(t.spec().id.clone(), out.tools.len());
+                out.tools.push(t.clone());
+                out.haystack.push(self.haystack[i].clone());
+            }
+        }
+        out
     }
 
     pub fn get(&self, id: &str) -> Option<&Arc<dyn Tool>> {

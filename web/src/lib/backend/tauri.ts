@@ -1,6 +1,6 @@
-import type { Artifact, Category, DepInfo, JobView, Me, ModelDownload, ModelInfo, Status, ToolErrorView, ToolInfo } from '../types';
+import type { Artifact, AvailableTool, Category, DepInfo, ExtensionReport, ExtensionSettings, StorePin, StoreResult, JobView, Me, ModelDownload, ModelInfo, Status, ToolErrorView, ToolInfo } from '../types';
 import { readJson, writeJson } from '../storage';
-import { ApiError, type AssistantInfo, type AssistantTarget, type Backend, type FileRef, type PickOptions, type RunHandle, type RunOptions } from './types';
+import { ApiError, type AssistantInfo, type AssistantTarget, type Backend, type FileRef, type PacksState, type PickOptions, type ReloadResult, type RunHandle, type RunOptions } from './types';
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -16,10 +16,11 @@ function guessMime(name: string): string {
   const map: Record<string, string> = {
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif',
     svg: 'image/svg+xml', bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff', ico: 'image/x-icon',
+    tga: 'image/x-tga', qoi: 'image/qoi', pbm: 'image/x-portable-bitmap', pgm: 'image/x-portable-graymap', ppm: 'image/x-portable-pixmap', pnm: 'image/x-portable-anymap',
     mp4: 'video/mp4', webm: 'video/webm', mkv: 'video/x-matroska', mov: 'video/quicktime',
-    mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', flac: 'audio/flac', m4a: 'audio/mp4', opus: 'audio/opus',
+    mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', flac: 'audio/flac', m4a: 'audio/mp4', opus: 'audio/ogg', aac: 'audio/aac',
     pdf: 'application/pdf', json: 'application/json', txt: 'text/plain', csv: 'text/csv', md: 'text/markdown',
-    html: 'text/html', zip: 'application/zip', vtt: 'text/vtt', srt: 'application/x-subrip',
+    html: 'text/html', zip: 'application/zip', vtt: 'text/vtt', srt: 'application/x-subrip', ass: 'text/x-ssa', ssa: 'text/x-ssa',
   };
   return map[ext] ?? 'application/octet-stream';
 }
@@ -80,6 +81,10 @@ export class TauriBackend implements Backend {
     return p;
   }
   async listCategories(): Promise<Category[] | null> { return null; }
+
+  async check(toolId: string, params: Record<string, unknown>): Promise<ToolErrorView | null> {
+    return (await invoke<ToolErrorView | null>('check_tool', { toolId, params })) ?? null;
+  }
 
   run(toolId: string, params: Record<string, unknown>, opts: RunOptions = {}): RunHandle {
     const runId = `r_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -201,9 +206,19 @@ export class TauriBackend implements Backend {
 
   async downloadArtifact(a: Artifact) {
     if (!a.path) return;
-    const { save } = await import('@tauri-apps/plugin-dialog');
-    const dest = await save({ defaultPath: a.name });
+    // Not the dialog plugin's `save`: on Linux it leaks an X11 connection per call.
+    const dest = await invoke<string | null>('pick_save_path', { defaultName: a.name });
     if (dest) await invoke('save_artifact', { src: a.path, dest });
+  }
+
+  async saveArtifacts(artifacts: Artifact[]) {
+    const items = artifacts.filter((a) => a.path).map((a) => ({ path: a.path, name: a.name, rel_path: a.rel_path ?? null }));
+    if (!items.length) return null;
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    const dir = await open({ directory: true, multiple: false, title: 'Save all to folder' });
+    if (!dir) return null;
+    const saved = await invoke<number>('save_artifacts', { items, destDir: String(dir) });
+    return { saved, dir: String(dir) };
   }
 
   // ---------------------------------------------------------------- assistant
@@ -247,6 +262,27 @@ export class TauriBackend implements Backend {
     const r = await invoke<{ models: ModelInfo[]; downloads?: ModelDownload[] } | ModelInfo[]>('models_list');
     return Array.isArray(r) ? { models: r, downloads: [] } : { models: r.models, downloads: r.downloads ?? [] };
   }
+  async reloadRegistry() { return invoke<ReloadResult>('reload_tools'); }
+  packs() { return invoke<PacksState>('packs_status'); }
+  async setPack(id: string, enabled: boolean) {
+    const cur = await this.packs();
+    const on = cur.packs.filter((p) => (p.id === id ? enabled : p.enabled)).map((p) => p.id);
+    return this.choosePacks(on.length === cur.packs.length ? null : on);
+  }
+  choosePacks(enabled: string[] | null) { return invoke<PacksState>('set_packs', { enabled }); }
+  packsCleanup(ids?: string[]) { return invoke<PacksState>('packs_cleanup', { ids: ids ?? null }); }
+  async onToolsChanged(cb: () => void) {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen('dogubako://tools-changed', () => cb());
+  }
+  extensionSettings() { return invoke<ExtensionSettings[]>('extension_settings'); }
+  configureExtension(id: string, values: Record<string, unknown>) { return invoke<ExtensionSettings>('configure_extension', { id, values }); }
+  promoteExtension(id: string) { return invoke<ExtensionReport>('promote_extension', { id }); }
+  availableTools() { return invoke<{ tools: AvailableTool[] }>('available_tools'); }
+  storeSearch(query = '') { return invoke<StoreResult>('store_search', { query }); }
+  storeInstalled() { return invoke<StoreResult>('store_installed'); }
+  storeInstall(id: string, pin?: StorePin) { return invoke<ExtensionReport>('store_install', { id, version: pin?.version ?? null, sha256: pin?.sha256 ?? null }); }
+  storeUpdate(id?: string) { return invoke<{ updated: ExtensionReport[] }>('store_update', { id: id ?? null }); }
   async modelDownload(id: string) { await invoke('model_download', { id }); }
   async modelRemove(id: string) { await invoke('model_remove', { id }); }
   /** Download an app-managed engine (pinned, checksum-verified) into the app's folder. */

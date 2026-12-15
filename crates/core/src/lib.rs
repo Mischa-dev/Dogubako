@@ -12,10 +12,13 @@ pub mod deps;
 pub mod engine;
 pub mod engines;
 pub mod error;
+pub mod extensions;
 pub mod llm;
 pub mod manifest;
+mod manifest_http;
 pub mod models;
 pub mod net;
+pub mod packs;
 pub mod params;
 pub mod paths;
 pub mod policy;
@@ -23,6 +26,7 @@ pub mod process;
 pub mod registry;
 pub mod schema;
 pub mod spec;
+pub mod store;
 pub mod testing;
 pub mod tool;
 pub mod util;
@@ -32,10 +36,11 @@ pub mod prelude {
     pub use crate::error::{Context, ToolError, ToolResult};
     pub use crate::params::{InputFile, Params};
     pub use crate::spec::{
-        Category, Execution, OutputKind, ParamSpec, PathKind, Permission, Platform, ToolSpec,
+        Category, Execution, OutputKind, ParamSpec, PathKind, Permission, Platform, Requirement,
+        ToolSpec,
     };
     pub use crate::tool::{
-        async_tool, sync_tool, Artifact, Environment, Tool, ToolContext, ToolOutput,
+        async_tool, checked_tool, sync_tool, Artifact, Environment, Tool, ToolContext, ToolOutput,
     };
     pub use crate::util::{human_size, suffixed, with_extension};
     pub use serde_json::{json, Value};

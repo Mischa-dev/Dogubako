@@ -182,6 +182,49 @@ fn mcp_stdio_roundtrip() {
 }
 
 #[test]
+fn mcp_search_fetches_the_store_index_on_a_fresh_install() {
+    let h = tempfile::tempdir().unwrap();
+    let index = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join("site/public/store/index.json");
+    let url = format!(
+        "file://{}{}",
+        if cfg!(windows) { "/" } else { "" },
+        index.display().to_string().replace('\\', "/")
+    );
+    let input = concat!(
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#,
+        "\n",
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"dogubako_search_tools","arguments":{"query":"weather","include_available":true}}}"#,
+        "\n",
+    );
+    let out = cmd(&h)
+        .env("DOGUBAKO_STORE_URL", url)
+        .args(["mcp", "serve"])
+        .write_stdin(input)
+        .timeout(std::time::Duration::from_secs(30))
+        .output()
+        .unwrap();
+    let res = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .find(|l| l["id"] == 2)
+        .unwrap();
+    let sc = &res["result"]["structuredContent"];
+    let weather = sc["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == "data.weather")
+        .unwrap_or_else(|| panic!("no data.weather: {res}"));
+    assert_eq!(weather["installed"], false);
+    assert_eq!(weather["source"], "store");
+    assert!(sc["total"].as_u64().unwrap() >= 1, "{res}");
+}
+
+#[test]
 fn jq_runs_in_a_worker_process() {
     let h = tempfile::tempdir().unwrap();
     // Through the CLI (which sets itself as the worker executable).
@@ -290,4 +333,278 @@ fn artifact_on_stdout_keeps_stdout_clean() {
     serde_json::from_slice::<Value>(&out.stdout).unwrap();
     let report: Value = serde_json::from_slice(&out.stderr).unwrap();
     assert_eq!(report["ok"], true);
+}
+
+#[test]
+fn turned_off_packs_hide_tools() {
+    let h = tempfile::tempdir().unwrap();
+    let count = |c: &mut Command| {
+        let out = c.args(["tools", "list", "--json"]).output().unwrap();
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|t| {
+                t["spec"]["id"]
+                    .as_str()
+                    .or(t["id"].as_str())
+                    .unwrap()
+                    .to_string()
+            })
+            .collect::<Vec<_>>()
+    };
+    let all = count(&mut cmd(&h));
+    assert!(all.iter().any(|i| i == "text.case"));
+
+    // DOGUBAKO_PACKS turns packs off for this run.
+    let mut c = cmd(&h);
+    c.env("DOGUBAKO_PACKS", "image");
+    let some = count(&mut c);
+    assert!(!some.is_empty() && some.len() < all.len());
+    assert!(some.iter().all(|i| i.starts_with("image.")), "{some:?}");
+    let out = cmd(&h)
+        .env("DOGUBAKO_PACKS", "image")
+        .args([
+            "--json",
+            "run",
+            "text.case",
+            "--set",
+            "text=a",
+            "--set",
+            "case=upper",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(3));
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["error"]["code"], "not_installed");
+    assert!(v["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("Text pack"));
+
+    // The saved selection persists across runs.
+    std::fs::create_dir_all(h.path().join("config")).unwrap();
+    std::fs::write(
+        h.path().join("config/packs.json"),
+        r#"{"enabled": ["image", "pdf"]}"#,
+    )
+    .unwrap();
+    let saved = count(&mut cmd(&h));
+    assert!(!saved.iter().any(|i| i == "text.case"));
+    cmd(&h)
+        .args(["text", "case", "x", "--case", "upper"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn packs_command_turns_packs_on_and_off() {
+    let h = tempfile::tempdir().unwrap();
+    let json = |args: &[&str]| {
+        let out = cmd(&h).args(args).arg("--json").output().unwrap();
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let list = json(&["packs", "list"]);
+    let text = |v: &Value| {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == "text")
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(text(&list)["enabled"], true);
+    assert!(text(&list)["tools"].as_u64().unwrap() > 0);
+    assert!(text(&list)["download_bytes"].is_u64());
+
+    let v = json(&["packs", "disable", "text"]);
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["enabled"], false);
+    assert!(v["unused"].is_array() && v["freed_bytes"] == 0);
+    assert_eq!(text(&json(&["packs", "list"]))["enabled"], false);
+    let out = cmd(&h)
+        .args([
+            "--json",
+            "run",
+            "text.case",
+            "--set",
+            "text=a",
+            "--set",
+            "case=upper",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(3));
+
+    let out = cmd(&h).args(["packs", "list"]).output().unwrap();
+    let s = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        s.lines().any(|l| l.contains(" text ") && !l.contains('✓')),
+        "{s}"
+    );
+
+    let v = json(&["packs", "enable", "text"]);
+    assert_eq!(v["enabled"], true);
+    assert_eq!(text(&json(&["packs", "list"]))["enabled"], true);
+
+    cmd(&h)
+        .args(["packs", "disable", "nope"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn packs_remove_unused_cleans_desktop_downloaded_engines() {
+    let h = tempfile::tempdir().unwrap();
+    let dir = h.path().join("engines/whisper/1.8.2");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("engine.json"),
+        r#"{"id":"whisper","deps":["whisper"],"version":"1.8.2","binaries":["whisper-cli"],"license":"MIT"}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("whisper-cli"), vec![0u8; 4096]).unwrap();
+
+    let out = cmd(&h)
+        .args(["packs", "disable", "speech", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let unused = v["unused"].as_array().unwrap();
+    assert!(
+        unused
+            .iter()
+            .any(|u| u["kind"] == "engine" && u["id"] == "whisper"),
+        "{v}"
+    );
+    assert!(dir.exists(), "listed, not removed, without --remove-unused");
+
+    let out = cmd(&h)
+        .args(["packs", "disable", "speech", "--remove-unused", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(
+        v["removed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|u| u["kind"] == "engine" && u["id"] == "whisper"),
+        "{v}"
+    );
+    assert!(v["freed_bytes"].as_u64().unwrap() >= 4096);
+    assert!(!h.path().join("engines/whisper").exists());
+}
+
+/// The agent skill names only commands and MCP tools this build has, and its
+/// worked examples install and pass their tests.
+#[test]
+fn agent_skill_matches_this_build() {
+    let h = tempfile::tempdir().unwrap();
+    let skill = String::from_utf8(cmd(&h).arg("skill").output().unwrap().stdout).unwrap();
+    assert!(
+        skill.starts_with("---\nname: add-a-dogubako-tool\n"),
+        "{skill}"
+    );
+
+    let input = concat!(
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#,
+        "\n",
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+        "\n",
+    );
+    let out = cmd(&h)
+        .args(["mcp", "serve", "--permissions", "network,extensions_author"])
+        .write_stdin(input)
+        .timeout(std::time::Duration::from_secs(30))
+        .output()
+        .unwrap();
+    let list: Value = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .find(|l| l["id"] == 2)
+        .unwrap();
+    let names: Vec<&str> = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    let words = |s: &str| -> Vec<String> {
+        s.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|w| w.starts_with("dogubako_"))
+            .map(String::from)
+            .collect()
+    };
+    for tool in words(&skill) {
+        assert!(
+            names.contains(&tool.as_str()),
+            "skill names missing MCP tool {tool}"
+        );
+    }
+
+    let mut commands = Vec::new();
+    for (i, part) in skill.split('`').enumerate() {
+        if i % 2 == 1 && part.starts_with("dogubako ") {
+            commands.push(part.to_string());
+        }
+    }
+    assert!(commands.len() >= 8, "{commands:?}");
+    for c in commands {
+        let sub: Vec<&str> = c
+            .split_whitespace()
+            .skip(1)
+            .take_while(|w| w.chars().all(|ch| ch.is_ascii_lowercase()))
+            .collect();
+        assert!(!sub.is_empty(), "{c}");
+        cmd(&h)
+            .args(&sub)
+            .arg("--help")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("Usage"));
+    }
+
+    let examples: Vec<&str> = skill
+        .split("```toml\n")
+        .skip(1)
+        .map(|b| b.split("```").next().unwrap())
+        .collect();
+    assert_eq!(examples.len(), 2);
+    for (i, manifest) in examples.iter().enumerate() {
+        let file = h.path().join(format!("example{i}.toml"));
+        std::fs::write(&file, manifest).unwrap();
+        let out = cmd(&h)
+            .args(["--json", "extensions", "install", "--dev"])
+            .arg(&file)
+            .output()
+            .unwrap();
+        let report: Value = serde_json::from_slice(&out.stdout)
+            .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)));
+        assert_eq!(report["passed"], true, "example {i}: {report}");
+        // Recorded output stands in for a missing program, not an unsupported platform.
+        let runs_here = !cfg!(windows) || !manifest.contains(r#"platforms = ["linux", "macos"]"#);
+        let want = if runs_here { "passed" } else { "skipped" };
+        let tests = report["tests"].as_array().unwrap();
+        assert!(
+            !tests.is_empty() && tests.iter().all(|t| t["status"] == want),
+            "{report}"
+        );
+    }
 }

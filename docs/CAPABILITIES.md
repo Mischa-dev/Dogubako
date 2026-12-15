@@ -1,6 +1,6 @@
 # Capability matrix
 
-Generated from the tool registry by `dogubako tools matrix` (Dogubako 0.1.0-alpha.1). 249 tools.
+Generated from the tool registry by `dogubako tools matrix` (Dogubako 0.1.0-alpha.3). 250 tools.
 
 Legend — Engine: **native** = built into Dogubako (no external programs), **external** = invokes the listed program(s), **model** = needs a downloadable local model, **network** = makes outbound requests. Platforms: L = Linux, M = macOS, W = Windows.
 
@@ -9,7 +9,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Images | 30 | 24 | 4 | 2 | 0 |
 | Video | 27 | 0 | 27 | 0 | 0 |
 | Audio | 21 | 0 | 21 | 0 | 0 |
-| Speech & Voice | 9 | 2 | 3 | 4 | 0 |
+| Speech & Voice | 10 | 2 | 3 | 4 | 1 |
 | PDF & Documents | 27 | 5 | 22 | 0 | 0 |
 | Files | 23 | 23 | 0 | 0 | 0 |
 | Text | 27 | 27 | 0 | 0 | 0 |
@@ -42,7 +42,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Contact Sheet | `image.contact_sheet` | native | — | L M W | — |
 | Sprite Sheet | `image.sprite_sheet` | native | — | L M W | — |
 | Redact Regions | `image.redact` | native | — | L M W | — |
-| Reduce Noise | `image.denoise` | native | — | L M W | — |
+| Reduce Image Noise | `image.denoise` | native | — | L M W | — |
 | View Image Metadata | `image.metadata` | native | — | L M W | — |
 | Remove Image Metadata | `image.strip_metadata` | native | — | L M W | — |
 | SVG to PNG/JPEG/WebP | `image.svg_to_raster` | native | — | L M W | — |
@@ -67,7 +67,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Crop Video | `video.crop` | external | ffmpeg, ffprobe | L M W | — |
 | Rotate / Flip Video | `video.rotate` | external | ffmpeg, ffprobe | L M W | — |
 | Merge Videos | `video.merge` | external | ffmpeg, ffprobe | L M W | — |
-| Extract Audio from Video | `video.extract_audio` | external | ffmpeg, ffprobe | L M W | — |
+| Extract Audio | `video.extract_audio` | external | ffmpeg, ffprobe | L M W | — |
 | Remove Audio | `video.remove_audio` | external | ffmpeg, ffprobe | L M W | — |
 | Replace Audio | `video.replace_audio` | external | ffmpeg, ffprobe | L M W | — |
 | Extract Frames | `video.extract_frames` | external | ffmpeg, ffprobe | L M W | — |
@@ -105,7 +105,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Audio Spectrogram | `audio.spectrogram` | external | ffmpeg, ffprobe | L M W | — |
 | Audio Info | `audio.info` | external | ffmpeg, ffprobe | L M W | — |
 | Audio Tags | `audio.tags` | external | ffmpeg, ffprobe | L M W | — |
-| Reduce Noise | `audio.denoise` | external | ffmpeg, ffprobe | L M W | — |
+| Reduce Audio Noise | `audio.denoise` | external | ffmpeg, ffprobe | L M W | — |
 | Change Audio Speed / Pitch | `audio.speed` | external | ffmpeg, ffprobe | L M W | — |
 | Equalizer | `audio.equalizer` | external | ffmpeg, ffprobe | L M W | — |
 | Fade In / Out | `audio.fade` | external | ffmpeg, ffprobe | L M W | — |
@@ -125,6 +125,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Voice Activity Detection | `speech.vad` | external | ffmpeg, ffprobe | L M W | — |
 | Extract Speech Segments | `speech.extract_segments` | external | ffmpeg, ffprobe | L M W | — |
 | Split at Pauses | `speech.split_by_speech` | external | ffmpeg, ffprobe | L M W | — |
+| Transcribe Video URL | `speech.transcribe_url` | network | ytdlp | L M W | network |
 
 ## PDF & Documents
 

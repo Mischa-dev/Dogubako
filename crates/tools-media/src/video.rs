@@ -17,7 +17,7 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
         crop(),
         rotate(),
         merge(),
-        extract_audio_tool("video.extract_audio", Category::Video),
+        extract_audio_tool("video.extract_audio", "Extract Audio", Category::Video),
         remove_audio(),
         replace_audio(),
         extract_frames(),
@@ -1377,14 +1377,14 @@ fn merge() -> Arc<dyn Tool> {
 // ---------------------------------------------------------------------------
 // Audio extraction (shared with audio.extract_from_video)
 
-pub(crate) fn extract_audio_tool(id: &str, cat: Category) -> Arc<dyn Tool> {
-    let spec = ToolSpec::new(id, "Extract Audio from Video", cat)
+pub(crate) fn extract_audio_tool(id: &str, name: &str, cat: Category) -> Arc<dyn Tool> {
+    let spec = ToolSpec::new(id, name, cat)
         .requires(FF)
         .output(OutputKind::Files)
         .progress()
         .timeout(3 * 3600)
         .describe("Save the soundtrack of videos as audio — lossless stream copy or MP3, AAC, WAV, FLAC, Opus or Ogg")
-        .keywords(&["rip audio", "soundtrack", "video to mp3", "mp4 to mp3", "demux", "audio track"])
+        .keywords(&["extract audio from video", "rip audio", "soundtrack", "video to mp3", "mp4 to mp3", "demux", "audio track"])
         .param(video_input(true))
         .param(ParamSpec::choice("format", &[("copy", "Original (no re-encode)"), ("mp3", "MP3"), ("m4a", "AAC (M4A)"), ("wav", "WAV"), ("flac", "FLAC"), ("opus", "Opus"), ("ogg", "Ogg Vorbis")]).default_str("mp3"))
         .param(ParamSpec::integer("bitrate").label("Bitrate (kbit/s)").range(32.0, 320.0).default_int(192).show_if("format", &["mp3", "m4a", "opus"]))
@@ -1611,6 +1611,21 @@ fn image_args(fmt: &str) -> Vec<String> {
     }
 }
 
+/// Warning for a requested width that enlarges the source.
+fn upscale_note(f: &InputFile, pr: &Probe, w: i64) -> Option<String> {
+    let (sw, _) = pr.dims()?;
+    (w > sw as i64).then(|| {
+        format!(
+            "{}: enlarged from {sw} to {w} px wide, which adds no detail",
+            f.name
+        )
+    })
+}
+
+fn trim_fps(f: f64) -> f64 {
+    (f * 1000.0).round() / 1000.0
+}
+
 fn extract_frames() -> Arc<dyn Tool> {
     let spec = video_spec("video.extract_frames", "Extract Frames")
         .describe("Export frames as images: every N seconds, at a frame rate, at specific timestamps, at scene changes, keyframes only, or every frame — optionally zipped")
@@ -1689,7 +1704,13 @@ fn extract_frames() -> Arc<dyn Tool> {
                 let mut post: Vec<String> = vec!["-fps_mode".into(), "vfr".into()];
                 match mode.as_str() {
                     "interval" => vf.push(format!("fps=1/{}", p.num("interval")?)),
-                    "fps" => vf.push(format!("fps={}", p.num("fps")?)),
+                    "fps" => {
+                        let rate = p.num("fps")?;
+                        if let Some(src) = pr.fps().filter(|s| rate > s + 0.01) {
+                            warnings.push(format!("{}: {rate} fps is above the video's {} fps, so some frames repeat the previous one", f.name, trim_fps(src)));
+                        }
+                        vf.push(format!("fps={rate}"))
+                    }
                     "scene" => vf.push(format!("select='gt(scene,{})'", p.num("scene_threshold")?)),
                     "keyframes" => pre = vec!["-skip_frame".into(), "nokey".into()],
                     _ => post = vec!["-fps_mode".into(), "passthrough".into()],
@@ -1699,7 +1720,7 @@ fn extract_frames() -> Arc<dyn Tool> {
                 }
                 vf.push("showinfo".into());
                 let pattern = dir.join(format!("frame-%06d.{fmt}"));
-                let out = Ff::new()
+                let (res, log) = Ff::new()
                     .args(&pre)
                     .input(&f.path)
                     .args(["-an", "-sn", "-vf", &vf.join(",")])
@@ -1710,10 +1731,9 @@ fn extract_frames() -> Arc<dyn Tool> {
                     .verbose()
                     .duration(pr.duration())
                     .span(sp, format!("Extracting frames from {}", f.name))
-                    .run(&ctx)
-                    .await?;
-                let times: Vec<f64> = out
-                    .log
+                    .run_logged(&ctx)
+                    .await;
+                let times: Vec<f64> = log
                     .iter()
                     .filter(|l| l.contains("Parsed_showinfo") && l.contains("pts_time:"))
                     .filter_map(|l| {
@@ -1725,6 +1745,27 @@ fn extract_frames() -> Arc<dyn Tool> {
                             .ok()
                     })
                     .collect();
+                if let Err(e) = res {
+                    // Encoders such as mjpeg and libwebp fail at EOF when the
+                    // scene filter passed no frames. Confirm the video decodes
+                    // with a null-output pass before calling it an empty result.
+                    let maybe_empty = mode == "scene"
+                        && times.is_empty()
+                        && matches!(e, ToolError::External { .. })
+                        && std::fs::read_dir(&dir)?.next().is_none();
+                    let empty = maybe_empty
+                        && Ff::new()
+                            .input(&f.path)
+                            .args(["-an", "-sn", "-vf", &vf.join(",")])
+                            .null_out()
+                            .no_progress()
+                            .run(&ctx)
+                            .await
+                            .is_ok();
+                    if !empty {
+                        return Err(e);
+                    }
+                }
                 let mut names: Vec<PathBuf> = std::fs::read_dir(&dir)?
                     .filter_map(|e| e.ok().map(|e| e.path()))
                     .collect();
@@ -1795,6 +1836,9 @@ fn thumbnail() -> Arc<dyn Tool> {
                 vf.push("thumbnail=n=120".to_string());
             }
             if let Some(w) = p.opt_int("width") {
+                if let Some(note) = upscale_note(f, &pr, w) {
+                    rep.warnings.push(note);
+                }
                 vf.push(format!("scale={w}:-2:flags=lanczos"));
             }
             let out = out_path(&ctx, f, "thumbnail", &fmt);
@@ -1878,8 +1922,11 @@ pub(crate) async fn make_gif(
                 .args([
                     "-vf",
                     &format!(
-                        "{base},palettegen=max_colors={}:stats_mode={}",
-                        g.colors, g.stats
+                        "{base},palettegen=max_colors={}:reserve_transparent={}:stats_mode={}",
+                        g.colors,
+                        // FFmpeg refuses a transparent slot that would leave fewer than 2 colours.
+                        u8::from(g.colors > 2),
+                        g.stats
                     ),
                     "-frames:v",
                     "1",
@@ -2051,7 +2098,7 @@ fn from_gif() -> Arc<dyn Tool> {
         .keywords(&["gif to mp4", "gif to webm", "animated", "convert gif"])
         .param(ParamSpec::files("input").label("Animations").accept(&["image/gif", ".gif", ".webp", ".apng", ".png"]).required().primary())
         .param(ParamSpec::choice("format", &[("mp4", "MP4 (H.264)"), ("webm", "WebM (VP9)")]).default_str("mp4"))
-        .param(ParamSpec::integer("repeat").range(0.0, 100.0).default_int(0).describe("Extra times to repeat the animation"))
+        .param(ParamSpec::integer("repeat").range(0.0, 100.0).default_int(0).label("Extra repeats").describe("Times to play the animation again after the first play: 0 plays it once, 2 plays it three times"))
         .param(quality_param());
     async_tool(spec, |ctx, p| async move {
         let files = p.files("input").to_vec();
@@ -2390,6 +2437,11 @@ fn preview() -> Arc<dyn Tool> {
             };
             let audio = p.bool("audio") && pr.audio().is_some();
             let w = p.int_or("width", 640);
+            if w > 0 {
+                if let Some(note) = upscale_note(f, &pr, w) {
+                    rep.warnings.push(note);
+                }
+            }
             let mut ff = Ff::new();
             let mut fc = vec![];
             let mut labels = String::new();
@@ -2554,6 +2606,12 @@ fn watermark() -> Arc<dyn Tool> {
             let (vw, vh) = pr.dims().unwrap_or((1280, 720));
             let dir = ctx.temp_dir(&format!("wm-{i}"))?;
             let (xe, ye) = wm_pos(&pos, m, kind == "image");
+            if pos != "center" && (m >= vw as i64 || m >= vh as i64) {
+                rep.warnings.push(format!(
+                    "{}: margin {m}px is larger than the {vw}×{vh} frame; it was reduced to keep the watermark inside the frame",
+                    f.name
+                ));
+            }
             let re = reencode(&ctx, f, &pr, &p, true, &mut rep.warnings).await?;
             let out = out_path(&ctx, f, "watermarked", re.ext);
             let mut ff = Ff::new().input(&f.path);
@@ -2605,19 +2663,23 @@ fn watermark() -> Arc<dyn Tool> {
     })
 }
 
+/// Overlay coordinates for a watermark. Edge positions are clamped so a margin
+/// larger than the frame keeps the watermark on-canvas instead of pushing it off.
 fn wm_pos(pos: &str, m: i64, image: bool) -> (String, String) {
     let (w, h, ow, oh) = if image {
         ("W", "H", "w", "h")
     } else {
         ("w", "h", "tw", "th")
     };
-    match pos {
+    let clamp = |e: String, full: &str, size: &str| format!("'clip({e},0,max(0,{full}-{size}))'");
+    let (x, y) = match pos {
         "top-left" => (format!("{m}"), format!("{m}")),
         "top-right" => (format!("{w}-{ow}-{m}"), format!("{m}")),
         "bottom-left" => (format!("{m}"), format!("{h}-{oh}-{m}")),
-        "center" => (format!("({w}-{ow})/2"), format!("({h}-{oh})/2")),
+        "center" => return (format!("({w}-{ow})/2"), format!("({h}-{oh})/2")),
         _ => (format!("{w}-{ow}-{m}"), format!("{h}-{oh}-{m}")),
-    }
+    };
+    (clamp(x, w, ow), clamp(y, h, oh))
 }
 
 // ---------------------------------------------------------------------------

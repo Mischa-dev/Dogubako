@@ -8,6 +8,8 @@ import { test } from 'node:test';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = new URL('../', import.meta.url);
+// Every tool row written in the page's HTML; the catalog grows, so the count is read, not hard-coded.
+const sourceRows = (await readFile(new URL('tools/index.html', root), 'utf8')).match(/class="tl-i"/g).length;
 const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 test('catalog search agrees with rendered rows and keyboard navigation', async (t) => {
@@ -46,7 +48,7 @@ test('catalog search agrees with rendered rows and keyboard navigation', async (
               text: [row.id, row.dataset.k, row.querySelector('.tl-name').textContent, row.querySelector('.tl-desc').textContent].join(' ').toLowerCase(),
             })),
           })));
-          assert.equal(catalog.flatMap((s) => s.items).length, 249);
+          assert.equal(catalog.flatMap((s) => s.items).length, sourceRows);
           const input = page.locator('#tq');
 
           async function check(query = '', category = '-1') {

@@ -1,7 +1,7 @@
 {
   "name": "dogubako-web",
   "private": true,
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.3",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
@@ -19,7 +19,8 @@
     "@tauri-apps/plugin-opener": "2.7.2",
     "lucide-react": "0.577.0",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "utif": "3.1.0"
   },
   "devDependencies": {
     "@testing-library/dom": "10.4.2",

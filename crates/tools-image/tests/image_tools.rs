@@ -26,6 +26,11 @@ async fn convert_many_formats_and_batch() {
             assert_eq!(&b[4..12], b"ftypavif");
             continue;
         }
+        if fmt == "ppm" {
+            // A real binary PPM, not PAM (P7) under a .ppm name.
+            let b = std::fs::read(&out.artifacts[0].path).unwrap();
+            assert_eq!(&b[..2], b"P6");
+        }
         let img = open(&out.artifacts[0].path);
         assert_eq!(img.dimensions(), (64, 48), "{fmt}");
         assert!(
@@ -289,6 +294,26 @@ async fn compress_png_and_jpeg() {
         .unwrap();
     assert_eq!(open(&out.artifacts[0].path).dimensions(), (64, 64));
     assert!(out.data["saved_percent"].as_f64().unwrap() > 0.0);
+    let tiny = save(
+        &h,
+        "tiny.png",
+        &RgbaImage::from_pixel(8, 8, Rgba([0, 0, 0, 255])),
+    );
+    let out = h
+        .run(
+            "image.compress",
+            json!({"input": [s(&tiny)], "format": "jpg"}),
+        )
+        .await
+        .unwrap();
+    assert!(out.artifacts[0].name.ends_with(".jpg"));
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("format stays the same")),
+        "{:?}",
+        out.warnings
+    );
 }
 
 #[tokio::test]
@@ -796,4 +821,130 @@ async fn imagemagick_fallback_for_input_formats() {
         .await
         .unwrap();
     assert_eq!(open(&out.artifacts[0].path).dimensions(), (20, 10));
+}
+
+#[tokio::test]
+async fn imagemagick_formats_this_install_cannot_write_are_marked_and_rejected() {
+    let h = harness();
+    let spec = h
+        .engine
+        .registry()
+        .get("image.convert")
+        .unwrap()
+        .spec()
+        .clone();
+    let info = h.engine.info(&spec);
+    let format = info
+        .spec
+        .params
+        .iter()
+        .find(|p| p.name == "format")
+        .unwrap();
+    let dogubako_core::spec::ParamKind::Enum { options, .. } = &format.kind else {
+        panic!("format is an enum");
+    };
+    let a = save(&h, "a.png", &pattern(16, 16, false));
+    for fmt in ["heic", "jxl", "jp2", "psd"] {
+        let o = options.iter().find(|o| o.value == fmt).unwrap();
+        assert!(
+            o.requires.is_some(),
+            "{fmt} not marked as needing ImageMagick"
+        );
+        let Some(reason) = &o.unavailable else {
+            continue;
+        };
+        let e = h
+            .run("image.convert", json!({"input": s(&a), "format": fmt}))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(e.code(), "invalid_input" | "missing_dependency"),
+            "{fmt}: {e}"
+        );
+        if e.code() == "invalid_input" {
+            assert!(
+                e.to_string().contains(&fmt.to_uppercase()),
+                "{fmt}: {e} / {reason}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn batches_keep_input_order_and_report_the_bad_file() {
+    let h = harness();
+    // Different sizes so each output can be matched to its input.
+    let inputs: Vec<String> = (0..9u32)
+        .map(|i| {
+            s(&save(
+                &h,
+                &format!("in{i}.png"),
+                &pattern(40 + i * 10, 30, false),
+            ))
+        })
+        .collect();
+    let out = h
+        .run("image.resize", json!({"input": inputs, "percent": 50}))
+        .await
+        .unwrap();
+    assert_eq!(out.artifacts.len(), 9);
+    let rows = out.data["table"]["rows"].as_array().unwrap();
+    for (i, (a, row)) in out.artifacts.iter().zip(rows).enumerate() {
+        let w = 40 + i as u32 * 10;
+        assert_eq!(row[0], format!("in{i}.png"));
+        assert_eq!(a.name, format!("in{i}-{}x15.png", w / 2));
+        assert_eq!(open(&a.path).dimensions(), (w / 2, 15));
+    }
+
+    let mut with_bad = inputs.clone();
+    with_bad.insert(4, s(&h.write("broken.png", b"\x89PNG\r\n\x1a\nnope")));
+    let err = h
+        .run("image.convert", json!({"input": with_bad, "format": "jpg"}))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "invalid_input", "{err}");
+    assert!(err.to_string().contains("broken.png"), "{err}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn imagemagick_batches_run_in_parallel_workers() {
+    let h = harness();
+    if !h.available("image.colorspace") {
+        return;
+    }
+    let inputs: Vec<String> = (0..5)
+        .map(|i| s(&save(&h, &format!("c{i}.png"), &pattern(40, 30, false))))
+        .collect();
+    let out = h
+        .run(
+            "image.colorspace",
+            json!({"input": inputs, "colorspace": "Gray", "format": "png"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out.artifacts.len(), 5);
+    for (i, a) in out.artifacts.iter().enumerate() {
+        assert!(a.name.starts_with(&format!("c{i}")), "{}", a.name);
+    }
+}
+
+#[tokio::test]
+async fn shared_output_names_keep_input_order() {
+    let h = harness();
+    // Both become photo.png: the first input must get the plain name, as
+    // when files ran one at a time, however fast each one finishes.
+    let big = save(&h, "photo.jpg", &pattern(900, 700, false));
+    let small = save(&h, "photo.bmp", &pattern(8, 6, false));
+    for _ in 0..5 {
+        let out = h
+            .run(
+                "image.convert",
+                json!({"input": [s(&big), s(&small)], "format": "png"}),
+            )
+            .await
+            .unwrap();
+        let names: Vec<_> = out.artifacts.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["photo.png", "photo-2.png"]);
+        assert_eq!(open(&out.artifacts[0].path).dimensions(), (900, 700));
+    }
 }

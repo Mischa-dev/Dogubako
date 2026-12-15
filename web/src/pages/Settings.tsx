@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Settings as SettingsIcon, SlidersHorizontal, Package, Brain, Info, Sun, Moon, Monitor, RefreshCw, CircleCheck, CircleDashed,
-  Download, Trash2, ExternalLink, ChevronRight, Sparkles,
+  Download, Trash2, ExternalLink, ChevronRight, Sparkles, Puzzle, Wrench, Store, Search,
 } from 'lucide-react';
 import { AssistantSettingsPanel } from '../components/ModelPicker';
-import type { DepInfo, ModelDownload, ModelInfo } from '../lib/types';
+import { ToolsSettings } from '../components/Packs';
+import type { DepInfo, ExtensionSetting, ExtensionSettings, ModelDownload, ModelInfo, StoreResult, StoreTool } from '../lib/types';
 import { useApp, notifyToolsChanged } from '../lib/app';
 import { asServer } from '../lib/backend';
 import { href } from '../lib/router';
 import { prefs, setPref, useStore, favorites, recents, clearAllToolParams, type ThemePref, type Density } from '../lib/store';
 import { formatBytes } from '../lib/format';
-import { errorText } from '../lib/errors';
+import { errorText, reportError } from '../lib/errors';
 import { Badge, Button, Callout, CopyButton, PageHeader, ProgressBar, Section, Segmented, Spinner, Switch, cx, useConfirm } from '../components/ui';
 import { toast } from '../components/toast';
 import { LogoMark } from '../components/Logo';
@@ -18,8 +19,11 @@ import { LogoMark } from '../components/Logo';
 const SECTIONS = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
   { id: 'assistant', label: 'Plain words', icon: Sparkles },
+  { id: 'tools', label: 'Tools', icon: Wrench },
   { id: 'dependencies', label: 'Dependencies', icon: Package },
   { id: 'models', label: 'Models', icon: Brain },
+  { id: 'store', label: 'Tool store', icon: Store },
+  { id: 'extensions', label: 'Extensions', icon: Puzzle },
   { id: 'about', label: 'About', icon: Info },
 ] as const;
 
@@ -39,8 +43,11 @@ export default function SettingsPage({ section = 'general' }: { section?: string
         <div className="settings-body">
           {cur.id === 'general' && <General />}
           {cur.id === 'assistant' && <Section title="Plain words" description="Say what you want done instead of picking a tool."><AssistantSettingsPanel /></Section>}
+          {cur.id === 'tools' && <ToolsSection />}
           {cur.id === 'dependencies' && <Dependencies />}
           {cur.id === 'models' && <Models />}
+          {cur.id === 'store' && <ToolStore />}
+          {cur.id === 'extensions' && <Extensions />}
           {cur.id === 'about' && <About />}
         </div>
       </div>
@@ -131,7 +138,7 @@ interface EngineBackend {
 
 function Dependencies() {
   const { backend, isAdmin, isServer, toolMap } = useApp();
-  const [data, setData] = useState<{ dependencies: DepInfo[]; platform?: string } | null>(null);
+  const [data, setData] = useState<{ dependencies: DepInfo[]; platform?: string; docker_image?: boolean } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [os, setOs] = useState<(typeof OS_KEYS)[number]['key'] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -150,17 +157,32 @@ function Dependencies() {
   };
   useEffect(() => { void load(); }, [load]);
   const osKey = os ?? defaultOs(data?.platform);
+  // The Docker image's programs come only from the image: no package-manager
+  // commands, the server's hint names the build option instead.
+  const inImage = !!data?.docker_image;
   const sorted = useMemo(() => [...(data?.dependencies ?? [])].sort((a, b) => Number(a.found) - Number(b.found) || (b.used_by?.length ?? 0) - (a.used_by?.length ?? 0)), [data]);
   const missing = sorted.filter((d) => !d.found).length;
   const refresh = async () => {
     const s = asServer(backend);
     try { if (s) await s.depsRefresh(); await load(); notifyToolsChanged(); toast.success('Rechecked dependencies'); } catch (e) { toast.error(errorText(e)); }
   };
+  const reload = async () => {
+    try {
+      const r = await backend.reloadRegistry!();
+      notifyToolsChanged();
+      const { added, removed, changed, tools } = r.reload;
+      const parts = [added.length && `${added.length} added`, removed.length && `${removed.length} removed`, changed.length && `${changed.length} updated`].filter(Boolean);
+      toast.success(parts.length ? `Reloaded tools: ${parts.join(', ')}` : `Reloaded tools: no changes (${tools} tools)`);
+    } catch (e) { toast.error(errorText(e)); }
+  };
   return (
     <Section
       title="Dependencies"
-      description={isServer ? 'External programs installed on the server. Tools that need a missing program stay visible but can’t run.' : 'Optional programs that unlock more tools. Install them, then recheck.'}
-      actions={(!isServer || isAdmin) && <Button size="sm" variant="ghost" icon={RefreshCw} onClick={refresh}>Recheck</Button>}
+      description={inImage ? 'External programs built into this Docker image. Tools that need a missing program stay visible but can’t run.' : isServer ? 'External programs installed on the server. Tools that need a missing program stay visible but can’t run.' : 'Optional programs that unlock more tools. Install them, then recheck.'}
+      actions={(!isServer || isAdmin) && <>
+        {backend.reloadRegistry && <Button size="sm" variant="ghost" icon={RefreshCw} onClick={reload} title="Pick up installed, removed or edited tools without restarting">Reload tools</Button>}
+        <Button size="sm" variant="ghost" icon={RefreshCw} onClick={refresh}>Recheck</Button>
+      </>}
     >
       {err && <Callout tone="danger">{err}</Callout>}
       {!data && !err && <Spinner />}
@@ -168,11 +190,11 @@ function Dependencies() {
         <>
           <div className="deps-toolbar">
             <span className="muted small">{sorted.length - missing} of {sorted.length} found</span>
-            <Segmented size="sm" label="Install commands for" value={osKey} onChange={setOs} options={OS_KEYS.map((o) => ({ value: o.key, label: o.label.split(' ')[0], title: o.label }))} />
+            {!inImage && <Segmented size="sm" label="Install commands for" value={osKey} onChange={setOs} options={OS_KEYS.map((o) => ({ value: o.key, label: o.label.split(' ')[0], title: o.label }))} />}
           </div>
           <ul className="dep-list">
             {sorted.map((d) => {
-              const cmd = d.install?.[osKey];
+              const cmd = inImage ? undefined : d.install?.[osKey];
               const isOpen = open === d.id;
               const tools = d.used_by ?? [];
               return (
@@ -221,6 +243,11 @@ function Dependencies() {
       )}
     </Section>
   );
+}
+
+function ToolsSection() {
+  const { backend, isAdmin, isServer } = useApp();
+  return <ToolsSettings backend={backend} canManage={!isServer || isAdmin} />;
 }
 
 function Models() {
@@ -343,5 +370,200 @@ function About() {
         licenses listed in Settings → Models. Full third-party notices ship with each release.
       </p>
     </Section>
+  );
+}
+
+
+/** Settings → Tool store: install official tools on top of the bundled ones, and update them. */
+export function ToolStore() {
+  const { backend, isAdmin, isServer } = useApp();
+  const canEdit = !isServer || isAdmin;
+  const [query, setQuery] = useState('');
+  const [res, setRes] = useState<StoreResult | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [pending, setPending] = useState(0);
+  const load = useCallback(async (q: string) => {
+    if (!backend.storeSearch) { setErr('The tool store is not available here.'); return; }
+    try {
+      const found = await backend.storeSearch(q);
+      setRes(found); setErr(null);
+      const all = q && backend.storeInstalled ? (await backend.storeInstalled()).tools : found.tools;
+      setPending(all.filter((t) => t.update_available).length);
+    } catch (e) { setErr(errorText(e)); }
+  }, [backend]);
+  useEffect(() => { if (canEdit) void load(''); }, [load, canEdit]);
+  const act = async (t: StoreTool, update: boolean) => {
+    setBusy(t.id);
+    try {
+      const reports = update && backend.storeUpdate ? (await backend.storeUpdate(t.id)).updated : backend.storeInstall ? [await backend.storeInstall(t.id, { version: t.version, sha256: t.sha256 })] : [];
+      const bad = reports.map(reportError).find(Boolean);
+      if (bad) toast.error(`${t.name}: ${bad}`); else toast.success(`${update ? 'Updated' : 'Installed'} ${t.name} ${t.version}`);
+      notifyToolsChanged();
+      await load(query);
+    } catch (e) { toast.error(errorText(e)); } finally { setBusy(null); }
+  };
+  const updateAll = async () => {
+    if (!backend.storeUpdate) return;
+    setBusy('*');
+    try {
+      const reports = (await backend.storeUpdate()).updated;
+      const bad = reports.map((r) => { const e = reportError(r); return e ? `${r.id}: ${e}` : null; }).find(Boolean);
+      if (bad) toast.error(bad); else toast.success(`Updated ${reports.length} store tool${reports.length === 1 ? '' : 's'}`);
+      notifyToolsChanged();
+      await load(query);
+    } catch (e) { toast.error(errorText(e)); } finally { setBusy(null); }
+  };
+  const tools = res?.tools ?? [];
+  const offline = !!res?.index.offline;
+  return (
+    <Section title="Tool store" description="Official tools you can add on top of the bundled ones. Each is reviewed, pinned to the SHA-256 in the store index, and tested when installed.">
+      {!canEdit && <Callout tone="info">Only administrators can install tools from the store.</Callout>}
+      {res?.index.offline && <Callout tone="warn">Offline: showing the store as of {new Date(res.index.fetched_at * 1000).toLocaleString()}. Installing and updating need the network.</Callout>}
+      {err && <Callout tone="danger">{err}</Callout>}
+      {canEdit && (
+        <form className="row-gap" role="search" onSubmit={(e) => { e.preventDefault(); void load(query); }}>
+          <input className="input" type="search" aria-label="Search the tool store" placeholder="Search the tool store" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Button type="submit" size="sm" variant="ghost"><Search size={14} aria-hidden />Search</Button>
+          {pending > 1 && <Button type="button" size="sm" disabled={!!busy || offline} onClick={() => void updateAll()}>{busy === '*' ? <Spinner /> : `Update all (${pending})`}</Button>}
+        </form>
+      )}
+      {canEdit && !res && !err && <Spinner />}
+      {res && !tools.length && <p className="muted">No store tools match.</p>}
+      {tools.map((t) => (
+        <div key={t.id} className="settings-card" aria-label={t.name}>
+          <div className="setting-row">
+            <div className="setting-text">
+              <span className="setting-label">{t.name} <span className="muted mono">{t.installed_version ?? t.version}</span></span>
+              <span className="setting-desc">{t.description}</span>
+              <span className="setting-desc mono">{t.id}{t.permissions.length ? ` · ${t.permissions.join(', ')}` : ''}{t.requires.length ? ` · needs ${t.requires.join(', ')}` : ''}</span>
+              {t.unsupported && <span className="setting-desc">{t.installed ? `Version ${t.version} needs Dogubako ${t.min_dogubako} or newer. Update Dogubako to get it.` : `Needs Dogubako ${t.min_dogubako} or newer. Update Dogubako to install it.`}</span>}
+            </div>
+            <div className="setting-control">
+              {t.unsupported && !t.installed ? (
+                <Badge tone="warn">Needs Dogubako {t.min_dogubako}</Badge>
+              ) : t.update_available ? (
+                <Button size="sm" disabled={!!busy || offline} onClick={() => void act(t, true)}>{busy === t.id ? <Spinner /> : `Update to ${t.version}`}</Button>
+              ) : t.installed ? (
+                <Badge tone="success">Installed</Badge>
+              ) : (
+                <Button size="sm" variant="ghost" disabled={!!busy || offline} onClick={() => void act(t, false)}>{busy === t.id ? <Spinner /> : <><Download size={14} aria-hidden />Install</>}</Button>
+              )}
+            </div>
+          </div>
+        </div>
+      ))}
+    </Section>
+  );
+}
+
+/** Settings → Extensions: per-installation values kept outside the trusted manifests. */
+export function Extensions() {
+  const { backend, isAdmin, isServer } = useApp();
+  const [list, setList] = useState<ExtensionSettings[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const admin = !isServer || isAdmin;
+  // Non-admins on a server still set up the dev tools they installed themselves.
+  const load = useCallback(async () => {
+    if (!backend.extensionSettings) { setList([]); return; }
+    try {
+      const all = await backend.extensionSettings();
+      setList(admin ? all : all.filter((x) => x.dev));
+      setErr(null);
+    } catch (e) { setErr(errorText(e)); }
+  }, [backend, admin]);
+  useEffect(() => { void load(); }, [load]);
+  return (
+    <Section title="Extensions" description="Settings for extension tools on this installation. They are stored outside the manifest, so changing them keeps the tool trusted and sharing a manifest never shares them.">
+      {!admin && <Callout tone="info">Only administrators can change extension settings. Dev tools you installed yourself are listed here for you to set up.</Callout>}
+      {err && <Callout tone="danger">{err}</Callout>}
+      {!list && !err && <Spinner />}
+      {admin && list && !list.length && <p className="muted">No installed extension declares settings.</p>}
+      {list?.map((ext) => (
+        <ExtensionForm key={ext.id} ext={ext} onSaved={(next) => { setList((l) => l?.map((x) => (x.id === next.id ? next : x)) ?? null); notifyToolsChanged(); }} />
+      ))}
+    </Section>
+  );
+}
+
+function initialValue(s: ExtensionSetting): unknown {
+  if (s.secret) return '';
+  if (s.type === 'enum' && s.multi) return Array.isArray(s.value) ? s.value : [];
+  return s.value ?? (s.type === 'boolean' ? undefined : '');
+}
+
+const same = (a: unknown, b: unknown) => (Array.isArray(a) || Array.isArray(b) ? JSON.stringify(a) === JSON.stringify(b) : a === b);
+
+function ExtensionForm({ ext, onSaved }: { ext: ExtensionSettings; onSaved: (e: ExtensionSettings) => void }) {
+  const { backend } = useApp();
+  const init = useMemo(() => Object.fromEntries(ext.settings.map((s) => [s.name, initialValue(s)])), [ext]);
+  const [values, setValues] = useState<Record<string, unknown>>(init);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setValues(init), [init]);
+  // Only changed values are sent; an empty secret field keeps the stored secret, null clears it.
+  const changes = Object.fromEntries(ext.settings.filter((s) => (s.secret ? values[s.name] !== '' : !same(values[s.name], init[s.name]))).map((s) => [s.name, values[s.name]]));
+  const dirty = Object.keys(changes).length > 0;
+  const save = async (body: Record<string, unknown>) => {
+    if (!backend.configureExtension) return;
+    setSaving(true);
+    try { onSaved(await backend.configureExtension(ext.id, body)); toast.success(`Saved ${ext.name} settings`); } catch (e) { toast.error(errorText(e)); } finally { setSaving(false); }
+  };
+  const set = (name: string, v: unknown) => setValues((x) => ({ ...x, [name]: v }));
+  const unset = ext.settings.filter((s) => s.required && !s.set);
+  return (
+    <form className="settings-card" aria-label={`${ext.name} settings`} onSubmit={(e) => { e.preventDefault(); if (dirty) void save(changes); }}>
+      <div className="setting-row">
+        <div className="setting-text">
+          <span className="setting-label">{ext.name}</span>
+          <span className="setting-desc mono">{ext.id}</span>
+        </div>
+        <div className="setting-control">
+          {ext.dev && <Badge tone="neutral">Dev</Badge>}
+          {unset.length ? <Badge tone="warn">Needs setup</Badge> : <Badge tone="success">Ready</Badge>}
+        </div>
+      </div>
+      {ext.settings.map((s) => {
+        const id = `ext-${ext.id}-${s.name}`;
+        const v = values[s.name];
+        return (
+          <Row key={s.name} label={`${s.label}${s.required ? ' *' : ''}`} desc={s.description || undefined} htmlFor={id}>
+            {s.type === 'boolean' ? (
+              <Switch id={id} checked={!!v} onChange={(b) => set(s.name, b)} />
+            ) : s.type === 'enum' && s.multi ? (
+              <div id={id} className="chips" role="group" aria-label={s.label}>
+                {s.options.map((o) => {
+                  const arr = Array.isArray(v) ? (v as string[]) : [];
+                  const on = arr.includes(o.value);
+                  return (
+                    <label key={o.value} className={cx('chip', on && 'is-on')}>
+                      <input type="checkbox" checked={on} onChange={() => set(s.name, on ? arr.filter((x) => x !== o.value) : s.options.map((x) => x.value).filter((x) => x === o.value || arr.includes(x)))} />
+                      <span>{o.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : s.type === 'enum' ? (
+              <select id={id} className="input" value={String(v ?? '')} onChange={(e) => set(s.name, e.target.value)}>
+                <option value="">—</option>
+                {s.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            ) : s.secret ? (
+              <span className="row-gap">
+                <input id={id} className="input" type="password" autoComplete="off" value={String(v ?? '')} placeholder={v === null ? 'Cleared on save' : s.set ? 'Saved (type to replace)' : 'Not set'} onChange={(e) => set(s.name, e.target.value)} />
+                {s.set && v !== null && <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => set(s.name, null)}>Clear</Button>}
+              </span>
+            ) : s.type === 'text' && s.multiline ? (
+              <textarea id={id} className="input" rows={3} value={String(v ?? '')} placeholder={s.default != null ? String(s.default) : ''} onChange={(e) => set(s.name, e.target.value)} />
+            ) : (
+              <input id={id} className="input" type={s.type === 'integer' || s.type === 'number' ? 'number' : 'text'} step={s.type === 'number' ? 'any' : undefined} value={String(v ?? '')} placeholder={s.default != null ? String(s.default) : s.type === 'path' ? (s.kind === 'dir' ? 'Folder path on this machine' : 'Path on this machine') : ''} onChange={(e) => set(s.name, e.target.value)} />
+            )}
+          </Row>
+        );
+      })}
+      <div className="setting-row">
+        <span />
+        <div className="setting-control"><Button type="submit" size="sm" disabled={!dirty || saving}>Save</Button></div>
+      </div>
+    </form>
   );
 }

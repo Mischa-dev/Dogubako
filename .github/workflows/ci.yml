@@ -78,6 +78,94 @@ jobs:
           echo '{"b":2,"a":1}' | ./target/debug/dogubako dev json
           ./target/debug/dogubako deps
 
+  store:
+    name: Tool store index is current and its tools pass
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p dogubako-cli --locked
+      - name: Store index is current (store build --check)
+        run: ./target/debug/dogubako store build --check
+      - name: Every store tool's tests pass (store test)
+        if: success() || failure()
+        run: ./target/debug/dogubako store test
+
+  generated:
+    # The same checks the Release workflow runs, so drift fails the PR that causes it.
+    name: Generated docs and third-party notices are current
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+        working-directory: web
+      - run: npm ci
+        working-directory: site
+      - run: cargo build -p dogubako-cli --locked
+      - name: Release script tests
+        run: python3 -I -m unittest discover -s packaging/release -p 'test_release_site.py'
+      - name: Websites match the release (release.py site)
+        run: python3 -I packaging/release/release.py site
+      - name: Generated docs (release.py regen)
+        if: success() || failure()
+        run: python3 -I packaging/release/release.py regen --check
+      - name: Third-party notices (notices.py --check)
+        if: success() || failure()
+        run: python3 -I packaging/release/notices.py --check
+      - name: Keep the regenerated docs
+        if: failure()
+        run: git diff > regenerated-docs.diff
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: regenerated-docs
+          path: regenerated-docs.diff
+
+  linux-cli:
+    name: Linux CLI runs on glibc 2.28+
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - name: Build in the release container
+        id: build
+        run: echo "bin=$(packaging/release/build-linux-cli.sh --debug)" >> "$GITHUB_OUTPUT"
+      - name: Glibc floor and smoke test on AlmaLinux 8 and Debian 13
+        run: packaging/release/check-linux-cli.sh "${{ steps.build.outputs.bin }}"
+
+  linux-desktop:
+    name: Linux app starts on Debian and Ubuntu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: web
+      - name: Build the .deb in the release container
+        run: packaging/release/build-linux-desktop.sh --debug | tee bundles.txt
+      - name: Install and start them on each supported distro
+        run: packaging/release/check-linux-desktop.sh $(cat bundles.txt)
+
   desktop:
     name: Desktop app (Tauri) check
     needs: web
@@ -103,15 +191,23 @@ jobs:
         working-directory: apps/desktop/src-tauri
 
   docker:
-    name: Docker image
-    runs-on: ubuntu-latest
+    name: Docker image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-latest }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Pinned package lists match engines.toml
+        run: python3 -I packaging/engines/docker-lock.py --check --arch ${{ matrix.arch }}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: .
           push: false
           tags: dogubako:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=docker-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=docker-${{ matrix.arch }}

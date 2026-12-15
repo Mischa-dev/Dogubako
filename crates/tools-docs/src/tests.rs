@@ -467,6 +467,51 @@ async fn text_images_info() {
     assert_eq!(out.artifacts.len(), 1);
     assert!(out.artifacts[0].name.ends_with(".jpg"));
 
+    let out = h
+        .run(
+            "pdf.to_images",
+            json!({"input": [s(&a)], "dpi": 36, "pages": "1", "transparent": true}),
+        )
+        .await
+        .unwrap();
+    let img = image::open(&out.artifacts[0].path).unwrap().to_rgba8();
+    assert_eq!(
+        img.get_pixel(0, 0)[3],
+        0,
+        "background should be transparent"
+    );
+    assert!(
+        img.pixels().any(|p| p[3] > 0),
+        "page text should still be drawn"
+    );
+    let out = h
+        .run(
+            "pdf.to_images",
+            json!({"input": [s(&a)], "dpi": 36, "pages": "1", "transparent": true, "grayscale": true}),
+        )
+        .await
+        .unwrap();
+    let img = image::open(&out.artifacts[0].path).unwrap();
+    assert_eq!(img.color(), image::ColorType::La8);
+    assert_eq!(img.to_luma_alpha8().get_pixel(0, 0)[1], 0);
+    let img = image::open(
+        &h.run(
+            "pdf.to_images",
+            json!({"input": [s(&a)], "dpi": 36, "pages": "1"}),
+        )
+        .await
+        .unwrap()
+        .artifacts[0]
+            .path,
+    )
+    .unwrap()
+    .to_rgba8();
+    assert_eq!(
+        img.get_pixel(0, 0)[3],
+        255,
+        "default background stays opaque"
+    );
+
     let out = h.run("pdf.info", json!({"input": s(&a)})).await.unwrap();
     assert_eq!(out.data["pages"], 3);
     assert_eq!(out.data["title"], "Original");
@@ -888,6 +933,19 @@ async fn markup_conversion() {
         .await
         .unwrap();
     assert!(out.artifacts[0].name.ends_with(".epub"));
+    let out = h
+        .run(
+            "pdf.convert_markup",
+            json!({"text": "# Title\n\nSome *text*.\n", "to": "odt"}),
+        )
+        .await
+        .unwrap();
+    assert!(out.artifacts[0].name.ends_with(".odt"));
+    let odt = std::fs::read(&out.artifacts[0].path).unwrap();
+    assert!(odt.starts_with(b"PK"));
+    assert!(odt
+        .windows(39)
+        .any(|w| w == b"application/vnd.oasis.opendocument.text"));
     // --sandbox: documents cannot pull in other files.
     let secret = h.write("secret.txt", b"TOPSECRETVALUE");
     let tex = format!("\\input{{{}}}\n", secret.display());
@@ -936,6 +994,25 @@ async fn office_conversion() {
     assert!(std::fs::read(&out.artifacts[0].path)
         .unwrap()
         .starts_with(b"%PDF"));
+    let out = h
+        .run(
+            "pdf.convert_document",
+            json!({"input": [s(&txt)], "format": "odt"}),
+        )
+        .await
+        .unwrap();
+    assert!(out.artifacts[0].name.ends_with("letter.odt"));
+    for fmt in ["xlsx", "ods", "csv", "pptx", "odp"] {
+        let err = h
+            .run(
+                "pdf.convert_document",
+                json!({"input": [s(&txt)], "format": fmt}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "invalid_input", "{fmt}");
+        assert!(err.to_string().contains("text document"), "{err}");
+    }
     if h.available("pdf.markup_to_pdf") {
         let out = h
             .run(

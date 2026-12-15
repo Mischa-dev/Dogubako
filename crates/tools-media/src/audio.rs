@@ -27,7 +27,11 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
         equalizer(),
         fade(),
         reverse(),
-        extract_audio_tool("audio.extract_from_video", Category::Audio),
+        extract_audio_tool(
+            "audio.extract_from_video",
+            "Extract Audio from Video",
+            Category::Audio,
+        ),
     ]
 }
 
@@ -46,6 +50,73 @@ const FORMATS: &[(&str, &str)] = &[
     ("wma", "WMA"),
     ("ac3", "AC-3 (Dolby Digital)"),
 ];
+
+/// Bitrates (kbit/s) libvorbis accepts for a sample rate and channel count, or
+/// `None` when it has no fixed-bitrate mode at that rate (outside 8-50 kHz,
+/// 8-70 kHz for 5.1). Mirrors the bitrate tables of libvorbis' setup modes,
+/// which are per channel.
+fn vorbis_kbps_range(rate: u32, channels: u32) -> Option<(u32, u32)> {
+    // (coupling channels or 0 for any, min rate, max rate, min/max bit/s per channel)
+    const MODES: &[(u32, u32, u32, f64, f64)] = &[
+        (2, 40000, 50000, 22500.0, 250001.0),
+        (6, 40000, 70000, 14000.0, 240001.0),
+        (0, 40000, 50000, 32000.0, 240001.0),
+        (2, 26000, 40000, 18000.0, 190000.0),
+        (0, 26000, 40000, 30000.0, 190000.0),
+        (2, 19000, 26000, 15000.0, 86000.0),
+        (0, 19000, 26000, 16000.0, 90000.0),
+        (2, 15000, 19000, 12000.0, 86000.0),
+        (0, 15000, 19000, 16000.0, 100000.0),
+        (2, 9000, 15000, 8000.0, 44000.0),
+        (0, 9000, 15000, 12000.0, 50000.0),
+        (2, 8000, 9000, 6000.0, 32000.0),
+        (0, 8000, 9000, 8000.0, 42000.0),
+    ];
+    let ch = channels.max(1);
+    let (lo, hi) = MODES
+        .iter()
+        .filter(|m| (m.0 == 0 || m.0 == ch) && (m.1..=m.2).contains(&rate))
+        .fold(None, |acc: Option<(f64, f64)>, m| {
+            Some(acc.map_or((m.3, m.4), |(l, h)| (l.min(m.3), h.max(m.4))))
+        })?;
+    let f = ch as f64 / 1000.0;
+    Some(((lo * f).ceil() as u32, (hi * f).floor() as u32))
+}
+
+/// Sample rates (Hz) a format's encoder accepts among the offered choices, or
+/// `None` when it takes any of them. Ogg Vorbis is handled separately because
+/// its limit depends on the bitrate mode.
+fn encoder_rates(fmt: &str) -> Option<&'static [u32]> {
+    const UP_TO_48K: &[u32] = &[8000, 11025, 16000, 22050, 24000, 32000, 44100, 48000];
+    match fmt {
+        "mp3" | "wma" => Some(UP_TO_48K),
+        "m4a" => Some(&[
+            8000, 11025, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000,
+        ]),
+        "opus" => Some(&[8000, 16000, 24000, 48000]),
+        "ac3" => Some(&[32000, 44100, 48000]),
+        _ => None,
+    }
+}
+
+/// Why `fmt` cannot encode at `rate`, or `None` when it can.
+fn unsupported_rate(fmt: &str, rate: u32) -> Option<String> {
+    let rates = encoder_rates(fmt)?;
+    if rates.contains(&rate) {
+        return None;
+    }
+    let khz = |r: u32| (r as f64 / 1000.0).to_string();
+    let name = FORMATS.iter().find(|f| f.0 == fmt).map_or(fmt, |f| f.1);
+    let list = rates.iter().map(|&r| khz(r)).collect::<Vec<_>>().join(", ");
+    let mut msg = format!(
+        "{name} cannot encode at {} kHz; it supports {list} kHz",
+        khz(rate)
+    );
+    if rates.last().is_some_and(|&max| rate > max) {
+        msg.push_str(". For higher rates pick FLAC, WAV, AIFF or Apple Lossless");
+    }
+    Some(msg)
+}
 
 /// (extension, encoder, codec args) for a target format.
 fn format_args(
@@ -139,6 +210,49 @@ fn format_args(
     }
 }
 
+/// FFmpeg encoder each target format needs (PCM encoders are always built in).
+const FORMAT_ENCODERS: &[(&str, &str)] = &[
+    ("mp3", "libmp3lame"),
+    ("m4a", "aac"),
+    ("ogg", "libvorbis"),
+    ("opus", "libopus"),
+    ("flac", "flac"),
+    ("alac", "alac"),
+    ("wma", "wmav2"),
+    ("ac3", "ac3"),
+];
+
+/// Target formats, each marked with the encoder it needs so UIs can
+/// disable the ones this FFmpeg build lacks.
+fn format_choice() -> ParamSpec {
+    FORMAT_ENCODERS.iter().fold(
+        ParamSpec::choice("format", FORMATS).default_str("mp3"),
+        |p, (f, enc)| p.option_needs(f, Requirement::ffmpeg_encoder(enc)),
+    )
+}
+
+/// Sample rates, each limited to the target formats that can encode it.
+fn rate_choice_for_format(name: &str) -> ParamSpec {
+    let mut p = rate_choice(name);
+    let rates: Vec<String> = match &p.kind {
+        dogubako_core::spec::ParamKind::Enum { options, .. } => {
+            options.iter().map(|o| o.value.clone()).collect()
+        }
+        _ => vec![],
+    };
+    for r in rates.iter().filter_map(|r| r.parse::<u32>().ok()) {
+        let ok: Vec<&str> = FORMATS
+            .iter()
+            .map(|f| f.0)
+            .filter(|f| unsupported_rate(f, r).is_none())
+            .collect();
+        if ok.len() < FORMATS.len() {
+            p = p.option_only_if(&r.to_string(), "format", &ok);
+        }
+    }
+    p
+}
+
 fn depth_choice() -> ParamSpec {
     ParamSpec::choice(
         "bit_depth",
@@ -222,10 +336,10 @@ fn convert() -> Arc<dyn Tool> {
         .describe("Convert audio (or the soundtrack of videos) to MP3, AAC/M4A, Ogg Vorbis, Opus, FLAC, WAV, AIFF, ALAC, WMA or AC-3 with bitrate, VBR, sample rate, channel and bit-depth control")
         .keywords(&["mp3", "wav", "flac", "aac", "m4a", "ogg", "opus", "aiff", "alac", "wma", "transcode", "format"])
         .param(audio_input(true))
-        .param(ParamSpec::choice("format", FORMATS).default_str("mp3"))
-        .param(ParamSpec::integer("bitrate").label("Bitrate (kbit/s)").range(32.0, 640.0).default_int(192).show_if("format", &["mp3", "m4a", "ogg", "opus", "wma", "ac3"]))
+        .param(format_choice())
+        .param(ParamSpec::integer("bitrate").label("Bitrate (kbit/s)").range(32.0, 640.0).max_if("format", &["mp3"], 320.0).max_unless_set("vbr_quality").default_int(192).show_if("format", &["mp3", "m4a", "ogg", "opus", "wma", "ac3"]))
         .param(ParamSpec::integer("vbr_quality").label("VBR quality (0 = best, 9 = smallest)").range(0.0, 9.0).describe("Use variable bitrate instead of a fixed bitrate (MP3 / Vorbis)").show_if("format", &["mp3", "ogg"]).advanced())
-        .param(rate_choice("sample_rate").advanced())
+        .param(rate_choice_for_format("sample_rate").advanced())
         .param(ParamSpec::choice("channels", &[("keep", "Keep"), ("1", "Mono"), ("2", "Stereo")]).default_str("keep").advanced())
         .param(depth_choice().show_if("format", &["wav", "flac", "aiff"]).advanced());
     async_tool(spec, |ctx, p| async move {
@@ -239,20 +353,59 @@ fn convert() -> Arc<dyn Tool> {
         );
         need_encoder(&ctx, enc).await?;
         let files = p.files("input").to_vec();
+        let want_rate = p.str_or("sample_rate", "keep").parse::<u32>().ok();
+        let want_ch = p.str_or("channels", "keep").parse::<u32>().ok();
+        if let Some(msg) = want_rate.and_then(|r| unsupported_rate(&fmt, r)) {
+            return Err(ToolError::invalid("sample_rate", msg));
+        }
+        let vorbis_cbr = fmt == "ogg" && p.opt_int("vbr_quality").is_none();
+        if vorbis_cbr && want_rate.is_some_and(|r| vorbis_kbps_range(r, 2).is_none()) {
+            return Err(ToolError::invalid(
+                "sample_rate",
+                "Ogg Vorbis at a fixed bitrate supports sample rates from 8 to 48 kHz; pick one of those or set a VBR quality",
+            ));
+        }
         let mut rep = Report::files(&["Codec"]);
         for (i, f) in files.iter().enumerate() {
             let pr = probe_audio(&ctx, f).await?;
             let out = out_path(&ctx, f, "converted", ext);
+            let mut args = args.clone();
+            let mut rate = want_rate;
+            if vorbis_cbr {
+                let src = pr.sample_rate().unwrap_or(44100);
+                let ch = want_ch.or(pr.channels()).unwrap_or(2);
+                if rate.is_none() && vorbis_kbps_range(src, ch).is_none() {
+                    // libvorbis has no fixed-bitrate mode above 50 kHz (or below 8 kHz).
+                    rate = Some(if src > 48000 { 48000 } else { 8000 });
+                }
+                let r = rate.unwrap_or(src);
+                if let Some((lo, hi)) = vorbis_kbps_range(r, ch) {
+                    let k = kbps.clamp(lo, hi);
+                    if k != kbps {
+                        rep.warnings.push(format!(
+                            "{}: Ogg Vorbis allows {lo}-{hi} kbit/s for {} kHz {}; encoded at {k} kbit/s instead of {kbps}",
+                            f.name,
+                            r as f64 / 1000.0,
+                            match ch {
+                                1 => "mono".to_string(),
+                                2 => "stereo".to_string(),
+                                n => format!("{n}-channel audio"),
+                            },
+                        ));
+                        args = format_args(&fmt, k, None, "keep").2;
+                    }
+                }
+            }
             let mut ff = Ff::new()
                 .input(&f.path)
                 .args(audio_maps(&pr, ext))
                 .args(&args);
-            if let Ok(sr) = p.str_or("sample_rate", "keep").parse::<u32>() {
+            if let Some(sr) = rate {
                 ff = ff.args(["-ar", &sr.to_string()]);
             } else if fmt == "opus" {
                 // libopus only accepts 48/24/16/12/8 kHz; FFmpeg resamples automatically.
             }
-            if let Ok(ch) = p.str_or("channels", "keep").parse::<u32>() {
+            if let Some(ch) = want_ch {
                 ff = ff.args(["-ac", &ch.to_string()]);
             } else if (fmt == "ac3" || fmt == "wma") && pr.channels().unwrap_or(2) > 6 {
                 ff = ff.args(["-ac", "6"]);
@@ -262,10 +415,40 @@ fn convert() -> Arc<dyn Tool> {
                 .span(span(i, files.len()), format!("Converting {}", f.name))
                 .run(&ctx)
                 .await?;
-            rep.file(&ctx, f, &out, vec![json!(enc)], json!({"encoder": enc}))?;
+            let opr = probe(&ctx, &out).await?;
+            let codec = opr.audio_codec().unwrap_or(enc).to_string();
+            let depth = opr.audio_bit_depth();
+            let label = match opr.audio_depth_label() {
+                Some(d) => format!("{codec} ({d})"),
+                None => codec.clone(),
+            };
+            rep.file(
+                &ctx,
+                f,
+                &out,
+                vec![json!(label)],
+                json!({"encoder": codec, "bit_depth": depth}),
+            )?;
         }
         Ok(rep.finish())
     })
+}
+
+/// Bitrate for an audio.compress level; mono uses two thirds of it.
+fn compress_kbps(level: &str, mono: bool) -> u32 {
+    let kbps = match level {
+        "light" => 160,
+        "strong" => 96,
+        "voice" => 48,
+        _ => 128,
+    };
+    if mono { kbps * 2 / 3 } else { kbps }.max(32)
+}
+
+/// Roughly the most FFmpeg's native AAC encoder spends on noise-like audio
+/// (about 4.5 bits per sample per channel); it ignores higher bitrates.
+fn aac_ceiling_kbps(rate: u32, channels: u32) -> u32 {
+    rate * channels * 9 / 2000
 }
 
 fn compress() -> Arc<dyn Tool> {
@@ -273,20 +456,14 @@ fn compress() -> Arc<dyn Tool> {
         .describe("Make audio files smaller by re-encoding to an efficient codec at a lower bitrate, optionally in mono (ideal for voice)")
         .keywords(&["reduce size", "smaller", "shrink", "bitrate", "voice memo", "podcast"])
         .param(audio_input(true))
-        .param(ParamSpec::choice("level", &[("light", "Light (160 kbit/s)"), ("balanced", "Balanced (128 kbit/s)"), ("strong", "Strong (96 kbit/s)"), ("voice", "Voice (48 kbit/s mono)")]).default_str("balanced"))
+        .param(ParamSpec::choice("level", &[("light", "Light (160 kbit/s)"), ("balanced", "Balanced (128 kbit/s)"), ("strong", "Strong (96 kbit/s)"), ("voice", "Voice (32 kbit/s mono)")]).default_str("balanced"))
         .param(ParamSpec::choice("format", &[("mp3", "MP3"), ("m4a", "AAC (M4A)"), ("opus", "Opus (best quality per size)")]).default_str("mp3"))
-        .param(ParamSpec::boolean("mono").describe("Downmix to mono (halves the size of stereo audio)"));
+        .param(ParamSpec::boolean("mono").describe("Downmix to mono at two thirds of the level's bitrate (ideal for voice)"));
     async_tool(spec, |ctx, p| async move {
         let level = p.str("level")?;
-        let kbps = match level {
-            "light" => 160,
-            "strong" => 96,
-            "voice" => 48,
-            _ => 128,
-        };
         let mono = p.bool("mono") || level == "voice";
         let fmt = p.str("format")?.to_string();
-        let kbps = if mono { kbps * 2 / 3 } else { kbps }.max(32);
+        let kbps = compress_kbps(level, mono);
         let (ext, enc, args) = format_args(&fmt, kbps, None, "keep");
         need_encoder(&ctx, enc).await?;
         let files = p.files("input").to_vec();
@@ -294,6 +471,26 @@ fn compress() -> Arc<dyn Tool> {
         for (i, f) in files.iter().enumerate() {
             let pr = probe_audio(&ctx, f).await?;
             let out = out_path(&ctx, f, "compressed", ext);
+            let mut args = args.clone();
+            let mut kbps = kbps;
+            if fmt == "m4a" && level != "voice" {
+                let rate = pr.sample_rate().unwrap_or(44100);
+                let ch = if mono { 1 } else { pr.channels().unwrap_or(2) };
+                let ceiling = aac_ceiling_kbps(rate, ch);
+                let top = compress_kbps("light", mono);
+                if ceiling < top {
+                    // The AAC encoder can't spend more than this on low-rate audio, so
+                    // scale the levels down together to keep them apart.
+                    kbps = (kbps * ceiling / top).max(16);
+                    args = format_args(&fmt, kbps, None, "keep").2;
+                    rep.warnings.push(format!(
+                        "{}: AAC uses at most about {ceiling} kbit/s for {} kHz {}; encoded at {kbps} kbit/s",
+                        f.name,
+                        rate as f64 / 1000.0,
+                        if ch == 1 { "mono".to_string() } else { format!("{ch}-channel audio") },
+                    ));
+                }
+            }
             let mut ff = Ff::new()
                 .input(&f.path)
                 .args(audio_maps(&pr, ext))
@@ -815,8 +1012,8 @@ fn normalize() -> Arc<dyn Tool> {
         .param(ParamSpec::choice("mode", &[("loudness", "Loudness (EBU R128)"), ("peak", "Peak")]).default_str("loudness"))
         .param(ParamSpec::choice("preset", &[("streaming", "Streaming (−14 LUFS)"), ("podcast", "Podcast (−16 LUFS)"), ("broadcast", "Broadcast EBU R128 (−23 LUFS)"), ("custom", "Custom")]).default_str("streaming").show_if("mode", &["loudness"]))
         .param(ParamSpec::number("target_lufs").range(-70.0, -5.0).default_num(-16.0).show_if("preset", &["custom"]))
-        .param(ParamSpec::number("true_peak").label("True peak (dBTP)").range(-9.0, 0.0).default_num(-1.5).show_if("mode", &["loudness"]).advanced())
-        .param(ParamSpec::number("lra").label("Loudness range (LU)").range(1.0, 50.0).default_num(11.0).show_if("mode", &["loudness"]).advanced())
+        .param(ParamSpec::number("true_peak").label("True peak (dBTP)").range(-9.0, 0.0).default_num(-1.5).describe("Ceiling for peaks after normalizing; only changes the result when the louder audio would peak above it").show_if("mode", &["loudness"]).advanced())
+        .param(ParamSpec::number("lra").label("Loudness range (LU)").range(1.0, 50.0).default_num(11.0).describe("Only applies when normalization has to compress dynamics (shown as \"dynamic\" in the result); a plain gain change keeps the original range").show_if("mode", &["loudness"]).advanced())
         .param(ParamSpec::number("peak_db").label("Peak level (dBFS)").range(-30.0, 0.0).default_num(-1.0).show_if("mode", &["peak"]));
     async_tool(spec, |ctx, p| async move {
         let files = p.files("input").to_vec();
@@ -1084,13 +1281,10 @@ fn sample_rate() -> Arc<dyn Tool> {
                 .run(&ctx)
                 .await?;
             let opr = probe(&ctx, &out).await?;
-            let desc = format!(
-                "{} Hz {}",
-                opr.sample_rate().unwrap_or(0),
-                opr.audio()
-                    .and_then(|a| a["sample_fmt"].as_str())
-                    .unwrap_or("")
-            );
+            let desc = match opr.audio_depth_label() {
+                Some(d) => format!("{} Hz {d}", opr.sample_rate().unwrap_or(0)),
+                None => format!("{} Hz", opr.sample_rate().unwrap_or(0)),
+            };
             rep.file(
                 &ctx,
                 f,
@@ -1254,6 +1448,12 @@ fn detect_silence() -> Arc<dyn Tool> {
 // ---------------------------------------------------------------------------
 // Visualizations
 
+/// `#rrggbbaa` with an alpha below `ff`.
+fn color_has_alpha(hex: &str) -> bool {
+    let h = hex.trim_start_matches('#');
+    h.len() == 8 && !h[6..].eq_ignore_ascii_case("ff")
+}
+
 fn waveform() -> Arc<dyn Tool> {
     let spec = audio_spec("audio.waveform", "Audio Waveform")
         .describe("Render a waveform image (PNG) of audio with custom size, colors and scale, and optionally export min/max peak data as JSON")
@@ -1262,7 +1462,7 @@ fn waveform() -> Arc<dyn Tool> {
         .param(ParamSpec::integer("width").range(64.0, 8000.0).default_int(1800))
         .param(ParamSpec::integer("height").range(32.0, 4000.0).default_int(280))
         .param(ParamSpec::color("color").default_str("#3b82f6"))
-        .param(ParamSpec::color("background").default_str("#ffffff"))
+        .param(ParamSpec::color("background").default_str("#ffffff").describe("Background colour; #rrggbbaa sets its opacity. Ignored when Transparent is on"))
         .param(ParamSpec::boolean("transparent").describe("Transparent background instead of a color"))
         .param(ParamSpec::boolean("split_channels").describe("Draw each channel separately"))
         .param(ParamSpec::choice("scale", &[("lin", "Linear"), ("log", "Logarithmic"), ("sqrt", "Square root"), ("cbrt", "Cube root")]).default_str("lin").advanced())
@@ -1282,10 +1482,13 @@ fn waveform() -> Arc<dyn Tool> {
                 ff_color(p.str_or("color", "#3b82f6")),
                 p.str_or("scale", "lin")
             );
+            let bg = p.str_or("background", "#ffffff");
             let fc = if p.bool("transparent") {
                 format!("{wave}[out]")
+            } else if color_has_alpha(bg) {
+                format!("{wave}[w];color=c={}:s={w}x{h},format=rgba[b];[b][w]overlay=format=auto:shortest=1,format=rgba[out]", ff_color(bg))
             } else {
-                format!("{wave}[w];color=c={}:s={w}x{h}[b];[b][w]overlay=format=auto:shortest=1,format=rgb24[out]", ff_color(p.str_or("background", "#ffffff")))
+                format!("{wave}[w];color=c={}:s={w}x{h}[b];[b][w]overlay=format=auto:shortest=1,format=rgb24[out]", ff_color(bg))
             };
             let out = out_path(&ctx, f, "waveform", "png");
             Ff::new()
@@ -1723,7 +1926,7 @@ fn tags() -> Arc<dyn Tool> {
 // audio.denoise / speed / equalizer / fade / reverse
 
 fn denoise() -> Arc<dyn Tool> {
-    let spec = audio_spec("audio.denoise", "Reduce Noise")
+    let spec = audio_spec("audio.denoise", "Reduce Audio Noise")
         .describe("Reduce background hiss and hum with FFmpeg's FFT denoiser (afftdn) or non-local-means (anlmdn), plus optional high-/low-pass filters")
         .keywords(&["noise reduction", "hiss", "hum", "background noise", "clean audio", "afftdn", "anlmdn", "rumble"])
         .param(audio_input(true))
@@ -2001,6 +2204,83 @@ fn reverse() -> Arc<dyn Tool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vorbis_bitrate_ranges() {
+        assert_eq!(vorbis_kbps_range(16000, 1), Some((16, 100)));
+        assert_eq!(vorbis_kbps_range(16000, 2), Some((24, 200)));
+        assert_eq!(vorbis_kbps_range(44100, 1), Some((32, 240)));
+        assert_eq!(vorbis_kbps_range(48000, 2), Some((45, 500)));
+        assert_eq!(vorbis_kbps_range(48000, 6), Some((84, 1440)));
+        assert_eq!(vorbis_kbps_range(8000, 1), Some((8, 42)));
+        assert_eq!(vorbis_kbps_range(96000, 2), None);
+        assert_eq!(vorbis_kbps_range(64000, 6), Some((84, 1440)));
+        assert_eq!(vorbis_kbps_range(6000, 1), None);
+    }
+
+    #[test]
+    fn format_and_rate_options_carry_their_limits() {
+        use dogubako_core::spec::{ParamKind, Requirement};
+        let opts = |p: ParamSpec| match p.kind {
+            ParamKind::Enum { options, .. } => options,
+            _ => panic!("enum"),
+        };
+        let fmts = opts(format_choice());
+        let mp3 = fmts.iter().find(|o| o.value == "mp3").unwrap();
+        assert_eq!(
+            mp3.requires,
+            Some(Requirement::ffmpeg_encoder("libmp3lame"))
+        );
+        assert!(fmts
+            .iter()
+            .find(|o| o.value == "wav")
+            .unwrap()
+            .requires
+            .is_none());
+
+        let rates = opts(rate_choice_for_format("sample_rate"));
+        let allowed = |r: &str| -> Option<Vec<String>> {
+            let o = rates.iter().find(|o| o.value == r).unwrap();
+            o.only_if.as_ref().map(|c| {
+                assert_eq!(c.param, "format");
+                c.values
+                    .iter()
+                    .map(|v| v.as_str().unwrap().to_string())
+                    .collect()
+            })
+        };
+        assert_eq!(allowed("keep"), None);
+        assert_eq!(allowed("48000"), None);
+        let hi = allowed("96000").unwrap();
+        assert!(hi.contains(&"flac".to_string()) && hi.contains(&"m4a".to_string()));
+        assert!(!hi.contains(&"mp3".to_string()) && !hi.contains(&"opus".to_string()));
+        assert!(!allowed("44100").unwrap().contains(&"opus".to_string()));
+    }
+
+    #[test]
+    fn mp3_rate_limits() {
+        assert_eq!(unsupported_rate("mp3", 48000), None);
+        assert_eq!(unsupported_rate("mp3", 8000), None);
+        for r in [88200, 96000, 192000] {
+            let msg = unsupported_rate("mp3", r).unwrap();
+            assert!(msg.starts_with("MP3 cannot encode at "), "{msg}");
+            assert!(
+                msg.contains("8, 11.025, 16, 22.05, 24, 32, 44.1, 48 kHz"),
+                "{msg}"
+            );
+            assert!(msg.contains("FLAC"), "{msg}");
+        }
+        assert_eq!(unsupported_rate("m4a", 96000), None);
+        assert!(unsupported_rate("m4a", 192000).is_some());
+        assert!(unsupported_rate("opus", 44100)
+            .unwrap()
+            .starts_with("Opus cannot encode at 44.1 kHz"));
+        assert!(!unsupported_rate("ac3", 8000)
+            .unwrap()
+            .contains("higher rates"));
+        assert_eq!(unsupported_rate("flac", 192000), None);
+        assert_eq!(unsupported_rate("ogg", 96000), None);
+    }
 
     #[test]
     fn silences() {

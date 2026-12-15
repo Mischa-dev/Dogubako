@@ -25,6 +25,24 @@ async fn temp_png(ctx: &ToolContext, f: &InputFile) -> ToolResult<(std::path::Pa
     .await
 }
 
+/// Tesseract names its input image in hOCR; show the user's file, not the staged copy.
+fn hocr_without_temp_path(html: &str, staged: &std::path::Path, name: &str) -> String {
+    let esc = name
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;");
+    let mut html = html.to_string();
+    for path in [arg_path(staged), staged.as_os_str().to_os_string()] {
+        let path = path.to_string_lossy().to_string();
+        html = html
+            .replace(&path, &esc)
+            .replace(&path.replace('&', "&amp;"), &esc);
+    }
+    html
+}
+
 fn valid_langs(s: &str) -> ToolResult<String> {
     let s = s.trim();
     if s.is_empty()
@@ -92,6 +110,7 @@ pub fn parse_tsv(tsv: &str, min_conf: f64) -> (String, Vec<Value>, Option<f64>) 
 
 fn ocr() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.ocr", "Extract Text (OCR)", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Recognize text in images with Tesseract OCR: plain text, word boxes with confidence, TSV or hOCR")
         .keywords(&["ocr", "text recognition", "extract text", "scan", "tesseract", "image to text", "read text"])
         .param(image_param())
@@ -152,7 +171,7 @@ fn ocr() -> Arc<dyn Tool> {
                     .arg("hocr")
                     .run()
                     .await?;
-                let html = h.stdout_text();
+                let html = hocr_without_temp_path(&h.stdout_text(), &png, &f.name);
                 let a = ctx.write_output(&format!("{stem}.hocr.html"), html.as_bytes())?;
                 ToolOutput::text(html).with_artifact(a)
             }
@@ -179,6 +198,8 @@ fn ocr() -> Arc<dyn Tool> {
 
 fn remove_background() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.remove_background", "Remove Background", Category::Image)
+        .optional_requires(&["imagemagick"])
+        .optional_model("rembg")
         .describe("Cut out the subject and make the background transparent using local rembg (U²-Net / IS-Net models)")
         .keywords(&["remove background", "background eraser", "cutout", "transparent", "rembg", "remove bg", "segmentation"])
         .param(images_param())
@@ -218,13 +239,15 @@ fn remove_background() -> Arc<dyn Tool> {
                 if p.bool("mask_only") { "mask" } else { "nobg" },
                 Some("png"),
             ));
-            // rembg downloads its model on first use.
-            let mut cmd = ctx
-                .command("rembg")?
-                .arg("i")
-                .arg("-m")
-                .arg(&model)
-                .allow_network();
+            let mut cmd = ctx.command("rembg")?.arg("i").arg("-m").arg(&model);
+            // A model downloaded in Settings → Models is read from there (rembg
+            // finds <model>.onnx in U2NET_HOME). Otherwise rembg downloads it,
+            // into this job's temporary home, on every run.
+            cmd = if ctx.models().is_installed(&format!("rembg-{model}")) {
+                cmd.env("U2NET_HOME", ctx.models_dir())
+            } else {
+                cmd.allow_network()
+            };
             if p.bool("alpha_matting") {
                 cmd = cmd.arg("-a");
             }
@@ -241,6 +264,7 @@ fn remove_background() -> Arc<dyn Tool> {
 
 fn upscale() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.upscale", "AI Upscale", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Enlarge images 2×, 3× or 4× with Real-ESRGAN, restoring detail locally on the GPU (Vulkan)")
         .keywords(&["upscale", "super resolution", "enlarge", "esrgan", "enhance", "ai", "increase resolution"])
         .param(images_param())
@@ -349,4 +373,21 @@ fn upscale() -> Arc<dyn Tool> {
         ctx.progress(1.0, "done");
         Ok(ToolOutput::files(arts))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hocr_names_the_users_file() {
+        let staged = std::env::temp_dir().join("job").join("in-ab12.png");
+        let html = format!(
+            "<div class='ocr_page' title='image \"{}\"; bbox 0 0 9 9'>",
+            arg_path(&staged).to_string_lossy()
+        );
+        let out = hocr_without_temp_path(&html, &staged, "scan <1>.png");
+        assert!(!out.contains("in-ab12"), "{out}");
+        assert!(out.contains("image \"scan &lt;1&gt;.png\""), "{out}");
+    }
 }

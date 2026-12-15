@@ -215,18 +215,28 @@ impl Ff {
     }
 
     pub async fn run(self, ctx: &ToolContext) -> ToolResult<FfOut> {
-        ctx.check_cancelled()?;
-        let mut cmd = ctx
-            .command("ffmpeg")?
-            .args([
-                "-hide_banner",
-                "-nostdin",
-                "-y",
-                "-nostats",
-                "-loglevel",
-                if self.verbose { "info" } else { "error" },
-            ])
-            .args(&self.pre);
+        let (res, log) = self.run_logged(ctx).await;
+        res.map(|_| FfOut { log })
+    }
+
+    /// Like `run`, but returns the captured log even when ffmpeg fails.
+    pub async fn run_logged(self, ctx: &ToolContext) -> (ToolResult<()>, Vec<String>) {
+        if let Err(e) = ctx.check_cancelled() {
+            return (Err(e), vec![]);
+        }
+        let mut cmd = match ctx.command("ffmpeg") {
+            Ok(c) => c,
+            Err(e) => return (Err(e), vec![]),
+        }
+        .args([
+            "-hide_banner",
+            "-nostdin",
+            "-y",
+            "-nostats",
+            "-loglevel",
+            if self.verbose { "info" } else { "error" },
+        ])
+        .args(&self.pre);
         if self.progress {
             cmd = cmd.args(["-progress", "pipe:1"]);
             let c = ctx.clone();
@@ -274,9 +284,9 @@ impl Ff {
         if let Some(c) = &self.cwd {
             cmd = cmd.current_dir(c);
         }
-        cmd.args(&self.args).run().await?;
+        let res = cmd.args(&self.args).run().await.map(|_| ());
         let log = std::mem::take(&mut *log.lock().unwrap());
-        Ok(FfOut { log })
+        (res, log)
     }
 }
 
@@ -324,6 +334,29 @@ impl Probe {
     }
     pub fn audio(&self) -> Option<&Value> {
         self.streams().iter().find(|s| s["codec_type"] == "audio")
+    }
+    /// Bits per sample the first audio stream stores (PCM, FLAC, ALAC);
+    /// `None` for lossy codecs, which have no fixed depth.
+    pub fn audio_bit_depth(&self) -> Option<u32> {
+        let a = self.audio()?;
+        let bits = |k: &str| {
+            a[k].as_u64()
+                .or_else(|| a[k].as_str().and_then(|s| s.parse().ok()))
+                .filter(|&b| b > 0)
+                .map(|b| b as u32)
+        };
+        bits("bits_per_raw_sample").or_else(|| bits("bits_per_sample"))
+    }
+    /// The stored depth as a label such as "24-bit" or "32-bit float".
+    pub fn audio_depth_label(&self) -> Option<String> {
+        let bits = self.audio_bit_depth()?;
+        let fmt = self.audio()?["sample_fmt"].as_str().unwrap_or("");
+        let float = fmt.starts_with("flt") || fmt.starts_with("dbl");
+        Some(if float {
+            format!("{bits}-bit float")
+        } else {
+            format!("{bits}-bit")
+        })
     }
     pub fn audio_streams(&self) -> Vec<&Value> {
         self.streams()

@@ -45,21 +45,6 @@
     "tools": 1
   },
   {
-    "id": "vips",
-    "name": "libvips",
-    "purpose": "Fast, low-memory processing of very large images",
-    "license": "LGPL-2.1+",
-    "install": {
-      "apt": "libvips-tools",
-      "dnf": "vips-tools",
-      "pacman": "libvips",
-      "brew": "vips",
-      "winget": null,
-      "url": "https://www.libvips.org/install.html"
-    },
-    "tools": 0
-  },
-  {
     "id": "exiftool",
     "name": "ExifTool",
     "purpose": "Read and write metadata for images, video, audio and documents",
@@ -150,6 +135,21 @@
     "tools": 3
   },
   {
+    "id": "ytdlp",
+    "name": "yt-dlp",
+    "purpose": "Captions and audio from YouTube and other video sites",
+    "license": "Unlicense",
+    "install": {
+      "apt": "yt-dlp",
+      "dnf": "yt-dlp",
+      "pacman": "yt-dlp",
+      "brew": "yt-dlp",
+      "winget": "yt-dlp.yt-dlp",
+      "url": "https://github.com/yt-dlp/yt-dlp#installation"
+    },
+    "tools": 1
+  },
+  {
     "id": "piper",
     "name": "Piper TTS",
     "purpose": "Offline neural text-to-speech",
@@ -236,6 +236,21 @@
       "brew": "sevenzip",
       "winget": "7zip.7zip",
       "url": "https://www.7-zip.org/download.html"
+    },
+    "tools": 0
+  },
+  {
+    "id": "cups",
+    "name": "CUPS",
+    "purpose": "Printing and printer status (lp, lpstat)",
+    "license": "Apache-2.0",
+    "install": {
+      "apt": "cups-client",
+      "dnf": "cups-client",
+      "pacman": "cups",
+      "brew": "cups",
+      "winget": null,
+      "url": "https://openprinting.github.io/cups/"
     },
     "tools": 0
   },

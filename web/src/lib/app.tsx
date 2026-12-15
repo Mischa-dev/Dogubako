@@ -18,7 +18,8 @@ export interface AppState {
   docs: { doc: SearchDoc; item: ToolInfo }[];
   isServer: boolean;
   isAdmin: boolean;
-  reloadTools: () => Promise<void>;
+  /** Refetch the tool list; resolves to the refreshed tools. */
+  reloadTools: () => Promise<ToolInfo[]>;
   refreshMe: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -73,8 +74,10 @@ export function AppProvider(props: {
 
   const reloadTools = useCallback(async () => {
     const [t, c] = await Promise.all([backend.listTools(), backend.listCategories().catch(() => null)]);
-    setTools(t.map(normalizeTool));
+    const fresh = t.map(normalizeTool);
+    setTools(fresh);
     setApiCats(c);
+    return fresh;
   }, [backend]);
 
   const refreshMe = useCallback(async () => {
@@ -117,6 +120,16 @@ export function AppProvider(props: {
     window.addEventListener('dgb:tools-changed', h);
     return () => window.removeEventListener('dgb:tools-changed', h);
   }, [reloadTools]);
+
+  // …and when a registry reload adds, removes or changes tools.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void backend.onToolsChanged?.(() => notifyToolsChanged())
+      .then((s) => { if (gone) s(); else stop = s; })
+      .catch(() => { /* live updates are best-effort */ });
+    return () => { gone = true; stop?.(); };
+  }, [backend]);
 
   return <Ctx.Provider value={value}>{props.children}</Ctx.Provider>;
 }

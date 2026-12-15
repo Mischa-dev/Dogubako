@@ -30,6 +30,15 @@ fn format_choices(with_auto: bool) -> Vec<(&'static str, &'static str)> {
     v
 }
 
+/// Output format picker; ImageMagick formats are marked so UIs disable the
+/// ones this install can't write.
+fn format_param(with_auto: bool) -> ParamSpec {
+    MAGICK_FORMATS.iter().fold(
+        ParamSpec::choice("format", &format_choices(with_auto)),
+        |p, (f, _)| p.option_needs(f, Requirement::magick_write(f)),
+    )
+}
+
 fn save_opts(p: &Params) -> ToolResult<SaveOpts> {
     Ok(SaveOpts {
         quality: p.int_or("quality", 85).clamp(1, 100) as u8,
@@ -40,10 +49,11 @@ fn save_opts(p: &Params) -> ToolResult<SaveOpts> {
 
 fn convert() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.convert", "Convert Images", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Convert images between PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO, TGA, QOI and more, in bulk")
         .keywords(&["convert", "format", "png to jpg", "jpg to png", "webp", "avif", "heic", "batch", "transcode"])
         .param(images_param())
-        .param(ParamSpec::choice("format", &format_choices(false)).label("Output format").default_str("png"))
+        .param(format_param(false).label("Output format").default_str("png"))
         .param(quality_param().show_if("format", &["jpg", "webp", "avif", "heic", "jxl", "jp2"]))
         .param(ParamSpec::boolean("lossless").describe("Lossless WebP encoding").show_if("format", &["webp"]).default_bool(false))
         .param(ParamSpec::color("background").describe("Background used when flattening transparency (e.g. PNG → JPEG)").default_str("#ffffff").advanced())
@@ -61,8 +71,8 @@ fn convert() -> Arc<dyn Tool> {
         }
         let opts = save_opts(p)?;
         let files = p.files("input");
-        let mut warnings = vec![];
-        let arts = for_each_file(ctx, files, "Converting", |f| {
+        let done = map_files(ctx, files, "Converting", |f| {
+            let mut warnings = vec![];
             let img = load_image(ctx, f)?;
             if fmt == OutFmt::Ico && (img.width() > 256 || img.height() > 256) {
                 warnings.push(format!("{}: downscaled to fit 256×256 (ICO limit)", f.name));
@@ -74,11 +84,13 @@ fn convert() -> Arc<dyn Tool> {
                     hex_rgba(opts.background)
                 ));
             }
-            save_output(ctx, &img, &with_extension(&f.name, fmt.ext()), fmt, &opts)
+            let art = save_output(ctx, &img, &with_extension(&f.name, fmt.ext()), fmt, &opts)?;
+            Ok((art, warnings))
         })?;
+        let (arts, warnings): (Vec<_>, Vec<_>) = done.into_iter().unzip();
         let mut out =
             ToolOutput::files(arts.clone()).with_data(json!({"table": size_table(files, &arts)}));
-        for w in warnings {
+        for w in warnings.into_iter().flatten() {
             out = out.warn(w);
         }
         Ok(out)
@@ -196,6 +208,7 @@ pub fn resize_image(
 
 fn resize() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.resize", "Resize Images", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Resize images in bulk by width, height or percentage with contain/cover/fill/exact fit modes")
         .keywords(&["resize", "scale", "shrink", "enlarge", "dimensions", "batch", "downscale"])
         .param(images_param())
@@ -205,7 +218,7 @@ fn resize() -> Arc<dyn Tool> {
         .param(ParamSpec::choice("fit", FITS).describe("How to fit when both width and height are given").default_str("contain"))
         .param(ParamSpec::choice("filter", FILTERS).default_str("lanczos").advanced())
         .param(ParamSpec::boolean("no_upscale").label("Don't enlarge").describe("Never make images larger than the original").default_bool(false))
-        .param(ParamSpec::choice("format", &format_choices(true)).label("Output format").default_str("same").advanced())
+        .param(format_param(true).label("Output format").default_str("same").advanced())
         .param(quality_param().advanced())
         .param(ParamSpec::color("background").describe("Padding color for 'fill' and flattening for JPEG").default_str("#ffffff").advanced())
         .output(OutputKind::Files)
@@ -229,17 +242,16 @@ fn resize() -> Arc<dyn Tool> {
         }
         let opts = save_opts(p)?;
         let files = p.files("input");
-        let mut rows = vec![];
-        let arts = for_each_file(ctx, files, "Resizing", |f| {
+        let done = map_files(ctx, files, "Resizing", |f| {
             let fmt = pick_format(p.str_or("format", "same"), &f.name)?;
             let img = load_image(ctx, f)?;
             let out = resize_image(ctx, &img, &rs)?;
-            rows.push(json!([
+            let row = json!([
                 f.name,
                 format!("{}×{}", img.width(), img.height()),
                 format!("{}×{}", out.width(), out.height())
-            ]));
-            save_output(
+            ]);
+            let art = save_output(
                 ctx,
                 &out,
                 &suffixed(
@@ -249,8 +261,10 @@ fn resize() -> Arc<dyn Tool> {
                 ),
                 fmt,
                 &opts,
-            )
+            )?;
+            Ok((art, row))
         })?;
+        let (arts, rows): (Vec<_>, Vec<_>) = done.into_iter().unzip();
         Ok(ToolOutput::files(arts).with_data(
             json!({"table": {"columns": ["Input", "Original", "Resized"], "rows": rows}}),
         ))
@@ -259,6 +273,7 @@ fn resize() -> Arc<dyn Tool> {
 
 fn thumbnail() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.thumbnail", "Create Thumbnails", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe(
             "Generate small thumbnails for many images at once (square crop or fit inside a box)",
         )
@@ -329,6 +344,7 @@ fn thumbnail() -> Arc<dyn Tool> {
 
 fn compress() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.compress", "Compress Images", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Reduce image file size: lossy JPEG/WebP/AVIF re-encoding and lossless PNG optimization (oxipng), in bulk")
         .keywords(&["compress", "optimize", "reduce size", "smaller", "oxipng", "tinypng", "shrink", "batch"])
         .param(images_param())
@@ -336,7 +352,7 @@ fn compress() -> Arc<dyn Tool> {
         .param(ParamSpec::choice("format", &[("same", "Same as input"), ("jpg", "JPEG"), ("webp", "WebP"), ("avif", "AVIF"), ("png", "PNG (lossless)")]).default_str("same"))
         .param(ParamSpec::integer("max_dimension").describe("Also downscale so the longest edge is at most this many pixels").min(1.0).max(100000.0))
         .param(ParamSpec::integer("png_level").describe("Lossless PNG optimization effort (0–6)").range(0.0, 6.0).default_int(2).advanced())
-        .param(ParamSpec::boolean("keep_if_larger").label("Keep original if smaller").describe("Return the original file when re-encoding would make it larger").default_bool(true))
+        .param(ParamSpec::boolean("keep_if_larger").label("Keep original if smaller").describe("Return the original file when re-encoding would make it larger (only when the format and size stay the same)").default_bool(true))
         .output(OutputKind::Files)
         .progress()
         .timeout(900);
@@ -345,8 +361,8 @@ fn compress() -> Arc<dyn Tool> {
         let level = p.int_or("png_level", 2).clamp(0, 6) as u8;
         let max_dim = opt_dim(p, "max_dimension");
         let files = p.files("input");
-        let mut notes = vec![];
-        let arts = for_each_file(ctx, files, "Compressing", |f| {
+        let done = map_files(ctx, files, "Compressing", |f| {
+            let mut notes = vec![];
             let fmt = match p.str_or("format", "same") {
                 "same" => match OutFmt::from_name(&f.name) {
                     Some(f @ (OutFmt::Jpeg | OutFmt::Webp | OutFmt::Avif | OutFmt::Png)) => f,
@@ -392,10 +408,14 @@ fn compress() -> Arc<dyn Tool> {
             if p.bool("keep_if_larger") && same_fmt && !resized && bytes.len() as u64 >= f.size() {
                 notes.push(format!("{}: already optimal, original kept", f.name));
                 let orig = std::fs::read(&f.path)?;
-                return ctx.write_output(&name, &orig);
+                return Ok((ctx.write_output(&name, &orig)?, notes));
             }
-            ctx.write_output(&name, &bytes)
+            if p.bool("keep_if_larger") && !resized && !same_fmt && bytes.len() as u64 >= f.size() {
+                notes.push(format!("{}: converting to {} made it larger; the original is only kept when the format stays the same", f.name, fmt.ext().to_uppercase()));
+            }
+            Ok((ctx.write_output(&name, &bytes)?, notes))
         })?;
+        let (arts, notes): (Vec<_>, Vec<_>) = done.into_iter().unzip();
         let total_in: u64 = files.iter().map(|f| f.size()).sum();
         let total_out: u64 = arts.iter().map(|a| a.size).sum();
         let mut out = ToolOutput::files(arts.clone()).with_data(json!({
@@ -404,7 +424,7 @@ fn compress() -> Arc<dyn Tool> {
             "total_after": total_out,
             "saved_percent": if total_in > 0 { ((total_in as f64 - total_out as f64) / total_in as f64 * 1000.0).round() / 10.0 } else { 0.0 },
         }));
-        for n in notes {
+        for n in notes.into_iter().flatten() {
             out = out.warn(n);
         }
         Ok(out)
@@ -493,6 +513,7 @@ pub fn read_dpi(f: &InputFile) -> Option<(f64, f64)> {
 
 fn info() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.info", "Image Info", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Show image dimensions, format, color type, bit depth, transparency, DPI, frame count, file size and aspect ratio")
         .keywords(&["info", "dimensions", "size", "resolution", "inspect", "properties", "bit depth"])
         .param(images_param())
@@ -813,6 +834,7 @@ const ICON_SIZES: &[(&str, &str)] = &[
 
 fn icons() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.icons", "Generate Icons", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Generate square PNG icons in many sizes plus a multi-resolution .ico from one image or SVG")
         .keywords(&["icon", "ico", "app icon", "sizes", "png icons", "windows icon"])
         .param(image_param())
@@ -864,6 +886,7 @@ fn icons() -> Arc<dyn Tool> {
 
 fn favicon() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.favicon", "Favicon Generator", Category::Image)
+        .optional_requires(&["imagemagick"])
         .describe("Create a complete favicon package: favicon.ico, PNG favicons, Apple touch icon, Android icons, site.webmanifest and HTML tags")
         .keywords(&["favicon", "ico", "apple-touch-icon", "webmanifest", "website icon", "pwa"])
         .param(image_param())

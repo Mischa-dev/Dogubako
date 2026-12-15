@@ -9,13 +9,14 @@
  * run through the normal `Backend.run`, so every step is validated and
  * authorized exactly like a manual run.
  *
- * Instead of 249 function definitions (most endpoints cap tools at 128 and
+ * Instead of one function definition per tool (most endpoints cap tools at 128 and
  * small models drown in them) the model gets a one-line catalog in the system
  * prompt and three functions: `tool_details`, `run_tool` and `find_tools`.
  */
 import type { AssistantTarget, Backend } from '../backend';
 import type { Artifact, JobView, ParamSpec, ToolInfo } from '../types';
 import { search, type SearchDoc } from '../search';
+import { touchesFiles } from '../format';
 
 export interface AgentFile { ref: string; name: string; size: number; mime: string }
 
@@ -187,7 +188,11 @@ export function describeTool(t: ToolInfo): Record<string, unknown> {
     if (desc) o.description = short(desc, 200);
     switch (p.type) {
       case 'enum': o.options = p.options.map((x) => x.value); if (p.multi) o.multiple = true; break;
-      case 'integer': case 'number': if (p.min != null) o.min = p.min; if (p.max != null) o.max = p.max; break;
+      case 'integer': case 'number':
+        if (p.min != null) o.min = p.min;
+        if (p.max != null) o.max = p.max;
+        if (p.max_if?.length) o.max_when = p.max_if.map((c) => `at most ${c.max} when ${c.param} is ${c.values.map(String).join(' or ')}${c.unless_set?.length ? ` unless ${c.unless_set.join(' or ')} is set` : ''}`).join('; ');
+        break;
       case 'file': o.type = p.multiple ? 'file refs (array)' : 'file ref'; if (p.accept?.length) o.accept = p.accept; break;
       case 'path': o.kind = p.kind; break;
       case 'text': if (p.max_len) o.max_len = p.max_len; break;
@@ -230,7 +235,7 @@ export function summarizeJob(job: JobView): Record<string, unknown> {
 /** Why a step needs the person's yes, or null when it can just run. */
 export function riskOf(t: ToolInfo, mode: 'risky' | 'always'): string | null {
   if (mode === 'always') return 'You asked to approve every step';
-  if (t.destructive) return 'Changes or removes files';
+  if (t.destructive) return touchesFiles(t) ? 'Changes or removes files' : 'Acts outside Dogubako';
   if (t.permissions.includes('host_fs_write')) return 'Writes to folders on this computer';
   if (t.permissions.includes('network')) return 'Connects to the internet';
   if (t.permissions.includes('process_info')) return 'Reads running programs';

@@ -15,6 +15,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use dogubako_core::engine::ToolInfo;
+use dogubako_core::error::ToolError;
+use dogubako_core::manifest::{ExtensionSettings, ExtensionStatus};
 use dogubako_core::spec::{Category, Permission};
 use dogubako_mcp::FileView;
 use dogubako_mcp::{JobView, ResultView};
@@ -36,9 +38,12 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/auth/me", get(me))
         .route("/auth/password", post(change_password))
         .route("/tools", get(list_tools))
+        .route("/tools/available", get(available_tools))
         .route("/tools/{id}", get(get_tool))
         .route("/tools/{id}/run", post(run_tool))
+        .route("/tools/{id}/check", post(check_tool))
         .route("/categories", get(categories))
+        .route("/packs", get(packs))
         .route("/jobs", get(list_jobs))
         .route("/jobs/{id}", get(get_job).delete(delete_job))
         .route("/jobs/{id}/events", get(job_events))
@@ -64,6 +69,18 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/models/{id}/download", post(model_download))
         .route("/models/{id}", delete(model_delete))
         .route("/extensions", get(extensions))
+        .route("/admin/reload", post(admin_reload))
+        .route("/tools/events", get(tools_events))
+        .route("/extensions/settings", get(extension_settings_list))
+        .route("/extensions/{id}/settings", put(extension_configure))
+        .route("/extensions/install", post(extension_install))
+        .route("/extensions/{id}", delete(extension_uninstall))
+        .route("/extensions/{id}/test", post(extension_test))
+        .route("/extensions/{id}/promote", post(extension_promote))
+        .route("/store", get(store_search))
+        .route("/store/installed", get(store_installed))
+        .route("/store/install", post(store_install))
+        .route("/store/update", post(store_update))
         .route("/admin/users", get(admin_users).post(admin_create_user))
         .route(
             "/admin/users/{id}",
@@ -73,6 +90,9 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/admin/tokens", get(admin_tokens).post(admin_create_token))
         .route("/admin/audit", get(admin_audit))
         .route("/admin/config", get(admin_config))
+        .route("/admin/packs", get(admin_packs))
+        .route("/admin/packs/cleanup", post(admin_packs_cleanup))
+        .route("/admin/packs/{id}", put(admin_set_pack))
         .route("/openapi.json", get(openapi))
         .merge(crate::assistant::router())
 }
@@ -87,7 +107,7 @@ async fn status(State(s): State<AppState>) -> Json<Value> {
         "auth": if s.cfg.auth == AuthMode::None { "none" } else { "required" },
         "setup_required": s.setup_required(),
         "mcp_enabled": s.cfg.mcp_enabled,
-        "tools": s.engine.registry.len(),
+        "tools": s.engine.registry().len(),
         "mode": "server",
         "max_upload_mb": s.cfg.max_upload_mb,
         "assistant": s.cfg.assistant_enabled,
@@ -251,6 +271,13 @@ fn user_json(u: &UserRow) -> Value {
 
 async fn me(State(s): State<AppState>, p: Principal) -> Json<Value> {
     let used = s.db.storage_used(&p.user_id);
+    // Who a user can ask to install a program or model.
+    let admins: Vec<String> =
+        s.db.users()
+            .into_iter()
+            .filter(|u| u.role.is_admin() && !u.disabled)
+            .map(|u| u.username)
+            .collect();
     Json(json!({
         "user": {"id": p.user_id, "username": p.username, "role": p.role, "is_admin": p.is_admin(), "via": p.via},
         "csrf_token": p.csrf,
@@ -259,6 +286,7 @@ async fn me(State(s): State<AppState>, p: Principal) -> Json<Value> {
         "token_scope": p.token_scope,
         "storage": {"used": used, "quota": p.quota_bytes(s.cfg.user_quota_mb)},
         "max_upload": p.max_upload_bytes(s.cfg.max_upload_mb),
+        "admins": admins,
     }))
 }
 
@@ -329,12 +357,12 @@ async fn list_tools(
     let specs: Vec<_> = match q.q.as_deref().filter(|x| !x.trim().is_empty()) {
         Some(query) => s
             .engine
-            .registry
+            .registry()
             .search(query)
             .into_iter()
             .cloned()
             .collect(),
-        None => s.engine.registry.specs().cloned().collect(),
+        None => s.engine.registry().specs().cloned().collect(),
     };
     let tools: Vec<Value> = specs
         .iter()
@@ -344,10 +372,45 @@ async fn list_tools(
                 .map(|c| spec.category.id() == c)
                 .unwrap_or(true)
         })
-        .filter(|spec| q.all && p.is_admin() || p.can_use(spec))
+        .filter(|spec| q.all && p.is_admin() && !spec.dev || p.can_use(spec))
         .map(|spec| tool_json(&s, &p, &s.engine.info(spec)))
         .collect();
     Json(json!({"tools": tools, "count": tools.len()}))
+}
+
+/// Refresh the cached store index in the background once it is this old.
+const STORE_REFRESH_SECS: u64 = 3600;
+
+/// Tools the caller could add: built-ins of turned-off packs they may use,
+/// and store tools from the cached index (refreshed in the background when stale).
+/// `can_install` says whether this caller may install each one.
+async fn available_tools(State(s): State<AppState>, p: Principal) -> Json<Value> {
+    use dogubako_core::store;
+    let ext = s.cfg.extensions_dir();
+    // Scoped tokens never see store metadata; people do, so they can ask.
+    let url = s.cfg.store_url().filter(|_| p.token_scope.is_none());
+    let index = url.as_deref().and_then(|u| store::cached_index(u, &ext));
+    if let Some(url) = url.filter(|u| store::cache_is_stale(u, &ext, STORE_REFRESH_SECS)) {
+        store::refresh_in_background(&url, &ext, &s.engine.config.net);
+    }
+    let perms = p.permissions(s.host_fs_enabled());
+    let store_ok = p.is_admin() && s.cfg.allow_extension_install;
+    let tools: Vec<Value> = store::available(&s.engine, index.as_ref(), |spec| {
+        p.can_use(spec) && perms.missing(&spec.permissions).is_empty()
+    })
+    .into_iter()
+    .map(|t| {
+        let can = if t.source == "store" {
+            store_ok
+        } else {
+            p.is_admin()
+        };
+        let mut v = serde_json::to_value(&t).unwrap_or_default();
+        v["can_install"] = json!(can);
+        v
+    })
+    .collect();
+    Json(json!({ "tools": tools }))
 }
 
 async fn get_tool(
@@ -355,15 +418,115 @@ async fn get_tool(
     p: Principal,
     Path(id): Path<String>,
 ) -> ApiResult<Json<Value>> {
-    let t = s
-        .engine
-        .registry
+    let tools = s.engine.snapshot();
+    let visible = tools
+        .catalog
         .find(&id)
-        .ok_or_else(|| ApiError::not_found("unknown tool"))?;
-    if !p.can_use(t.spec()) && !p.is_admin() {
+        .is_some_and(|t| p.is_admin() && !t.spec().dev || p.can_use(t.spec()));
+    if !visible {
         return Err(ApiError::not_found("unknown tool"));
     }
+    let t = tools.find(&id).map_err(|e| match e {
+        ToolError::NotInstalled { .. } => ApiError::from(e),
+        _ => ApiError::not_found("unknown tool"),
+    })?;
     Ok(Json(tool_json(&s, &p, &s.engine.info(t.spec()))))
+}
+
+/// Built-in tool packs: tool count, on/off, and the engines and models used.
+async fn packs(State(s): State<AppState>, _p: Principal) -> Json<Value> {
+    Json(json!({"packs": s.engine.packs()}))
+}
+
+fn packs_view(s: &AppState) -> Value {
+    let unused = s.engine.unused_downloads();
+    let unused_bytes: u64 = unused.iter().map(|u| u.bytes).sum();
+    json!({"packs": s.engine.packs(), "unused": unused, "unused_bytes": unused_bytes})
+}
+
+/// Packs with what turning one off can free (admins only).
+async fn admin_packs(State(s): State<AppState>, Admin(_): Admin) -> Json<Value> {
+    Json(packs_view(&s))
+}
+
+#[derive(Deserialize)]
+struct SetPack {
+    enabled: bool,
+}
+
+/// Turn a pack on or off for everyone, now and after restarts.
+async fn admin_set_pack(
+    State(s): State<AppState>,
+    Admin(p): Admin,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+    Json(body): Json<SetPack>,
+) -> ApiResult<Json<Value>> {
+    if dogubako_core::packs::builtin_pack(&id).is_none() {
+        return Err(ApiError::not_found(format!("unknown pack '{id}'")));
+    }
+    let (engine, file, pack) = (s.engine.clone(), s.cfg.packs_file(), id.clone());
+    let report = tokio::task::spawn_blocking(move || {
+        engine.edit_pack(&pack, body.enabled, |next| next.save(&file))
+    })
+    .await
+    .map_err(|e| ApiError::internal(format!("pack change failed: {e}")))?
+    .map_err(|e| ApiError::internal(format!("could not save packs: {e}")))?;
+    s.db.audit(
+        &p.username,
+        if body.enabled {
+            "packs.enable"
+        } else {
+            "packs.disable"
+        },
+        &id,
+        "ok",
+        &ip,
+        &format!("{} tools", report.tools),
+    );
+    let mut v = packs_view(&s);
+    v["reload"] = json!(report);
+    Ok(Json(v))
+}
+
+#[derive(Deserialize)]
+struct Cleanup {
+    #[serde(default)]
+    ids: Option<Vec<String>>,
+}
+
+/// Delete engines and models that no turned-on pack uses.
+async fn admin_packs_cleanup(
+    State(s): State<AppState>,
+    Admin(p): Admin,
+    ClientIp(ip): ClientIp,
+    Json(body): Json<Cleanup>,
+) -> ApiResult<Json<Value>> {
+    if s.jobs.running_count() > 0 {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "jobs_running",
+            "Jobs are queued or running; delete unused downloads once they finish",
+        ));
+    }
+    let ids = body.ids;
+    let removed = s
+        .engine
+        .remove_unused(ids.as_deref())
+        .map_err(ApiError::from)?;
+    let freed: u64 = removed.iter().map(|u| u.bytes).sum();
+    s.db.audit(
+        &p.username,
+        "packs.cleanup",
+        "downloads",
+        "ok",
+        &ip,
+        &format!("removed {} ({freed} bytes)", removed.len()),
+    );
+    let mut v = packs_view(&s);
+    v["removed"] = json!(removed);
+    v["freed_bytes"] = json!(freed);
+    Ok(Json(v))
 }
 
 async fn categories(State(s): State<AppState>, p: Principal) -> Json<Value> {
@@ -372,7 +535,7 @@ async fn categories(State(s): State<AppState>, p: Principal) -> Json<Value> {
         .map(|c| {
             let n = s
                 .engine
-                .registry
+                .registry()
                 .by_category(*c)
                 .filter(|t| p.can_use(t))
                 .count();
@@ -402,6 +565,25 @@ fn job_out(s: &AppState, mut j: JobView) -> Value {
         }
     }
     serde_json::to_value(j).unwrap_or_default()
+}
+
+#[derive(Deserialize)]
+struct CheckReq {
+    #[serde(default)]
+    params: Map<String, Value>,
+}
+
+/// Pre-run check of a tool's inputs: `{"ok": true}` or `{"ok": false, "error": ...}`.
+async fn check_tool(
+    State(s): State<AppState>,
+    p: Principal,
+    Path(id): Path<String>,
+    Json(r): Json<CheckReq>,
+) -> Json<Value> {
+    Json(match s.jobs.check(&p, &id, r.params).await {
+        Ok(()) => json!({"ok": true}),
+        Err(e) => json!({"ok": false, "error": e}),
+    })
 }
 
 async fn run_tool(
@@ -582,10 +764,24 @@ async fn job_zip(
     p: Principal,
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
-    let _ = s
+    let job = s
         .jobs
         .get(&p.user_id, &id)
         .ok_or_else(|| ApiError::not_found("job not found"))?;
+    let folders: std::collections::HashMap<String, String> = job
+        .result
+        .iter()
+        .flat_map(|r| &r.artifacts)
+        .filter_map(|a| {
+            let rel = dogubako_core::util::plain_rel_path(a.rel_path.as_deref()?)?;
+            let rel = rel
+                .iter()
+                .map(|c| c.to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            Some((a.id.clone()?, rel))
+        })
+        .collect();
     let files: Vec<_> =
         s.db.files_for_job(&id)
             .into_iter()
@@ -604,10 +800,22 @@ async fn job_zip(
             .compression_method(zip::CompressionMethod::Deflated);
         let mut used = std::collections::HashSet::new();
         for file in &files2 {
-            let mut name = file.view.name.clone();
+            let base = folders
+                .get(&file.view.id)
+                .cloned()
+                .unwrap_or_else(|| file.view.name.clone());
+            let mut name = base.clone();
             let mut i = 2;
             while !used.insert(name.clone()) {
-                name = dogubako_core::util::suffixed(&file.view.name, &i.to_string(), None);
+                name = match base.rsplit_once('/') {
+                    Some((dir, leaf)) => {
+                        format!(
+                            "{dir}/{}",
+                            dogubako_core::util::suffixed(leaf, &i.to_string(), None)
+                        )
+                    }
+                    None => dogubako_core::util::suffixed(&base, &i.to_string(), None),
+                };
                 i += 1;
             }
             z.start_file(name, opts).map_err(std::io::Error::other)?;
@@ -1024,7 +1232,7 @@ async fn revoke_token(
 async fn deps(State(s): State<AppState>, _p: Principal) -> Json<Value> {
     let deps = s.engine.deps.all();
     let mut used_by: std::collections::HashMap<String, Vec<String>> = Default::default();
-    for spec in s.engine.registry.specs() {
+    for spec in s.engine.registry().specs() {
         for d in &spec.requires {
             used_by.entry(d.clone()).or_default().push(spec.id.clone());
         }
@@ -1038,7 +1246,11 @@ async fn deps(State(s): State<AppState>, _p: Principal) -> Json<Value> {
             v
         })
         .collect();
-    Json(json!({"dependencies": list, "platform": dogubako_core::spec::Platform::current()}))
+    Json(json!({
+        "dependencies": list,
+        "platform": dogubako_core::spec::Platform::current(),
+        "docker_image": dogubako_core::deps::in_docker_image(),
+    }))
 }
 
 async fn deps_refresh(State(s): State<AppState>, Admin(_): Admin) -> Json<Value> {
@@ -1132,8 +1344,413 @@ async fn model_delete(
     Ok(Json(json!({"ok": true})))
 }
 
-async fn extensions(State(s): State<AppState>, Admin(_): Admin) -> Json<Value> {
-    Json(json!({"extensions": *s.extensions, "dir": s.cfg.extensions_dir()}))
+/// Extension settings this principal may see: installed extensions' for
+/// admins, a dev tool's only for its author (admin or not).
+fn visible_settings(p: &Principal, dir: &std::path::Path) -> Vec<ExtensionSettings> {
+    dogubako_core::manifest::extension_settings(dir)
+        .into_iter()
+        .filter(|e| {
+            if e.dev {
+                p.is_author_key(e.author.as_deref())
+            } else {
+                p.is_admin()
+            }
+        })
+        .collect()
+}
+
+async fn extensions(State(s): State<AppState>, Admin(p): Admin) -> Json<Value> {
+    let dir = s.cfg.extensions_dir();
+    let settings = visible_settings(&p, &dir);
+    Json(json!({"extensions": *s.engine.extensions(), "dir": dir, "settings": settings}))
+}
+
+/// Settings for any signed-in user: dev tool authors who are not admins
+/// configure their own drafts here.
+async fn extension_settings_list(State(s): State<AppState>, p: Principal) -> Json<Value> {
+    Json(json!({"settings": visible_settings(&p, &s.cfg.extensions_dir())}))
+}
+
+/// Store an extension's settings. Secret values are accepted but never returned.
+/// Installed extensions need an admin; a dev tool only its author, and it
+/// stays hidden from everyone else.
+async fn extension_configure(
+    State(s): State<AppState>,
+    p: Principal,
+    Path(id): Path<String>,
+    Json(changes): Json<Map<String, Value>>,
+) -> ApiResult<Json<Value>> {
+    let dir = s.cfg.extensions_dir();
+    let ext = dogubako_core::extensions::configure_as(
+        &dir,
+        &id,
+        &changes,
+        &s.engine.config.fs,
+        |e| -> Result<(), ApiError> {
+            if e.dev && !p.is_author_key(e.author.as_deref()) {
+                Err(ToolError::NotFound { id: id.clone() }.into())
+            } else if !e.dev && !p.is_admin() {
+                Err(ApiError::forbidden("administrator privileges required"))
+            } else {
+                Ok(())
+            }
+        },
+    )?;
+    let keys: Vec<&str> = changes.keys().map(String::as_str).collect();
+    s.db.audit(
+        &p.username,
+        "extension.configure",
+        &id,
+        "ok",
+        &keys.join(","),
+        "",
+    );
+    Ok(Json(json!(ext)))
+}
+
+#[derive(Deserialize)]
+struct InstallBody {
+    /// Manifest text.
+    #[serde(default)]
+    manifest: Option<String>,
+    /// http(s) URL of a manifest, fetched through the network policy.
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    replace: bool,
+    /// Install into the dev slot instead: untrusted, usable only by the
+    /// caller (this token, or this user), reloaded when edited.
+    #[serde(default)]
+    dev: bool,
+}
+
+/// Install a manifest in one step: validate, copy, pin its SHA-256, reload
+/// and run its tests. Id collisions and invalid manifests change nothing.
+async fn extension_install(
+    State(s): State<AppState>,
+    p: Principal,
+    ClientIp(ip): ClientIp,
+    Json(body): Json<InstallBody>,
+) -> ApiResult<Json<Value>> {
+    use dogubako_core::extensions as ext;
+    // Trusted installs need an unscoped admin; a dev install also accepts an
+    // owner's or admin's scoped token (an agent building a tool with it).
+    let allowed = if body.dev {
+        p.role.is_admin()
+    } else {
+        p.is_admin()
+    };
+    if !allowed {
+        return Err(ApiError::forbidden("administrator privileges required"));
+    }
+    if !s.cfg.allow_extension_install {
+        return Err(ApiError::forbidden(
+            "installing extensions over HTTP is off; set allow_extension_install \
+             (DOGUBAKO_ALLOW_EXTENSION_INSTALL=true), or on the host run \
+             `dogubako extensions --dir <server extensions folder> install` and restart the server",
+        ));
+    }
+    let text = match (body.manifest, body.url) {
+        (Some(m), None) => m,
+        (None, Some(u)) if u.starts_with("http://") || u.starts_with("https://") => {
+            ext::fetch_manifest(&u, &s.engine.config.net).await?
+        }
+        (None, Some(_)) => return Err(ApiError::bad_request("url must be http(s)")),
+        _ => return Err(ApiError::bad_request("give exactly one of manifest or url")),
+    };
+    let opts = ext::InstallOptions {
+        replace: body.replace,
+    };
+    let dir = s.cfg.extensions_dir();
+    if body.dev {
+        // Its tests run with every permission: a scoped token may only
+        // install a tool it could run itself.
+        // A manifest that doesn't parse gets install_dev's size and parse
+        // errors.
+        if let Ok(tool) = dogubako_core::manifest::parse_manifest(&text, "dev") {
+            let mut spec = dogubako_core::tool::Tool::spec(&tool).clone();
+            spec.dev = true;
+            spec.author = Some(p.author_key());
+            let perms = p.permissions(s.host_fs_enabled());
+            if !p.can_use(&spec) || !perms.missing(&spec.permissions).is_empty() {
+                return Err(ApiError::forbidden(
+                    "this token's scope does not cover that tool or its permissions",
+                ));
+            }
+        }
+    }
+    let r = if body.dev {
+        ext::install_dev(&s.engine, &dir, &text, &p.author_key(), opts).await
+    } else {
+        ext::install(&s.engine, &dir, &text, opts).await
+    };
+    let (id, outcome) = match &r {
+        Ok(r) if r.passed => (r.id.clone(), "ok"),
+        Ok(r) => (r.id.clone(), "tests_failed"),
+        Err(_) => (String::new(), "error"),
+    };
+    let detail = if body.dev { "dev" } else { "" };
+    s.db.audit(&p.username, "extension.install", &id, outcome, &ip, detail);
+    Ok(Json(json!(r?)))
+}
+
+/// Promote a dev tool to trusted: move it out of the dev slot, pin its
+/// SHA-256, reload and run its tests. Only a human owner or admin, never a
+/// token.
+async fn extension_promote(
+    State(s): State<AppState>,
+    p: Principal,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
+    if !p.is_human_admin() {
+        return Err(ApiError::forbidden(
+            "promoting a dev tool needs an owner or admin signed in, not a token",
+        ));
+    }
+    let r = dogubako_core::extensions::promote(&s.engine, &s.cfg.extensions_dir(), &id).await;
+    let outcome = match &r {
+        Ok(r) if r.passed => "ok",
+        Ok(_) => "tests_failed",
+        Err(_) => "error",
+    };
+    s.db.audit(&p.username, "extension.promote", &id, outcome, &ip, "");
+    Ok(Json(json!(r?)))
+}
+
+#[derive(Deserialize)]
+struct UninstallQuery {
+    #[serde(default)]
+    purge: bool,
+}
+
+/// Remove an extension and its trust entry and reload; `?purge=true` also
+/// deletes its settings.
+async fn extension_uninstall(
+    State(s): State<AppState>,
+    Admin(p): Admin,
+    ClientIp(ip): ClientIp,
+    Path(id): Path<String>,
+    Query(q): Query<UninstallQuery>,
+) -> ApiResult<Json<Value>> {
+    let r = dogubako_core::extensions::uninstall(&s.engine, &s.cfg.extensions_dir(), &id, q.purge)?;
+    s.db.audit(
+        &p.username,
+        "extension.uninstall",
+        &id,
+        "ok",
+        &ip,
+        if q.purge { "purge" } else { "" },
+    );
+    Ok(Json(json!(r)))
+}
+
+/// Run an installed extension's tests without reinstalling it.
+async fn extension_test(
+    State(s): State<AppState>,
+    Admin(p): Admin,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
+    // Tests run the tool's command: a dev tool only for its author.
+    let dir = s.cfg.extensions_dir();
+    let hidden = match s.engine.registry().get(&id) {
+        Some(t) => t.spec().dev && !p.is_author(t.spec()),
+        None => {
+            let sts = s.engine.extensions();
+            let same = |st: &&ExtensionStatus| st.id.as_deref() == Some(id.as_str());
+            !sts.iter().filter(same).any(|st| !st.dev)
+                && sts
+                    .iter()
+                    .filter(same)
+                    .any(|st| st.dev && !p.is_author_key(st.author.as_deref()))
+        }
+    };
+    if hidden {
+        return Err(ApiError::not_found(format!("no extension '{id}'")));
+    }
+    let r = dogubako_core::extensions::test(&s.engine, &dir, &id).await?;
+    Ok(Json(json!(r)))
+}
+
+fn install_allowed(s: &AppState) -> ApiResult<()> {
+    if s.cfg.allow_extension_install {
+        return Ok(());
+    }
+    Err(ApiError::forbidden(
+        "installing extensions over HTTP is off; set allow_extension_install \
+         (DOGUBAKO_ALLOW_EXTENSION_INSTALL=true), or on the host run \
+         `dogubako store --dir <server extensions folder> install <id>`",
+    ))
+}
+
+async fn store_index(s: &AppState) -> ApiResult<dogubako_core::store::LoadedIndex> {
+    let url = s
+        .cfg
+        .store_url()
+        .ok_or_else(dogubako_core::store::disabled_error)?;
+    Ok(
+        dogubako_core::store::load_index(&url, &s.cfg.extensions_dir(), &s.engine.config.net)
+            .await?,
+    )
+}
+
+#[derive(Deserialize)]
+struct StoreQuery {
+    #[serde(default)]
+    q: String,
+}
+
+/// Search the tool store; uses the cached index when it can't be fetched
+/// (`index.offline`).
+async fn store_search(
+    State(s): State<AppState>,
+    Admin(_): Admin,
+    Query(q): Query<StoreQuery>,
+) -> ApiResult<Json<Value>> {
+    use dogubako_core::store;
+    let index = store_index(&s).await?;
+    let tools = store::search(
+        store::annotate(&index.index, &s.engine, &s.cfg.extensions_dir()),
+        &q.q,
+    );
+    Ok(Json(json!({ "index": index, "tools": tools })))
+}
+
+/// Tools installed from the store, with their version and available updates.
+async fn store_installed(State(s): State<AppState>, Admin(_): Admin) -> ApiResult<Json<Value>> {
+    use dogubako_core::store;
+    let index = store_index(&s).await?;
+    let tools: Vec<_> = store::annotate(&index.index, &s.engine, &s.cfg.extensions_dir())
+        .into_iter()
+        .filter(|t| t.installed)
+        .collect();
+    Ok(Json(json!({ "index": index, "tools": tools })))
+}
+
+#[derive(Deserialize)]
+struct StoreInstallBody {
+    id: String,
+    /// The version / SHA-256 the admin reviewed; refused once the index differs.
+    #[serde(flatten)]
+    pin: dogubako_core::store::Pin,
+}
+
+/// Install a store tool after checking its SHA-256 against the index (and
+/// the version / SHA-256 the admin reviewed, when sent).
+async fn store_install(
+    State(s): State<AppState>,
+    Admin(p): Admin,
+    ClientIp(ip): ClientIp,
+    Json(body): Json<StoreInstallBody>,
+) -> ApiResult<Json<Value>> {
+    install_allowed(&s)?;
+    let index = store_index(&s).await?;
+    let r = dogubako_core::store::install_pinned(
+        &s.engine,
+        &s.cfg.extensions_dir(),
+        &index,
+        &body.id,
+        false,
+        &body.pin,
+    )
+    .await;
+    let outcome = match &r {
+        Ok(r) if r.passed => "ok",
+        Ok(_) => "tests_failed",
+        Err(_) => "error",
+    };
+    s.db.audit(&p.username, "store.install", &body.id, outcome, &ip, "");
+    Ok(Json(json!(r?)))
+}
+
+#[derive(Deserialize)]
+struct StoreUpdateBody {
+    #[serde(default)]
+    id: Option<String>,
+}
+
+/// Update store tools with a newer version in the index (one, or all).
+async fn store_update(
+    State(s): State<AppState>,
+    Admin(p): Admin,
+    ClientIp(ip): ClientIp,
+    Json(body): Json<StoreUpdateBody>,
+) -> ApiResult<Json<Value>> {
+    install_allowed(&s)?;
+    let index = store_index(&s).await?;
+    let r = dogubako_core::store::update(
+        &s.engine,
+        &s.cfg.extensions_dir(),
+        &index,
+        body.id.as_deref(),
+    )
+    .await;
+    let target = body.id.clone().unwrap_or_else(|| "*".into());
+    let failed: Vec<&str> = r
+        .as_ref()
+        .map(|reports| {
+            reports
+                .iter()
+                .filter(|x| !x.passed)
+                .map(|x| x.id.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    let outcome = if r.is_err() || !failed.is_empty() {
+        "error"
+    } else {
+        "ok"
+    };
+    let detail = failed.join(",");
+    s.db.audit(&p.username, "store.update", &target, outcome, &ip, &detail);
+    // Per-tool results: a tool that failed carries its error; the rest updated.
+    Ok(Json(json!({ "updated": r? })))
+}
+
+/// Rebuild the tool registry (builtins, trusted extensions, enabled packs)
+/// without restarting. Running jobs finish with the tool they started with.
+async fn admin_reload(
+    State(s): State<AppState>,
+    Admin(p): Admin,
+    ClientIp(ip): ClientIp,
+) -> ApiResult<Json<Value>> {
+    let engine = s.engine.clone();
+    let report = tokio::task::spawn_blocking(move || engine.reload())
+        .await
+        .map_err(|e| ApiError::internal(format!("reload failed: {e}")))?;
+    s.db.audit(
+        &p.username,
+        "tools.reload",
+        "registry",
+        "ok",
+        &ip,
+        &format!(
+            "{} tools; added {:?}, removed {:?}, changed {:?}",
+            report.tools, report.added, report.removed, report.changed
+        ),
+    );
+    Ok(Json(json!({
+        "reload": report,
+        "extensions": *s.engine.extensions(),
+    })))
+}
+
+/// Server-sent `tools` events whenever a reload changes the tool set, so
+/// open catalogs refresh without a page reload.
+async fn tools_events(State(s): State<AppState>, _p: Principal) -> Response {
+    let rx = s.engine.subscribe();
+    let stream = tokio_stream::wrappers::WatchStream::from_changes(rx)
+        .take_until(s.shutdown.clone().cancelled_owned())
+        .map(|generation| {
+            Ok::<_, std::convert::Infallible>(
+                Event::default()
+                    .event("tools")
+                    .data(json!({ "generation": generation }).to_string()),
+            )
+        });
+    Sse::new(stream)
+        .keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
+        .into_response()
 }
 
 // ---------------------------------------------------------------- admin
@@ -1362,7 +1979,7 @@ async fn admin_config(State(s): State<AppState>, Admin(_): Admin) -> Json<Value>
         "config": c,
         "running_jobs": s.jobs.running_count(),
         "uptime_secs": s.started.elapsed().as_secs(),
-        "permissions": Permission::ALL.iter().map(|p| json!({"id": p.id(), "description": p.describe()})).collect::<Vec<_>>(),
+        "permissions": Permission::POLICY.iter().map(|p| json!({"id": p.id(), "description": p.describe()})).collect::<Vec<_>>(),
     }))
 }
 

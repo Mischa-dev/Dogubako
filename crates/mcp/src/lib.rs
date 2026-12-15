@@ -16,8 +16,10 @@ pub mod types;
 use base64::Engine as _;
 use dogubako_core::engine::ToolInfo;
 use dogubako_core::error::ToolError;
+use dogubako_core::extensions::{ExtensionReport, TestStatus};
 use dogubako_core::schema;
 use dogubako_core::spec::{Category, OutputKind, Permission};
+use dogubako_core::store::Pin;
 use dogubako_core::tool::ProgressFn;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -38,6 +40,144 @@ pub async fn read_capped(path: impl AsRef<std::path::Path>, max: u64) -> std::io
     f.take(max).read_to_end(&mut buf).await?;
     Ok(buf)
 }
+
+pub fn author_denied() -> ToolError {
+    ToolError::denied("authoring tools need the extensions_author permission")
+}
+
+/// One extension as `dogubako_extension_status` reports it.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ExtensionView {
+    pub id: Option<String>,
+    pub file: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mcp_name: Option<String>,
+    pub loaded: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// In the dev slot: untrusted, only its author sees it.
+    pub dev: bool,
+    pub trusted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub availability: Option<dogubako_core::engine::Availability>,
+}
+
+/// The engine's extensions that `visible` lets through, optionally only `id`.
+/// `visible` gets the load status and the loaded tool's spec, if any.
+pub fn extension_views(
+    engine: &dogubako_core::engine::Engine,
+    id: Option<&str>,
+    visible: impl Fn(
+        &dogubako_core::manifest::ExtensionStatus,
+        Option<&dogubako_core::spec::ToolSpec>,
+    ) -> bool,
+) -> Vec<ExtensionView> {
+    let reg = engine.registry();
+    engine
+        .extensions()
+        .iter()
+        .filter(|st| id.is_none_or(|id| st.id.as_deref() == Some(id)))
+        .filter_map(|st| {
+            let spec = st
+                .id
+                .as_deref()
+                .and_then(|i| reg.get(i))
+                .map(|t| t.spec())
+                .filter(|s| st.loaded && s.dev == st.dev);
+            visible(st, spec).then(|| ExtensionView {
+                id: st.id.clone(),
+                file: st.file.clone(),
+                mcp_name: spec.map(|s| s.mcp_name()),
+                loaded: st.loaded,
+                error: st.error.clone(),
+                dev: st.dev,
+                trusted: !st.dev && st.loaded,
+                availability: spec.map(|s| engine.availability(s)),
+            })
+        })
+        .collect()
+}
+
+fn report_text(action: &str, r: &ExtensionReport) -> String {
+    let count = |st: TestStatus| r.tests.iter().filter(|t| t.status == st).count();
+    let mut out = format!(
+        "{action} {} {} as MCP tool '{}'{}. Tests: {} passed, {} failed, {} skipped.",
+        r.id,
+        r.version,
+        r.mcp_name,
+        if r.dev {
+            " in the dev slot (untrusted, only you can see and run it)"
+        } else if r.trusted {
+            " (trusted)"
+        } else {
+            ""
+        },
+        count(TestStatus::Passed),
+        count(TestStatus::Failed),
+        count(TestStatus::Skipped),
+    );
+    for t in r.tests.iter().filter(|t| t.status != TestStatus::Passed) {
+        out.push_str(&format!(
+            "\n- {} {:?}: {}",
+            t.name,
+            t.status,
+            t.error.as_deref().unwrap_or("")
+        ));
+    }
+    if let Some(e) = &r.error {
+        out.push_str(&format!("\nError: {e}"));
+    }
+    if !r.missing.is_empty() {
+        out.push_str(&format!("\nMissing programs: {}", r.missing.join(", ")));
+    }
+    if !r.unset_settings.is_empty() {
+        out.push_str(&format!(
+            "\nUnset settings: {}",
+            r.unset_settings.join(", ")
+        ));
+    }
+    if r.passed && r.loaded {
+        out.push_str(&format!(
+            "\nCall it as '{}' (or via dogubako_run_tool).",
+            r.mcp_name
+        ));
+    }
+    out
+}
+
+fn report_result(action: &str, r: &ExtensionReport) -> Result<Value, ToolError> {
+    let mut structured = serde_json::to_value(r)?;
+    structured["installed"] = json!(r.loaded || r.file.is_some());
+    Ok(json!({
+        "content": [{"type": "text", "text": report_text(action, r)}],
+        "structuredContent": structured,
+        "isError": !r.passed,
+    }))
+}
+
+/// A failed install as a result: the error, plus `parse_error` when the
+/// manifest itself was rejected.
+fn install_error(e: &ToolError) -> Value {
+    let mut v = error_result(e);
+    v["structuredContent"]["installed"] = json!(false);
+    if let ToolError::InvalidInput {
+        param: Some(p),
+        message,
+    } = e
+    {
+        if p == "manifest" {
+            v["structuredContent"]["parse_error"] = json!(message);
+        }
+    }
+    v
+}
+
+const AUTHOR_TOOLS: &[&str] = &[
+    "dogubako_extension_install",
+    "dogubako_extension_test",
+    "dogubako_extension_status",
+    "dogubako_store_install",
+];
 
 /// How tools are exposed in `tools/list`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,9 +224,45 @@ pub trait McpBackend: Send + Sync {
     /// (see [`read_capped`]); callers compare the length with `max` to
     /// detect a file that is too large without loading all of it.
     async fn read_file(&self, file_id: &str, max: u64) -> Result<(FileView, Vec<u8>), ToolError>;
+    /// The error for a known tool that is hidden because its pack is off.
+    fn not_installed(&self, _name: &str) -> Option<ToolError> {
+        None
+    }
+    /// Tools this caller could install but has not: turned-off packs and
+    /// store tools (fetching the store index when none is cached).
+    async fn available_tools(&self) -> Vec<dogubako_core::store::AvailableTool> {
+        vec![]
+    }
     /// Maximum accepted upload size through MCP (bytes).
     fn max_upload(&self) -> u64 {
         DEFAULT_MAX_UPLOAD
+    }
+    /// Whether this caller holds `extensions_author`: offers the authoring
+    /// tools (dev-slot install/test/status, official store install). There is
+    /// deliberately no way to promote a tool to trusted over MCP.
+    fn can_author(&self) -> bool {
+        false
+    }
+    /// Install manifest text into the caller's dev slot and run its tests.
+    async fn extension_install(
+        &self,
+        _manifest: &str,
+        _replace: bool,
+    ) -> Result<ExtensionReport, ToolError> {
+        Err(author_denied())
+    }
+    /// Run the tests of an extension the caller can see.
+    async fn extension_test(&self, _id: &str) -> Result<ExtensionReport, ToolError> {
+        Err(author_denied())
+    }
+    /// Load status of the extensions the caller can see (one, or all).
+    async fn extension_status(&self, _id: Option<&str>) -> Result<Vec<ExtensionView>, ToolError> {
+        Err(author_denied())
+    }
+    /// Install a tool from the configured tool store, SHA-256 checked and
+    /// refused when the entry no longer matches `pin`.
+    async fn store_install(&self, _id: &str, _pin: &Pin) -> Result<ExtensionReport, ToolError> {
+        Err(author_denied())
     }
     /// Default time a direct tool call waits before returning a job handle.
     fn default_wait(&self) -> Duration {
@@ -122,6 +298,112 @@ const META_TOOLS: &[&str] = &[
     "dogubako_upload_file",
     "dogubako_list_files",
 ];
+
+/// Not-installed tools matching every term, best first, as search results
+/// (at most `limit`), with the number that matched.
+fn search_available(
+    tools: Vec<dogubako_core::store::AvailableTool>,
+    terms: &[&str],
+    cat: Option<&str>,
+    limit: usize,
+) -> (Vec<Value>, usize) {
+    let mut scored: Vec<(usize, dogubako_core::store::AvailableTool)> = tools
+        .into_iter()
+        .filter(|t| cat.is_none_or(|c| t.category == c))
+        .filter_map(|t| {
+            let hay = format!(
+                "{} {} {} {} {}",
+                t.id,
+                t.name,
+                t.description,
+                t.keywords.join(" "),
+                Category::ALL
+                    .iter()
+                    .find(|c| c.id() == t.category)
+                    .map_or(t.category.as_str(), |c| c.label())
+            )
+            .to_lowercase();
+            if !terms.iter().all(|term| hay.contains(term)) {
+                return None;
+            }
+            let name_l = t.name.to_lowercase();
+            let score = terms
+                .iter()
+                .map(|term| {
+                    if name_l.contains(term) || t.id.contains(term) {
+                        3
+                    } else {
+                        1
+                    }
+                })
+                .sum();
+            Some((score, t))
+        })
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.id.cmp(&b.1.id)));
+    let matched = scored.len();
+    let results = scored
+        .into_iter()
+        .take(limit)
+        .map(|(_, t)| {
+            let install = match &t.pack {
+                Some(pack) => format!("Turn on the '{pack}' pack to install it."),
+                None => format!(
+                    "Install it from the tool store ('{}'; dogubako_store_install if you have it).",
+                    t.id
+                ),
+            };
+            json!({
+                "id": t.id, "name": t.name, "category": t.category,
+                "description": t.description, "installed": false, "source": t.source,
+                "pack": t.pack, "version": t.version, "sha256": t.sha256, "permissions": t.permissions,
+                "requires": t.requires, "install": install,
+            })
+        })
+        .collect();
+    (results, matched)
+}
+
+fn author_tools() -> Vec<Value> {
+    let id = json!({"type": "string", "description": "Tool id, e.g. 'text.wip_echo'"});
+    vec![
+        json!({
+            "name": "dogubako_extension_install",
+            "title": "Install a tool manifest (dev slot)",
+            "description": "Install a Dogubako tool manifest (TOML text) into your dev slot: it is validated, loaded untrusted, visible only to you, and its [[tests]] run. Returns parse errors, test results and the new tool's MCP name; the tool is callable right away (tools/list_changed is sent). It cannot make a tool trusted: a human admin promotes it in the app.",
+            "inputSchema": {"type": "object", "properties": {
+                "manifest": {"type": "string", "description": "The manifest TOML text"},
+                "replace": {"type": "boolean", "default": false, "description": "Replace your earlier dev copy of the same id"}
+            }, "required": ["manifest"], "additionalProperties": false},
+            "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false}
+        }),
+        json!({
+            "name": "dogubako_extension_test",
+            "title": "Test an installed tool",
+            "description": "Run an installed extension's [[tests]] again (your dev tools, or trusted extensions you can use) without reinstalling it.",
+            "inputSchema": {"type": "object", "properties": {"id": id}, "required": ["id"], "additionalProperties": false},
+            "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true}
+        }),
+        json!({
+            "name": "dogubako_extension_status",
+            "title": "Extension status",
+            "description": "Load status of your dev-slot tools and the trusted extensions you can use: loaded or the load error, dev or trusted, MCP name, and availability (missing programs, unset settings).",
+            "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "description": "Only this tool id; omit for all"}}, "additionalProperties": false},
+            "annotations": {"readOnlyHint": true, "openWorldHint": false}
+        }),
+        json!({
+            "name": "dogubako_store_install",
+            "title": "Install a tool from the store",
+            "description": "Install a tool from the Dogubako tool store by id (find ids with dogubako_search_tools include_available=true). Only entries of the store index are accepted and their manifest must match the index's SHA-256; store tools are reviewed and install as trusted. Pass the version and/or sha256 you reviewed to refuse the install if the store entry has changed since.",
+            "inputSchema": {"type": "object", "properties": {
+                "id": id,
+                "version": {"type": "string", "minLength": 1, "description": "Install only if the store entry is still this version"},
+                "sha256": {"type": "string", "minLength": 1, "description": "Install only if the store entry's manifest SHA-256 is still this"}
+            }, "required": ["id"], "additionalProperties": false},
+            "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true}
+        }),
+    ]
+}
 
 impl McpServer {
     pub fn new(
@@ -190,6 +472,11 @@ impl McpServer {
         })
     }
 
+    /// Sent to connected clients when the tool set changes.
+    pub fn tools_list_changed() -> Value {
+        json!({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
+    }
+
     fn initialize(&self, params: &Value) -> Value {
         let requested = params
             .get("protocolVersion")
@@ -213,7 +500,7 @@ impl McpServer {
         json!({
             "protocolVersion": version,
             "capabilities": {
-                "tools": {"listChanged": false},
+                "tools": {"listChanged": true},
                 "resources": {"subscribe": false, "listChanged": false},
                 "logging": {}
             },
@@ -251,7 +538,7 @@ impl McpServer {
                 "idempotentHint": read_only,
                 "openWorldHint": s.permissions.contains(&Permission::Network),
             },
-            "_meta": {"dogubako/id": s.id, "dogubako/category": s.category.id(), "dogubako/available": info.availability.available}
+            "_meta": {"dogubako/id": s.id, "dogubako/category": s.category.id(), "dogubako/available": info.availability.available, "dogubako/dev": s.dev}
         })
     }
 
@@ -265,9 +552,10 @@ impl McpServer {
                 "inputSchema": {"type": "object", "properties": {
                     "query": {"type": "string", "description": "Keywords, e.g. 'compress video' or 'pdf merge'. Empty lists everything."},
                     "category": {"type": "string", "enum": Category::ALL.iter().map(|c| c.id()).collect::<Vec<_>>()},
-                    "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 25}
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 25},
+                    "include_available": {"type": "boolean", "default": false, "description": "Also return matching tools that are not installed (turned-off packs, store tools) with installed: false, so you can suggest installing them. The first such search may fetch the store index."}
                 }, "additionalProperties": false},
-                "annotations": {"readOnlyHint": true, "openWorldHint": false}
+                "annotations": {"readOnlyHint": true, "openWorldHint": true}
             }),
             json!({
                 "name": "dogubako_describe_tool",
@@ -333,6 +621,9 @@ impl McpServer {
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
             "annotations": {"readOnlyHint": true, "openWorldHint": false}
         }));
+        if self.backend.can_author() {
+            v.extend(author_tools());
+        }
         v
     }
 
@@ -387,6 +678,93 @@ impl McpServer {
         match self.call_inner(name, args, progress).await {
             Ok(v) => v,
             Err(e) => error_result(&e),
+        }
+    }
+
+    async fn author_call(&self, name: &str, args: &Map<String, Value>) -> Result<Value, ToolError> {
+        if !self.backend.can_author() {
+            return Err(author_denied());
+        }
+        let str_arg = |k: &str| {
+            args.get(k)
+                .and_then(|v| v.as_str())
+                .filter(|v| !v.trim().is_empty())
+                .ok_or_else(|| ToolError::invalid(k, format!("'{k}' is required")))
+        };
+        match name {
+            "dogubako_extension_install" => {
+                let replace = args
+                    .get("replace")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                match self
+                    .backend
+                    .extension_install(str_arg("manifest")?, replace)
+                    .await
+                {
+                    Ok(r) => report_result("Installed", &r),
+                    Err(e) => Ok(install_error(&e)),
+                }
+            }
+            "dogubako_extension_test" => {
+                let r = self.backend.extension_test(str_arg("id")?).await?;
+                report_result("Tested", &r)
+            }
+            "dogubako_extension_status" => {
+                let id = args.get("id").and_then(|v| v.as_str());
+                let exts = self.backend.extension_status(id).await?;
+                if let (Some(id), true) = (id, exts.is_empty()) {
+                    return Err(ToolError::NotFound {
+                        id: format!("{id} (no extension you can see)"),
+                    });
+                }
+                let text = if exts.is_empty() {
+                    "No extensions.".into()
+                } else {
+                    exts.iter()
+                        .map(|e| {
+                            let state = match (&e.error, e.loaded) {
+                                (Some(err), _) => format!("failed: {err}"),
+                                (None, true) => "loaded".into(),
+                                (None, false) => "not loaded".into(),
+                            };
+                            format!(
+                                "- {} [{}] {}{}",
+                                e.id.as_deref().unwrap_or(&e.file),
+                                if e.dev { "dev" } else { "trusted" },
+                                state,
+                                e.mcp_name
+                                    .as_deref()
+                                    .map(|n| format!(" (MCP '{n}')"))
+                                    .unwrap_or_default()
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                };
+                Ok(ok_result(text, json!({"extensions": exts})))
+            }
+            "dogubako_store_install" => {
+                let pin_arg = |k: &str| match args.get(k) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(v) => v
+                        .as_str()
+                        .filter(|s| !s.trim().is_empty())
+                        .map(|s| Some(s.to_string()))
+                        .ok_or_else(|| {
+                            ToolError::invalid(k, format!("'{k}' must be a non-empty string"))
+                        }),
+                };
+                let pin = Pin {
+                    version: pin_arg("version")?,
+                    sha256: pin_arg("sha256")?,
+                };
+                match self.backend.store_install(str_arg("id")?, &pin).await {
+                    Ok(r) => report_result("Installed", &r),
+                    Err(e) => Ok(install_error(&e)),
+                }
+            }
+            _ => Err(ToolError::NotFound { id: name.into() }),
         }
     }
 
@@ -451,18 +829,27 @@ impl McpServer {
                     }
                 }
                 scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.spec.id.cmp(&b.1.spec.id)));
-                let results: Vec<Value> = scored
+                let mut results: Vec<Value> = scored
                     .iter()
                     .take(limit)
                     .map(|(_, t)| {
                         json!({
                             "id": t.spec.id, "mcp_name": t.spec.mcp_name(), "name": t.spec.name,
                             "category": t.spec.category.id(), "description": t.spec.description,
+                            "installed": true,
                             "available": t.availability.available,
                             "unavailable_reason": t.availability.reason,
                         })
                     })
                     .collect();
+                let mut total = scored.len();
+                if args.get("include_available").and_then(|v| v.as_bool()) == Some(true) {
+                    let room = limit.saturating_sub(results.len());
+                    let (more, matched) =
+                        search_available(self.backend.available_tools().await, &terms, cat, room);
+                    results.extend(more);
+                    total += matched;
+                }
                 let text = if results.is_empty() {
                     "No matching tools.".to_string()
                 } else {
@@ -473,20 +860,22 @@ impl McpServer {
                                 "- {} — {}{}",
                                 r["id"].as_str().unwrap_or(""),
                                 r["description"].as_str().unwrap_or(""),
-                                if r["available"] == json!(false) {
-                                    " (unavailable)"
+                                if r["installed"] == json!(false) {
+                                    format!(
+                                        " (not installed: {})",
+                                        r["install"].as_str().unwrap_or("")
+                                    )
+                                } else if r["available"] == json!(false) {
+                                    " (unavailable)".into()
                                 } else {
-                                    ""
+                                    String::new()
                                 }
                             )
                         })
                         .collect::<Vec<_>>()
                         .join("\n")
                 };
-                Ok(ok_result(
-                    text,
-                    json!({"tools": results, "total": scored.len()}),
-                ))
+                Ok(ok_result(text, json!({"tools": results, "total": total})))
             }
             "dogubako_describe_tool" => {
                 let id = args.get("tool").and_then(|v| v.as_str()).unwrap_or("");
@@ -598,6 +987,10 @@ impl McpServer {
                 };
                 Ok(ok_result(text, json!({"files": files})))
             }
+            n if AUTHOR_TOOLS.contains(&n) && self.backend.can_author() => {
+                self.author_call(n, &args).await
+            }
+            n if AUTHOR_TOOLS.contains(&n) => Err(author_denied()),
             other => {
                 // Direct invocation by MCP name. Works in compact mode too:
                 // listing is about context size, not authorization.
@@ -616,8 +1009,12 @@ impl McpServer {
             .tools()
             .into_iter()
             .find(|t| t.spec.id == name || t.spec.mcp_name() == name)
-            .ok_or_else(|| ToolError::NotFound {
-                id: format!("{name} (unknown or not permitted)"),
+            .ok_or_else(|| {
+                self.backend
+                    .not_installed(name)
+                    .unwrap_or_else(|| ToolError::NotFound {
+                        id: format!("{name} (unknown or not permitted)"),
+                    })
             })
     }
 
@@ -812,5 +1209,114 @@ mod progress_tests {
             prev = v;
         }
         assert_eq!(prev, 100.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dogubako_core::spec::RESERVED_MCP_PREFIX;
+
+    #[test]
+    fn meta_tool_names_use_the_reserved_prefix() {
+        // Manifests may not take these names: see RESERVED_MCP_PREFIX.
+        let author: Vec<String> = author_tools()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(author, AUTHOR_TOOLS);
+        for name in META_TOOLS
+            .iter()
+            .copied()
+            .chain(AUTHOR_TOOLS.iter().copied())
+        {
+            assert!(name.starts_with(RESERVED_MCP_PREFIX), "{name}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod store_install_tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Pins(Mutex<Vec<Pin>>);
+
+    #[async_trait::async_trait]
+    impl McpBackend for Pins {
+        fn tools(&self) -> Vec<ToolInfo> {
+            vec![]
+        }
+        fn file_mode(&self) -> &'static str {
+            "id"
+        }
+        async fn run_tool(
+            &self,
+            _: &str,
+            _: Map<String, Value>,
+            _: Option<ProgressFn>,
+            _: Duration,
+        ) -> Result<JobView, ToolError> {
+            unimplemented!()
+        }
+        async fn job(&self, _: &str, _: Duration) -> Result<JobView, ToolError> {
+            unimplemented!()
+        }
+        async fn cancel_job(&self, _: &str) -> Result<JobView, ToolError> {
+            unimplemented!()
+        }
+        async fn upload(&self, _: &str, _: Vec<u8>) -> Result<FileView, ToolError> {
+            unimplemented!()
+        }
+        async fn list_files(&self) -> Result<Vec<FileView>, ToolError> {
+            unimplemented!()
+        }
+        async fn read_file(&self, _: &str, _: u64) -> Result<(FileView, Vec<u8>), ToolError> {
+            unimplemented!()
+        }
+        fn can_author(&self) -> bool {
+            true
+        }
+        async fn store_install(&self, _: &str, pin: &Pin) -> Result<ExtensionReport, ToolError> {
+            self.0.lock().unwrap().push(pin.clone());
+            Err(ToolError::invalid("id", "stop here"))
+        }
+    }
+
+    #[tokio::test]
+    async fn store_install_passes_pins_and_rejects_malformed_ones() {
+        let backend = Arc::new(Pins::default());
+        let server = McpServer::new(backend.clone(), DiscoveryMode::Full, "t");
+        let call = |args: Value| {
+            let server = &server;
+            async move {
+                server
+                    .author_call("dogubako_store_install", args.as_object().unwrap())
+                    .await
+            }
+        };
+        for bad in [
+            json!({"id": "a.b", "version": 1}),
+            json!({"id": "a.b", "sha256": " "}),
+        ] {
+            let err = call(bad).await.unwrap_err();
+            assert_eq!(err.code(), "invalid_input");
+        }
+        assert!(backend.0.lock().unwrap().is_empty());
+        call(json!({"id": "a.b", "version": "1.0.0", "sha256": null}))
+            .await
+            .unwrap();
+        call(json!({"id": "a.b"})).await.unwrap();
+        assert_eq!(
+            *backend.0.lock().unwrap(),
+            vec![
+                Pin {
+                    version: Some("1.0.0".into()),
+                    sha256: None
+                },
+                Pin::default()
+            ]
+        );
     }
 }

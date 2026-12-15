@@ -3,14 +3,14 @@
 <h1 align="center">Dogubako</h1>
 
 <p align="center"><b>道具箱 — a local-first, open-source utility toolbox.</b><br>
-249 tools for images, video, audio, speech, PDFs, files, text, developers, data, networks, design and system info —<br>
+250 tools for images, video, audio, speech, PDFs, files, text, developers, data, networks, design and system info —<br>
 as a desktop app, a self-hosted web service, a CLI, an HTTP API and an MCP server.</p>
 
 ---
 
-> **Status: alpha.** The first alpha, `v0.1.0-alpha.1`, is for testers. The
-> desktop build is macOS on Apple silicon (macOS 15+) only, and expect rough
-> edges. See the [release notes](docs/releases/v0.1.0-alpha.1.md) and
+> **Status: alpha.** The third alpha, `v0.1.0-alpha.3`, is for testers. The
+> desktop builds are macOS on Apple silicon (macOS 15+) and a Linux `.deb`
+> (x86-64), and expect rough edges. See the [release notes](docs/releases/v0.1.0-alpha.3.md) and
 > [CHANGELOG](CHANGELOG.md).
 
 Dogubako replaces the dozens of single-purpose utility websites and small apps
@@ -43,7 +43,7 @@ More in [docs/screenshots](docs/screenshots).
 | Images | 30 | convert (HEIC/AVIF/WebP/…), batch resize/compress, crop, watermark, metadata inspect/strip, compare (SSIM/PSNR), contact & sprite sheets, SVG → PNG, SVG optimize, icons & favicon packs, face detect/blur with manual correction, redact regions, OCR, background removal, upscaling |
 | Video | 27 | convert/compress (incl. target size, hardware encoders), trim/cut/merge, crop/rotate, GIF ⇄ video, speed, stabilize, frames & thumbnails, previews, subtitles add/burn/extract, inspect |
 | Audio | 21 | convert, EBU R128 normalize, trim/split/merge, silence detect/remove, waveform & spectrogram, tags & cover art, denoise, EQ, speed, fades |
-| Speech | 9 | offline transcription (whisper.cpp) to TXT/SRT/VTT/JSON/MD, language detection, speaker turns, VAD segmentation, TTS (Piper), subtitle convert/shift |
+| Speech | 10 | offline transcription (whisper.cpp) to TXT/SRT/VTT/JSON/MD, language detection, speaker turns, VAD segmentation, TTS (Piper), subtitle convert/shift |
 | PDF & documents | 27 | merge/split/reorder/rotate, compress, OCR to searchable PDF, text & image extraction, PDF ⇄ images, watermark, page numbers, metadata, encrypt/decrypt, forms, Office/Markdown conversion |
 | Files | 23 | hashes & checksum verify, archives (zip/tar/7z/… with bomb & traversal protection), duplicates, large files, folder compare, batch rename with preview, type detection, binary inspection |
 | Text | 27 | case, counts, sort/dedupe, diff, regex replace, encodings, escaping, Markdown → HTML, HTML → text/Markdown, extraction from Office/EPUB/PDF |
@@ -60,14 +60,19 @@ The full, generated list with dependencies and platforms is in
 
 ### Desktop
 
-**macOS (Apple silicon, macOS 15+):** download `Dogubako_0.1.0-alpha.1_aarch64.dmg`
+**macOS (Apple silicon, macOS 15+):** download `Dogubako_0.1.0-alpha.3_aarch64.dmg`
 from [Releases](https://github.com/Mischa-dev/Dogubako/releases). The core engines
 (FFmpeg, qpdf, Poppler, ExifTool, 7-Zip) are inside the app. Heavier ones
 (ImageMagick, Tesseract, Ghostscript, Pandoc, whisper.cpp, Real-ESRGAN) download
 into the app's own folder the first time a tool needs them. See
 [docs/ENGINES.md](docs/ENGINES.md).
 
-**Windows, Linux, Intel Macs:** no installer in this alpha yet. Build from source
+**Linux (x86-64):** download `Dogubako_0.1.0-alpha.3_amd64.deb` for Debian 12+,
+Ubuntu 22.04+ and distros based on them, and install it with
+`sudo apt install ./Dogubako_0.1.0-alpha.3_amd64.deb`. It uses the engines
+installed on the system; see [Install](https://docs.dogubako.app/start/install/#linux).
+
+**Windows, Intel Macs:** no installer in this alpha yet. Build from source
 (see [docs/BUILD.md](docs/BUILD.md)):
 
 ```sh
@@ -99,7 +104,7 @@ docker compose logs dogubako | grep "Setup token"     # first-run token
 open http://localhost:8420
 ```
 
-LAN, Tailscale, reverse proxies, configuration and native installs: [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
+Already have Docker on a Linux x86-64 host? Use the [published image without building](docs/SELF_HOSTING.md#use-the-published-image-linux-x86-64). LAN, Tailscale, configuration and native installs: [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
 ### For AI agents (MCP)
 
@@ -145,6 +150,7 @@ crates/cli           `dogubako` binary
 apps/desktop         Tauri 2 desktop app
 web                  React + TypeScript UI (shared by desktop and web)
 extensions           example TOML extension
+store                official tool store (one manifest per tool, built into site/public/store)
 deploy               compose overlays, systemd unit, example config
 website              the dogubako.app website (static, no build step)
 docs                 documentation

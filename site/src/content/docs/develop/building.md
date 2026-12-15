@@ -101,7 +101,19 @@ tests.
 - **Web UI:** `npm ci`, tests and build.
 - **Rust** on Linux, macOS and Windows: build, workspace tests, clippy (on
   Linux) and a CLI smoke test.
+- **Linux CLI on glibc 2.28+:** builds the CLI the way the release does, in a
+  `manylinux_2_28` container (`packaging/release/build-linux-cli.sh`), then
+  checks it needs no newer glibc and runs it on AlmaLinux 8 and Debian 13
+  (`packaging/release/check-linux-cli.sh`).
 - **Desktop app** and **Docker** builds.
+
+The release builds the Linux `.deb` in an Ubuntu 22.04 container
+(`packaging/release/build-linux-desktop.sh`), so it runs on that and every
+newer distro. Then it installs the package on Debian 12 and 13 and Ubuntu
+22.04 and 24.04 and requires a Dogubako window on each that isn't blank
+(`packaging/release/check-linux-desktop.sh`). PR CI runs both on a debug
+build; the **Alpha test builds** workflow does the same with a release build
+and keeps the `.deb`.
 
 Tagging `v*` runs `.github/workflows/release.yml`, which builds draft desktop
 releases for all three platforms and CLI binaries.

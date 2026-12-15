@@ -60,8 +60,9 @@ how long it took. Filter by tool or status, and:
 
 In the desktop app, history is stored on this device. Turn it off in
 **Settings → Keep run history**. On a server, history belongs to your account
-and job records are kept for 14 days by default; live runs are not recorded
-in history.
+and job records are kept for 14 days by default. A live tool's automatic
+re-runs (and a system dashboard's refreshes) are not recorded in history;
+**Run now** or Ctrl/Cmd+Enter saves one.
 
 ## Files on a server
 

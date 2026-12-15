@@ -5,10 +5,11 @@
 //! to install them. Nothing is ever installed system-wide automatically.
 
 use crate::engines::{Lookup, ManagedEngines, Origin};
+use crate::spec::Requirement;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Serialize)]
@@ -216,6 +217,24 @@ pub static KNOWN_DEPS: &[DepSpec] = &[
         ),
     },
     DepSpec {
+        id: "ytdlp",
+        name: "yt-dlp",
+        purpose: "Captions and audio from YouTube and other video sites",
+        binaries: &["yt-dlp"],
+        unix_only_binaries: &[],
+        version_args: &["--version"],
+        version_regex: r"(\d{4}\.\d{2}\.\d{2}(?:\.\d+)?)",
+        license: "Unlicense",
+        install: hints!(
+            Some("yt-dlp"),
+            Some("yt-dlp"),
+            Some("yt-dlp"),
+            Some("yt-dlp"),
+            Some("yt-dlp.yt-dlp"),
+            "https://github.com/yt-dlp/yt-dlp#installation"
+        ),
+    },
+    DepSpec {
         id: "piper",
         name: "Piper TTS",
         purpose: "Offline neural text-to-speech",
@@ -324,6 +343,25 @@ pub static KNOWN_DEPS: &[DepSpec] = &[
         ),
     },
     DepSpec {
+        id: "cups",
+        name: "CUPS",
+        purpose: "Printing and printer status (lp, lpstat)",
+        binaries: &["lp", "lpstat"],
+        unix_only_binaries: &[],
+        // lp and lpstat have no version flag.
+        version_args: &[],
+        version_regex: "",
+        license: "Apache-2.0",
+        install: hints!(
+            Some("cups-client"),
+            Some("cups-client"),
+            Some("cups"),
+            Some("cups"),
+            None,
+            "https://openprinting.github.io/cups/"
+        ),
+    },
+    DepSpec {
         id: "bwrap",
         name: "Bubblewrap",
         purpose: "Optional sandbox for external programs (Linux)",
@@ -377,6 +415,9 @@ pub struct DepRegistry {
     fallback_dirs: Vec<PathBuf>,
     managed: ManagedEngines,
     cache: RwLock<HashMap<String, DepStatus>>,
+    /// Capability listings (writable ImageMagick formats, FFmpeg encoders)
+    /// per binary path; `None` when the probe could not run.
+    probes: RwLock<HashMap<String, Option<Arc<HashSet<String>>>>>,
 }
 
 impl DepRegistry {
@@ -392,6 +433,7 @@ impl DepRegistry {
             fallback_dirs: platform_fallback_dirs(),
             managed,
             cache: RwLock::new(HashMap::new()),
+            probes: RwLock::new(HashMap::new()),
         }
     }
 
@@ -402,6 +444,102 @@ impl DepRegistry {
     /// Clear cached detection (after the user installs something).
     pub fn refresh(&self) {
         self.cache.write().unwrap().clear();
+        self.probes.write().unwrap().clear();
+    }
+
+    /// Forget detected programs whose file is gone, so they are looked up
+    /// again; the rest stay cached.
+    pub fn forget_missing(&self) {
+        let gone = |p: &Path| !p.exists();
+        self.cache
+            .write()
+            .unwrap()
+            .retain(|_, s| !s.path.as_deref().is_some_and(gone));
+        self.probes
+            .write()
+            .unwrap()
+            .retain(|k, _| !k.split_once(':').is_some_and(|(_, p)| gone(Path::new(p))));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_cached(&self, id: &str) -> bool {
+        self.cache.read().unwrap().contains_key(id)
+    }
+
+    /// Whether this install meets `req`. A probe that cannot run counts as
+    /// met, so a flaky listing never hides an option that would work.
+    pub fn check(&self, req: &Requirement) -> Result<(), Unmet> {
+        match req {
+            Requirement::MagickWrite { format } => {
+                let path = self.need_path("imagemagick")?;
+                let fmt = format.to_ascii_uppercase();
+                match self.listing("magick", &path, &["-list", "format"], parse_magick_writable) {
+                    Some(set) if !set.contains(&fmt) => Err(Unmet::Unsupported(format!(
+                        "This ImageMagick install can't write {fmt}; install ImageMagick with {fmt} support or pick another format"
+                    ))),
+                    _ => Ok(()),
+                }
+            }
+            Requirement::FfmpegEncoder { encoder } => {
+                let path = self.need_path("ffmpeg")?;
+                match self.listing("ffmpeg", &path, &["-hide_banner", "-encoders"], parse_ffmpeg_encoders) {
+                    Some(set) if !set.contains(encoder) => Err(Unmet::Unsupported(format!(
+                        "This FFmpeg build has no '{encoder}' encoder; install an FFmpeg build that includes it or pick another option"
+                    ))),
+                    _ => Ok(()),
+                }
+            }
+            Requirement::Program {
+                dependency,
+                program,
+            } => {
+                let path = self.need_path(dependency)?;
+                let exe = if cfg!(windows) {
+                    format!("{program}.exe")
+                } else {
+                    program.clone()
+                };
+                let sibling = path.parent().is_some_and(|d| d.join(&exe).is_file());
+                if sibling
+                    || (self.system_lookup_allowed(dependency) && which::which(program).is_ok())
+                {
+                    Ok(())
+                } else {
+                    let name = self.status(dependency).name;
+                    Err(Unmet::Unsupported(format!(
+                        "Needs {program}, which this {name} install does not include"
+                    )))
+                }
+            }
+        }
+    }
+
+    fn need_path(&self, id: &str) -> Result<PathBuf, Unmet> {
+        let s = self.status(id);
+        s.path.ok_or(Unmet::MissingDependency {
+            dependency: s.id,
+            name: s.name,
+            hint: s.install_hint,
+        })
+    }
+
+    fn listing(
+        &self,
+        kind: &str,
+        path: &Path,
+        args: &[&str],
+        parse: fn(&str) -> HashSet<String>,
+    ) -> Option<Arc<HashSet<String>>> {
+        let key = format!("{kind}:{}", path.display());
+        if let Some(v) = self.probes.read().unwrap().get(&key) {
+            return v.clone();
+        }
+        let v = run_listing(path, args, &self.managed.env_for(path))
+            .map(|t| parse(&t))
+            .filter(|s| !s.is_empty())
+            .map(Arc::new);
+        self.probes.write().unwrap().insert(key, v.clone());
+        v
     }
 
     pub fn status(&self, id: &str) -> DepStatus {
@@ -417,11 +555,67 @@ impl DepRegistry {
     }
 
     pub fn all(&self) -> Vec<DepStatus> {
+        self.warm(KNOWN_DEPS.iter().filter(|d| applies_here(d)).map(|d| d.id));
         KNOWN_DEPS
             .iter()
             .filter(|d| applies_here(d))
             .map(|d| self.status(d.id))
             .collect()
+    }
+
+    /// Detect every listed dependency that isn't cached yet, all at once:
+    /// each detection mostly waits on a `--version` run, so probing them
+    /// side by side takes as long as the slowest instead of the sum.
+    pub fn warm<'a>(&self, ids: impl IntoIterator<Item = &'a str>) {
+        let mut todo: Vec<&str> = ids.into_iter().collect();
+        {
+            let cache = self.cache.read().unwrap();
+            todo.retain(|id| !cache.contains_key(*id));
+        }
+        todo.sort_unstable();
+        todo.dedup();
+        if todo.len() < 2 {
+            todo.into_iter().for_each(|id| drop(self.status(id)));
+            return;
+        }
+        std::thread::scope(|s| {
+            for id in todo {
+                s.spawn(move || drop(self.status(id)));
+            }
+        });
+    }
+
+    /// Run the capability listings that `reqs` read (`magick -list format`,
+    /// `ffmpeg -encoders`) side by side, so checking them later finds them
+    /// cached. Probes nothing `check` would not.
+    pub fn warm_listings<'a>(&self, reqs: impl IntoIterator<Item = &'a Requirement>) {
+        let (mut magick, mut ffmpeg) = (false, false);
+        for r in reqs {
+            match r {
+                Requirement::MagickWrite { .. } => magick = true,
+                Requirement::FfmpegEncoder { .. } => ffmpeg = true,
+                Requirement::Program { .. } => {}
+            }
+        }
+        let magick = magick.then(|| self.path("imagemagick")).flatten();
+        let ffmpeg = ffmpeg.then(|| self.path("ffmpeg")).flatten();
+        std::thread::scope(|s| {
+            if let Some(p) = &magick {
+                s.spawn(move || {
+                    self.listing("magick", p, &["-list", "format"], parse_magick_writable)
+                });
+            }
+            if let Some(p) = &ffmpeg {
+                s.spawn(move || {
+                    self.listing(
+                        "ffmpeg",
+                        p,
+                        &["-hide_banner", "-encoders"],
+                        parse_ffmpeg_encoders,
+                    )
+                });
+            }
+        });
     }
 
     pub fn path(&self, id: &str) -> Option<PathBuf> {
@@ -430,6 +624,12 @@ impl DepRegistry {
 
     pub fn available(&self, id: &str) -> bool {
         self.status(id).found
+    }
+
+    /// Finds `name` where an unmanaged dependency would be found: the extra
+    /// bin folders, PATH, then the platform fallbacks.
+    pub fn search(&self, name: &str) -> Option<PathBuf> {
+        search_binary(&[name], &self.extra_dirs, &self.fallback_dirs)
     }
 
     fn find_binary(&self, spec: &DepSpec) -> (Option<PathBuf>, Lookup) {
@@ -535,6 +735,11 @@ impl DepRegistry {
                 install_hint(spec),
             ),
         };
+        let install_hint = if path.is_none() && in_docker_image() {
+            docker_image_hint(spec)
+        } else {
+            install_hint
+        };
         DepStatus {
             id: spec.id.to_string(),
             name: spec.name.to_string(),
@@ -553,9 +758,14 @@ impl DepRegistry {
 }
 
 /// Whether a dependency means anything on this platform (Bubblewrap is a
-/// Linux sandbox, so it isn't listed as missing elsewhere).
+/// Linux sandbox and CUPS is not used on Windows, so they aren't listed as
+/// missing elsewhere).
 fn applies_here(spec: &DepSpec) -> bool {
-    spec.id != "bwrap" || cfg!(target_os = "linux")
+    match spec.id {
+        "bwrap" => cfg!(target_os = "linux"),
+        "cups" => !cfg!(windows),
+        _ => true,
+    }
 }
 
 /// The app's own directories first, then PATH, then the platform's
@@ -599,8 +809,112 @@ fn exe_name(name: &str) -> String {
     }
 }
 
+/// Why a [`Requirement`] is not met on this install.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Unmet {
+    MissingDependency {
+        dependency: String,
+        name: String,
+        hint: String,
+    },
+    Unsupported(String),
+}
+
+impl Unmet {
+    pub fn message(&self) -> String {
+        match self {
+            Unmet::MissingDependency { name, .. } => format!("Requires {name}"),
+            Unmet::Unsupported(m) => m.clone(),
+        }
+    }
+}
+
+fn run_listing(path: &Path, args: &[&str], env: &[(String, std::ffi::OsString)]) -> Option<String> {
+    use std::process::{Command, Stdio};
+    let mut cmd = Command::new(path);
+    cmd.args(args)
+        .envs(env.iter().map(|(k, v)| (k, v)))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut child = cmd.spawn().ok()?;
+    let mut stdout = child.stdout.take()?;
+    // Drain stdout on a thread so a long listing can't fill the pipe.
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut stdout, &mut buf);
+        buf
+    });
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let ok = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st.success(),
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20))
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break false;
+            }
+        }
+    };
+    let buf = reader.join().ok()?;
+    ok.then(|| String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// Format names ImageMagick can write, from `-list format`
+/// (`   JXL* JXL       rw+   JPEG XL (ISO/IEC 18181)`).
+pub fn parse_magick_writable(text: &str) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for line in text.lines() {
+        let t: Vec<&str> = line.split_whitespace().collect();
+        if t.len() < 3 {
+            continue;
+        }
+        let mode = t[2];
+        if mode.len() == 3
+            && mode.chars().all(|c| matches!(c, 'r' | 'w' | '-' | '+'))
+            && mode.as_bytes()[1] == b'w'
+        {
+            out.insert(t[0].trim_end_matches('*').to_ascii_uppercase());
+        }
+    }
+    out
+}
+
+/// Encoder names from `ffmpeg -encoders` (` A....D libmp3lame  ...`).
+pub fn parse_ffmpeg_encoders(text: &str) -> HashSet<String> {
+    let mut out = HashSet::new();
+    let mut started = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with("---") {
+            started = true;
+            continue;
+        }
+        if !started {
+            continue;
+        }
+        let mut it = line.split_whitespace();
+        if let (Some(flags), Some(name)) = (it.next(), it.next()) {
+            if flags.chars().all(|c| c.is_ascii_uppercase() || c == '.') {
+                out.insert(name.to_string());
+            }
+        }
+    }
+    out
+}
+
 fn probe_version(path: &Path, spec: &DepSpec) -> Option<String> {
     use std::process::{Command, Stdio};
+    if spec.version_args.is_empty() {
+        return None;
+    }
     let mut child = Command::new(path)
         .args(spec.version_args)
         .stdin(Stdio::null())
@@ -638,6 +952,33 @@ fn probe_version(path: &Path, spec: &DepSpec) -> Option<String> {
         .map(|m| m.as_str().trim_end_matches(',').to_string())
 }
 
+/// Running in the Docker image (the Dockerfile sets `DOGUBAKO_DOCKER_IMAGE=1`).
+/// Its programs come only from the image, so a package manager can't add one;
+/// a rebuild with a build option can.
+pub fn in_docker_image() -> bool {
+    std::env::var_os("DOGUBAKO_DOCKER_IMAGE").is_some_and(|v| v == "1")
+}
+
+/// The `.env` build option that adds a dependency to the Docker image.
+pub fn docker_build_option(id: &str) -> Option<&'static str> {
+    match id {
+        "libreoffice" => Some("DOGUBAKO_WITH_OFFICE"),
+        "whisper" => Some("DOGUBAKO_WITH_WHISPER"),
+        "piper" => Some("DOGUBAKO_WITH_PIPER"),
+        "rembg" => Some("DOGUBAKO_WITH_REMBG"),
+        _ => None,
+    }
+}
+
+fn docker_image_hint(spec: &DepSpec) -> String {
+    match docker_build_option(spec.id) {
+        Some(opt) => format!(
+            "Not in this Docker image. Set {opt}=1 in .env, then rebuild: docker compose up -d --build"
+        ),
+        None => format!("{} isn't part of the Docker image", spec.name),
+    }
+}
+
 pub fn install_hint(spec: &DepSpec) -> String {
     let h = &spec.install;
     let os_hint = if cfg!(target_os = "macos") {
@@ -652,6 +993,22 @@ pub fn install_hint(spec: &DepSpec) -> String {
     match os_hint {
         Some(cmd) => format!("Install {} ({cmd}) or see {}", spec.name, h.url),
         None => format!("Install {} from {}", spec.name, h.url),
+    }
+}
+
+#[cfg(test)]
+mod docker_tests {
+    use super::*;
+
+    #[test]
+    fn docker_hint_names_the_build_option_or_says_not_included() {
+        let office = docker_image_hint(dep_spec("libreoffice").unwrap());
+        assert!(office.contains("DOGUBAKO_WITH_OFFICE=1"), "{office}");
+        let esrgan = docker_image_hint(dep_spec("realesrgan").unwrap());
+        assert_eq!(esrgan, "Real-ESRGAN (ncnn) isn't part of the Docker image");
+        for id in ["whisper", "piper", "rembg"] {
+            assert!(docker_build_option(id).is_some(), "{id}");
+        }
     }
 }
 
@@ -694,6 +1051,21 @@ mod fallback_tests {
 #[cfg(test)]
 mod managed_tests {
     use super::*;
+
+    #[test]
+    fn forget_missing_drops_only_deleted_programs() {
+        let t = tempfile::tempdir().unwrap();
+        let bin = t.path().join(exe_name("qpdf"));
+        std::fs::write(&bin, b"").unwrap();
+        let reg = DepRegistry::new(vec![t.path().to_path_buf()]);
+        assert_eq!(reg.status("qpdf").path, Some(bin.clone()));
+        reg.forget_missing();
+        assert!(reg.is_cached("qpdf"), "still on disk");
+        std::fs::remove_file(&bin).unwrap();
+        reg.forget_missing();
+        assert!(!reg.is_cached("qpdf"));
+        assert_ne!(reg.status("qpdf").path, Some(bin));
+    }
 
     #[test]
     fn managed_engines_shadow_and_exclude_the_system() {
@@ -747,6 +1119,68 @@ mod managed_tests {
             ids.contains(&"bwrap".to_string()),
             cfg!(target_os = "linux")
         );
+        assert_eq!(ids.contains(&"cups".to_string()), !cfg!(windows));
         assert!(ids.contains(&"ffmpeg".to_string()));
+    }
+}
+
+#[cfg(test)]
+mod capability_tests {
+    use super::*;
+
+    #[test]
+    fn magick_writable_formats() {
+        let text = "   Format  Mode  Description
+-------------------------------------------------------------------------------
+      HEIC* HEIC      rw+   High Efficiency Image Format (1.12.0)
+       JXL* JXL       r--   JPEG XL (ISO/IEC 18181)
+       JP2* JP2       rw-   JPEG-2000 File Format Syntax (2.5.0)
+       PSD* PSD       rw+   Adobe Photoshop bitmap
+                            See https://imagemagick.org for details
+";
+        let w = parse_magick_writable(text);
+        assert!(w.contains("HEIC") && w.contains("JP2") && w.contains("PSD"));
+        assert!(!w.contains("JXL"));
+        assert!(!w.contains("FORMAT"));
+    }
+
+    #[test]
+    fn ffmpeg_encoder_names() {
+        let text = "Encoders:
+ V..... = Video
+ A..... = Audio
+ ------
+ V....D libx264              libx264 H.264
+ A....D aac                  AAC (Advanced Audio Coding)
+ A....D pcm_s16le            PCM signed 16-bit little-endian
+";
+        let e = parse_ffmpeg_encoders(text);
+        assert!(e.contains("aac") && e.contains("libx264") && e.contains("pcm_s16le"));
+        assert!(!e.contains("libmp3lame") && !e.contains("="));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hung_listing_is_killed() {
+        let start = std::time::Instant::now();
+        let out = run_listing(Path::new("/bin/sleep"), &["30"], &[]);
+        assert!(out.is_none());
+        assert!(start.elapsed() < Duration::from_secs(20));
+    }
+
+    #[test]
+    fn missing_dependency_is_unmet() {
+        let r = DepRegistry::new(vec![]);
+        let u = r
+            .check(&Requirement::magick_write("jxl"))
+            .err()
+            .filter(|_| r.path("imagemagick").is_none());
+        if let Some(u) = u {
+            assert!(matches!(u, Unmet::MissingDependency { .. }));
+        }
+        assert!(matches!(
+            r.check(&Requirement::program("definitely-not-a-dep", "x")),
+            Err(Unmet::MissingDependency { .. })
+        ));
     }
 }

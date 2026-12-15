@@ -19,6 +19,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import subprocess
 import sys
@@ -53,6 +54,16 @@ def brew_source(formula: str, version: str) -> str | None:
         # same URL pattern, so point at the project instead of a wrong file.
         return f"{d.get('homepage')} (pinned {base}; Homebrew now at {current})"
     return src
+
+
+def pinned_source(bottle: dict) -> str | None:
+    """The exact source the lock pins for this bottle (what the tar ships)."""
+    src = bottle.get("source") or {}
+    if src.get("url"):
+        return src["url"]
+    if src.get("git") and src.get("revision"):
+        return f"{src['git']} @ {src['revision']}"
+    return None
 
 
 def engines_section(fetch: bool) -> list[str]:
@@ -102,7 +113,7 @@ def engines_section(fetch: bool) -> list[str]:
                     lic = b.get("license") or "see upstream"
                     src = ""
                     if fetch and any(c in lic for c in COPYLEFT):
-                        src = brew_source(f, b.get("version", "")) or ""
+                        src = pinned_source(b) or brew_source(f, b.get("version", "")) or ""
                     out.append(f"| {f} | {b.get('version', '')} | {lic} | {src} |")
             out.append("")
     return out
@@ -114,7 +125,7 @@ def rust_section() -> list[str]:
         if not manifest.exists():
             continue
         txt = sh(
-            "cargo", "tree", "--locked", "--manifest-path", str(manifest),
+            "cargo", "tree", "--locked", "--color", "never", "--manifest-path", str(manifest),
             "--workspace", "-e", "normal", "--prefix", "none",
             # The platforms this release ships: macOS app, Linux homelab image.
             "--target", "aarch64-apple-darwin", "--target", "x86_64-unknown-linux-gnu",
@@ -204,6 +215,8 @@ def main() -> int:
         strip = lambda s: [l.rsplit("|", 2)[0] if l.startswith("| ") and l.count("|") == 5 else l for l in s.splitlines()]
         if strip(out.read_text()) != strip(text):
             print(f"{out} is stale: run packaging/release/notices.py", file=sys.stderr)
+            diff = difflib.unified_diff(strip(out.read_text()), strip(text), "committed", "generated", lineterm="")
+            print("\n".join(list(diff)[:200]), file=sys.stderr)
             return 1
         return 0
     out.write_text(text)

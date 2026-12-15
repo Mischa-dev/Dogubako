@@ -507,6 +507,152 @@ async fn frames_thumbs_gif() {
 }
 
 #[tokio::test]
+async fn gif_palette_colors_down_to_two() {
+    let h = harness();
+    need!(h, "video.to_gif");
+    if !palettegen_allows_two_colors() {
+        return;
+    }
+    let v = video(&h, "in.mp4");
+    for colors in [2, 16] {
+        let out = h
+            .run(
+                "video.to_gif",
+                json!({"input": [s(&v)], "duration": "1", "width": 80, "fps": 5, "colors": colors}),
+            )
+            .await
+            .unwrap_or_else(|e| panic!("colors={colors}: {e:?}"));
+        let g = &out.artifacts[0];
+        assert_eq!(g.mime, "image/gif");
+        assert_eq!(dims(&g.path).0, 80);
+        let (_, _, px) = first_frame_rgb(&g.path);
+        let distinct: std::collections::HashSet<&[u8]> = px.chunks(3).collect();
+        assert!(
+            distinct.len() <= colors,
+            "colors={colors}: {} colours",
+            distinct.len()
+        );
+    }
+}
+
+#[tokio::test]
+async fn scene_mode_with_no_matches_reports_no_frames() {
+    let h = harness();
+    need!(h, "video.extract_frames");
+    let v = gen(
+        &h,
+        "still.mp4",
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=160x120:d=2:r=25",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+        ],
+    );
+    for fmt in ["png", "jpg", "webp"] {
+        if fmt == "webp" && !has_encoder("libwebp") {
+            continue;
+        }
+        let out = h
+            .run(
+                "video.extract_frames",
+                json!({"input": [s(&v)], "mode": "scene", "format": fmt}),
+            )
+            .await
+            .unwrap_or_else(|e| panic!("{fmt}: {e}"));
+        assert!(out.artifacts.is_empty(), "{fmt}");
+        assert_eq!(out.data["count"], 0, "{fmt}");
+        assert!(
+            out.warnings.iter().any(|w| w.contains("no frames matched")),
+            "{fmt}: {:?}",
+            out.warnings
+        );
+    }
+
+    // Intact headers but unreadable frame data must still fail.
+    let good = video(&h, "good.mp4");
+    let mut bytes = std::fs::read(&good).unwrap();
+    let start = bytes.windows(4).position(|w| w == b"mdat").unwrap() + 204;
+    let mut x: u32 = 1;
+    for b in &mut bytes[start..] {
+        x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        *b = (x >> 16) as u8;
+    }
+    let corrupt = h.path("corrupt.mp4");
+    std::fs::write(&corrupt, bytes).unwrap();
+    for fmt in ["png", "jpg"] {
+        let res = h
+            .run(
+                "video.extract_frames",
+                json!({"input": [s(&corrupt)], "mode": "scene", "format": fmt}),
+            )
+            .await;
+        assert!(res.is_err(), "{fmt}: corrupt video reported success");
+    }
+}
+
+#[tokio::test]
+async fn upscales_and_repeated_frames_are_disclosed() {
+    let h = harness();
+    need!(h, "video.extract_frames");
+    let v = video(&h, "in.mp4");
+    let enlarged = |w: &[String]| w.iter().any(|w| w.contains("enlarged from 320 to"));
+    let out = h
+        .run(
+            "video.preview",
+            json!({"input": [s(&v)], "segments": 1, "segment_seconds": 1}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(dims(&out.artifacts[0].path).0, 640);
+    assert!(enlarged(&out.warnings), "{:?}", out.warnings);
+    let out = h
+        .run(
+            "video.preview",
+            json!({"input": [s(&v)], "segments": 1, "segment_seconds": 1, "width": 160}),
+        )
+        .await
+        .unwrap();
+    assert!(!enlarged(&out.warnings), "{:?}", out.warnings);
+    let out = h
+        .run(
+            "video.thumbnail",
+            json!({"input": [s(&v)], "mode": "time", "time": "1", "width": 2048}),
+        )
+        .await
+        .unwrap();
+    assert!(enlarged(&out.warnings), "{:?}", out.warnings);
+    let out = h
+        .run(
+            "video.extract_frames",
+            json!({"input": [s(&v)], "mode": "fps", "fps": 50, "max_frames": 10}),
+        )
+        .await
+        .unwrap();
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("above the video's 25 fps")),
+        "{:?}",
+        out.warnings
+    );
+    let out = h
+        .run(
+            "video.extract_frames",
+            json!({"input": [s(&v)], "mode": "fps", "fps": 2}),
+        )
+        .await
+        .unwrap();
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+}
+
+#[tokio::test]
 async fn stabilize_watermark_info_hw() {
     let h = harness();
     need!(h, "video.stabilize");
@@ -603,4 +749,113 @@ async fn malformed_input() {
         .await
         .unwrap_err();
     assert_eq!(e.code(), "invalid_input");
+}
+
+/// RGB of the first frame of `p` as (width, height, pixels).
+fn first_frame_rgb(p: &std::path::Path) -> (usize, usize, Vec<u8>) {
+    let (w, h) = dims(p);
+    let out = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(p)
+        .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+        .output()
+        .expect("ffmpeg runs");
+    assert!(out.status.success());
+    (w as usize, h as usize, out.stdout)
+}
+
+fn is_red(px: &[u8]) -> bool {
+    px[0] > 180 && px[1] < 80 && px[2] < 80
+}
+
+#[tokio::test]
+async fn watermark_margin_keeps_logo_on_canvas() {
+    let h = harness();
+    need!(h, "video.watermark");
+    let v = gen(
+        &h,
+        "small.mp4",
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=blue:s=160x120:d=1:r=10",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+        ],
+    );
+    let logo = gen(
+        &h,
+        "logo.png",
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=red:s=64x32",
+            "-frames:v",
+            "1",
+            "-update",
+            "1",
+        ],
+    );
+    let wm = |pos: &'static str, margin: i64| {
+        json!({"input": [s(&v)], "kind": "image", "image": s(&logo), "opacity": 1.0,
+               "size": 25, "position": pos, "margin": margin, "quality": "high"})
+    };
+
+    // The maximum margin is clamped to the frame and warns instead of hiding the logo.
+    for pos in ["bottom-right", "top-left", "top-right", "bottom-left"] {
+        let out = h.run("video.watermark", wm(pos, 2000)).await.unwrap();
+        let (fw, fh, rgb) = first_frame_rgb(&out.artifacts[0].path);
+        let red = rgb.chunks(3).filter(|px| is_red(px)).count();
+        assert!(red > 300, "{pos}: watermark not visible ({red} red pixels)");
+        // The margin is clamped to the room available, so the logo ends at the opposite edge.
+        let (cx, cy) = match pos {
+            "top-left" => (fw - 3, fh - 3),
+            "top-right" => (2, fh - 3),
+            "bottom-left" => (fw - 3, 2),
+            _ => (2, 2),
+        };
+        let i = (cy * fw + cx) * 3;
+        assert!(
+            is_red(&rgb[i..i + 3]),
+            "{pos}: margin not clamped to the frame"
+        );
+        assert!(
+            out.warnings.iter().any(|w| w.contains("margin")),
+            "{pos}: {:?}",
+            out.warnings
+        );
+    }
+
+    // A modest margin still offsets the logo from the corner, without a warning.
+    let out = h.run("video.watermark", wm("top-left", 16)).await.unwrap();
+    let (fw, _, rgb) = first_frame_rgb(&out.artifacts[0].path);
+    let at = |x: usize, y: usize| is_red(&rgb[(y * fw + x) * 3..(y * fw + x) * 3 + 3]);
+    assert!(!at(4, 4), "logo should start after the margin");
+    assert!(
+        at(24, 22),
+        "logo should be inside the frame after the margin"
+    );
+    assert!(!out.warnings.iter().any(|w| w.contains("margin")));
+
+    if has_filter("drawtext") {
+        let out = h
+            .run(
+                "video.watermark",
+                json!({"input": [s(&v)], "kind": "text", "text": "WM", "color": "#ff0000",
+                       "box": false, "opacity": 1.0, "size": 30, "margin": 2000, "quality": "high"}),
+            )
+            .await
+            .unwrap();
+        let (_, _, rgb) = first_frame_rgb(&out.artifacts[0].path);
+        assert!(
+            rgb.chunks(3).filter(|px| is_red(px)).count() > 20,
+            "text watermark not visible"
+        );
+    }
 }

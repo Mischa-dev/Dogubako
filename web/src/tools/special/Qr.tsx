@@ -8,12 +8,24 @@ import { useLiveRun, useToolShortcuts } from '../GenericTool';
 import { ArtifactList } from '../../results/Artifacts';
 import { ErrorView } from '../../results/ErrorView';
 import { Warnings } from '../../results/Warnings';
-import { Spinner } from '../../components/ui';
+import { Spinner, cx } from '../../components/ui';
+import { RunBar } from '../RunBar';
+import { StaleNotice } from '../../results/Stale';
+import { qrCapacityError } from '../../lib/qr';
+import type { FileItem, FormErrors, FormValues } from '../../lib/schema';
+
+/** Content must fit a QR code at the chosen error correction (a logo forces High). */
+export function checkQr(values: FormValues): FormErrors {
+  const logo = ((values.logo as FileItem[] | undefined) ?? []).length > 0;
+  const err = qrCapacityError(String(values.text ?? ''), logo ? 'H' : String(values.error_correction ?? 'M'), logo);
+  return err ? { text: err } : {};
+}
+
 
 /** QR generator with a live preview of the produced SVG/PNG. */
 export default function Qr({ tool, jobId }: { tool: ToolInfo; jobId?: string | null }) {
   const { backend } = useApp();
-  const form = useToolForm(tool, { jobId });
+  const form = useToolForm(tool, { jobId, check: checkQr });
   useToolShortcuts(form);
   useLiveRun(form, tool.availability.available, 400);
   const job = form.job.job;
@@ -29,14 +41,17 @@ export default function Qr({ tool, jobId }: { tool: ToolInfo; jobId?: string | n
     im.onload = () => setShown(url);
     im.src = url;
   }, [url]);
+  useEffect(() => setShown(null), [form.resetKey]);
   const textSvg = job?.result?.text_mime === 'image/svg+xml' ? job.result.text : null;
 
   return (
     <div className="tool-body tool-live special special-qr">
       <div className="tool-input">
-        <ParamForm params={tool.params} values={form.values} errors={form.shownErrors} onChange={form.setValue} idPrefix="qr" />
+        <ParamForm resetKey={form.resetKey} params={tool.params} values={form.values} errors={form.shownErrors} onChange={form.setValue} idPrefix="qr" />
+        <RunBar form={form} label="Run now" live disabled={!tool.availability.available} />
       </div>
-      <div className="tool-output">
+      <div className={cx('tool-output', form.stale && 'is-stale')}>
+        <StaleNotice stale={form.stale} />
         <div className="qr-preview checker" aria-live="polite">
           {textSvg ? <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(textSvg)}`} alt="QR code preview" />
             : shown ? <img src={shown} alt="QR code preview" />

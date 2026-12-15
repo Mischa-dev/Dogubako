@@ -134,6 +134,10 @@ pub enum Permission {
     SystemInfo,
     /// Read process listings of the host.
     ProcessInfo,
+    /// Policy only, never a tool capability: install and test the caller's
+    /// own dev-slot tools and install official store tools over MCP. Not in
+    /// [`Permission::ALL`], so no role or `all` grant includes it.
+    ExtensionsAuthor,
 }
 
 impl Permission {
@@ -144,6 +148,16 @@ impl Permission {
         Permission::SystemInfo,
         Permission::ProcessInfo,
     ];
+    /// Everything a policy can grant: the tool capabilities plus
+    /// [`Permission::ExtensionsAuthor`].
+    pub const POLICY: [Permission; 6] = [
+        Permission::HostFsRead,
+        Permission::HostFsWrite,
+        Permission::Network,
+        Permission::SystemInfo,
+        Permission::ProcessInfo,
+        Permission::ExtensionsAuthor,
+    ];
     pub fn id(&self) -> &'static str {
         match self {
             Permission::HostFsRead => "host_fs_read",
@@ -151,10 +165,11 @@ impl Permission {
             Permission::Network => "network",
             Permission::SystemInfo => "system_info",
             Permission::ProcessInfo => "process_info",
+            Permission::ExtensionsAuthor => "extensions_author",
         }
     }
     pub fn parse(s: &str) -> Option<Permission> {
-        Permission::ALL.iter().copied().find(|p| p.id() == s)
+        Permission::POLICY.iter().copied().find(|p| p.id() == s)
     }
     pub fn describe(&self) -> &'static str {
         match self {
@@ -163,7 +178,14 @@ impl Permission {
             Permission::Network => "Make outbound network requests",
             Permission::SystemInfo => "Read hardware and operating system information",
             Permission::ProcessInfo => "List running processes",
+            Permission::ExtensionsAuthor => {
+                "Install and test its own dev-slot tools and install official store tools over MCP (never promote to trusted)"
+            }
         }
+    }
+    /// A capability a tool can declare (everything but policy-only grants).
+    pub fn is_tool_capability(&self) -> bool {
+        Permission::ALL.contains(self)
     }
 }
 
@@ -171,6 +193,48 @@ impl Permission {
 pub struct EnumOption {
     pub value: String,
     pub label: String,
+    /// What this install must support for the option to work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires: Option<Requirement>,
+    /// Only usable while another param has one of these values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_if: Option<ShowIf>,
+    /// Set by the engine when listing tools: why the option cannot work here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<String>,
+}
+
+/// A capability of the installed engines that an option or param needs.
+/// Checked by the engine, so UIs can disable the option before a run and
+/// runs fail with a plain reason instead of an engine error.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Requirement {
+    /// ImageMagick can write this format (e.g. `jxl`, `heic`).
+    MagickWrite { format: String },
+    /// FFmpeg has this encoder (e.g. `libmp3lame`).
+    FfmpegEncoder { encoder: String },
+    /// A program that ships alongside a dependency (e.g. Poppler's `pdftocairo`).
+    Program { dependency: String, program: String },
+}
+
+impl Requirement {
+    pub fn magick_write(format: &str) -> Self {
+        Requirement::MagickWrite {
+            format: format.to_string(),
+        }
+    }
+    pub fn ffmpeg_encoder(encoder: &str) -> Self {
+        Requirement::FfmpegEncoder {
+            encoder: encoder.to_string(),
+        }
+    }
+    pub fn program(dependency: &str, program: &str) -> Self {
+        Requirement::Program {
+            dependency: dependency.to_string(),
+            program: program.to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -258,12 +322,33 @@ pub struct ParamSpec {
     /// Only show in UI when another param equals one of the values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_if: Option<ShowIf>,
+    /// Lower maximums (numeric params) while another param has one of the values.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub max_if: Vec<MaxIf>,
+    /// What this install must support for the param to be turned on
+    /// (booleans) or set at all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires: Option<Requirement>,
+    /// Set by the engine when listing tools: why the param cannot be used here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ShowIf {
     pub param: String,
     pub values: Vec<Value>,
+}
+
+/// A numeric param's maximum while `param` has one of `values`, unless one
+/// of the `unless_set` params has a value.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MaxIf {
+    pub param: String,
+    pub values: Vec<Value>,
+    pub max: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unless_set: Vec<String>,
 }
 
 fn humanize(name: &str) -> String {
@@ -288,6 +373,9 @@ impl ParamSpec {
             advanced: false,
             primary: false,
             show_if: None,
+            max_if: Vec::new(),
+            requires: None,
+            unavailable: None,
         }
     }
     pub fn text(name: &str) -> Self {
@@ -348,6 +436,9 @@ impl ParamSpec {
                     .map(|(v, l)| EnumOption {
                         value: v.to_string(),
                         label: l.to_string(),
+                        requires: None,
+                        only_if: None,
+                        unavailable: None,
                     })
                     .collect(),
                 multi: false,
@@ -500,12 +591,64 @@ impl ParamSpec {
         });
         self
     }
+    /// Caps a numeric param at `max` while `param` is one of `values`.
+    pub fn max_if(mut self, param: &str, values: &[&str], max: f64) -> Self {
+        self.max_if.push(MaxIf {
+            param: param.to_string(),
+            values: values
+                .iter()
+                .map(|v| Value::String(v.to_string()))
+                .collect(),
+            max,
+            unless_set: Vec::new(),
+        });
+        self
+    }
+    /// Lifts the last `max_if` cap while `param` has a value.
+    pub fn max_unless_set(mut self, param: &str) -> Self {
+        if let Some(cap) = self.max_if.last_mut() {
+            cap.unless_set.push(param.to_string());
+        }
+        self
+    }
     pub fn show_if_bool(mut self, param: &str, value: bool) -> Self {
         self.show_if = Some(ShowIf {
             param: param.to_string(),
             values: vec![Value::Bool(value)],
         });
         self
+    }
+
+    /// The param only works when this install meets `req`.
+    pub fn needs(mut self, req: Requirement) -> Self {
+        self.requires = Some(req);
+        self
+    }
+    /// Enum option `value` only works when this install meets `req`.
+    pub fn option_needs(mut self, value: &str, req: Requirement) -> Self {
+        if let Some(o) = self.option_mut(value) {
+            o.requires = Some(req);
+        }
+        self
+    }
+    /// Enum option `value` is only usable while `param` is one of `values`.
+    pub fn option_only_if(mut self, value: &str, param: &str, values: &[&str]) -> Self {
+        if let Some(o) = self.option_mut(value) {
+            o.only_if = Some(ShowIf {
+                param: param.to_string(),
+                values: values
+                    .iter()
+                    .map(|v| Value::String(v.to_string()))
+                    .collect(),
+            });
+        }
+        self
+    }
+    fn option_mut(&mut self, value: &str) -> Option<&mut EnumOption> {
+        match &mut self.kind {
+            ParamKind::Enum { options, .. } => options.iter_mut().find(|o| o.value == value),
+            _ => None,
+        }
     }
 
     pub fn is_file(&self) -> bool {
@@ -566,6 +709,10 @@ pub enum Execution {
     Network,
 }
 
+/// Prefix of the MCP meta-tools (`dogubako_search_tools`, ...); no tool id
+/// may map to an MCP name that starts with it.
+pub const RESERVED_MCP_PREFIX: &str = "dogubako_";
+
 /// Complete tool description.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToolSpec {
@@ -574,6 +721,10 @@ pub struct ToolSpec {
     pub name: String,
     pub description: String,
     pub category: Category,
+    /// Pack the tool belongs to (see [`crate::packs`]); defaults to the
+    /// category's pack.
+    #[serde(default)]
+    pub pack: String,
     #[serde(default)]
     pub keywords: Vec<String>,
     pub params: Vec<ParamSpec>,
@@ -585,6 +736,14 @@ pub struct ToolSpec {
     /// Model group: at least one model in this group must be installed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requires_model: Option<String>,
+    /// Dependency ids the tool uses only in some cases (a fallback decoder,
+    /// an opt-in feature). Never needed to run; listed in pack inventories.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub optional_requires: Vec<String>,
+    /// Model groups the tool uses only in some cases, like
+    /// [`ToolSpec::optional_requires`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub optional_models: Vec<String>,
     #[serde(default)]
     pub permissions: Vec<Permission>,
     pub timeout_secs: u64,
@@ -600,9 +759,26 @@ pub struct ToolSpec {
     /// Whether results may modify state outside the job (e.g. batch rename).
     #[serde(default)]
     pub destructive: bool,
+    /// Label of the button that runs the tool ("Print") instead of "Run".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
     /// Source: builtin or extension id.
     #[serde(default = "builtin")]
     pub source: String,
+    /// The tool can check its inputs before Run (`Engine::check`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prechecks: bool,
+    /// Per-installation settings an extension declares (`[[settings]]`).
+    /// Values are stored outside the manifest; see [`crate::manifest`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<ParamSpec>,
+    /// An extension from the dev slot (`extensions/dev/`): loaded without
+    /// trust and usable only by [`ToolSpec::author`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dev: bool,
+    /// Who installed a dev tool (see [`crate::manifest::DevAuthors`]).
+    #[serde(skip)]
+    pub author: Option<String>,
 }
 
 fn builtin() -> String {
@@ -616,12 +792,15 @@ impl ToolSpec {
             name: name.to_string(),
             description: String::new(),
             category,
+            pack: category.id().to_string(),
             keywords: vec![],
             params: vec![],
             output: OutputSpec::default(),
             platforms: Platform::ALL.to_vec(),
             requires: vec![],
             requires_model: None,
+            optional_requires: vec![],
+            optional_models: vec![],
             permissions: vec![],
             timeout_secs: 120,
             reports_progress: false,
@@ -629,11 +808,20 @@ impl ToolSpec {
             version: "1.0.0".to_string(),
             ui: None,
             destructive: false,
+            action: None,
             source: builtin(),
+            prechecks: false,
+            settings: vec![],
+            dev: false,
+            author: None,
         }
     }
     pub fn describe(mut self, d: &str) -> Self {
         self.description = d.to_string();
+        self
+    }
+    pub fn pack(mut self, pack: &str) -> Self {
+        self.pack = pack.to_string();
         self
     }
     pub fn keywords(mut self, k: &[&str]) -> Self {
@@ -681,6 +869,24 @@ impl ToolSpec {
         self.execution = Execution::Model;
         self
     }
+    /// Dependencies used only in some cases; unlike [`ToolSpec::requires`]
+    /// they never make the tool unavailable.
+    pub fn optional_requires(mut self, deps: &[&str]) -> Self {
+        for d in deps {
+            if !self.optional_requires.iter().any(|x| x == d) {
+                self.optional_requires.push(d.to_string());
+            }
+        }
+        self
+    }
+    /// A model group used only in some cases (see
+    /// [`ToolSpec::optional_requires`]).
+    pub fn optional_model(mut self, group: &str) -> Self {
+        if !self.optional_models.iter().any(|g| g == group) {
+            self.optional_models.push(group.to_string());
+        }
+        self
+    }
     pub fn permission(mut self, p: Permission) -> Self {
         if !self.permissions.contains(&p) {
             self.permissions.push(p);
@@ -719,7 +925,8 @@ impl ToolSpec {
         self.params.iter().find(|p| p.name == name)
     }
 
-    /// MCP / CLI friendly name: dots replaced by underscores.
+    /// MCP / CLI friendly name: dots replaced by underscores. Names starting
+    /// with [`RESERVED_MCP_PREFIX`] belong to the MCP server's meta-tools.
     pub fn mcp_name(&self) -> String {
         self.id.replace(['.', '-'], "_")
     }

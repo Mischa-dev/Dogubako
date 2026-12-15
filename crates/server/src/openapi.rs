@@ -62,6 +62,15 @@ pub fn spec(engine: &Engine) -> Value {
         ),
     );
     add(
+        "/api/v1/tools/available",
+        "get",
+        op(
+            "Tools not installed here (turned-off packs, cached store index) with can_install for the caller",
+            "tools",
+            json!({}),
+        ),
+    );
+    add(
         "/api/v1/tools",
         "get",
         op(
@@ -207,6 +216,15 @@ pub fn spec(engine: &Engine) -> Value {
         ),
     );
     add(
+        "/api/v1/packs",
+        "get",
+        op(
+            "Built-in tool packs: tool count, on/off, engines and models used",
+            "system",
+            json!({}),
+        ),
+    );
+    add(
         "/api/v1/deps",
         "get",
         op("External dependency status", "system", json!({})),
@@ -273,6 +291,164 @@ pub fn spec(engine: &Engine) -> Value {
         op("Security & execution audit log (admin)", "admin", json!({})),
     );
     add(
+        "/api/v1/admin/packs",
+        "get",
+        op(
+            "Tool packs plus downloads no turned-on pack uses (admin)",
+            "admin",
+            json!({}),
+        ),
+    );
+    add(
+        "/api/v1/admin/packs/{id}",
+        "put",
+        op(
+            "Turn a tool pack on or off for everyone (admin)",
+            "admin",
+            json!({
+                "parameters": [id_param("id")],
+                "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                    "type": "object",
+                    "required": ["enabled"],
+                    "properties": {"enabled": {"type": "boolean"}}
+                }}}}
+            }),
+        ),
+    );
+    add(
+        "/api/v1/admin/packs/cleanup",
+        "post",
+        op(
+            "Delete engines and models no turned-on pack uses; all of them when ids is omitted (admin)",
+            "admin",
+            json!({
+                "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                    "type": "object",
+                    "properties": {"ids": {"type": "array", "items": {"type": "string"}}}
+                }}}}
+            }),
+        ),
+    );
+    add(
+        "/api/v1/admin/reload",
+        "post",
+        op(
+            "Rebuild the tool registry without a restart; reports added, removed and changed tools (admin)",
+            "admin",
+            json!({}),
+        ),
+    );
+    add(
+        "/api/v1/extensions/settings",
+        "get",
+        op(
+            "Extension settings the caller may configure: trusted extensions for admins, dev-slot drafts for their author. Returns {settings: [{id, name, dev, settings}]}; secret values are never returned, only whether they are set",
+            "admin",
+            json!({}),
+        ),
+    );
+    add(
+        "/api/v1/extensions/install",
+        "post",
+        op(
+            "Install a manifest in one step: validate, copy, pin its SHA-256, reload and run its tests. Body {manifest | url, replace, dev}; returns {id, version, trusted, loaded, dev, tests, passed, error} (admin). With dev=true it goes to the dev slot instead: no trust pin, usable only by the caller (owner/admin session or their token), reloaded when edited",
+            "admin",
+            json!({}),
+        ),
+    );
+    add(
+        "/api/v1/extensions/{id}",
+        "delete",
+        op(
+            "Uninstall an extension: remove its manifest and trust entry and reload; ?purge=true also deletes its settings (admin)",
+            "admin",
+            json!({}),
+        ),
+    );
+    add(
+        "/api/v1/extensions/{id}/promote",
+        "post",
+        op(
+            "Promote a dev tool to trusted: move its manifest out of the dev slot, pin its SHA-256, reload and run its tests (owner or admin signed in; never a token)",
+            "admin",
+            json!({}),
+        ),
+    );
+    add(
+        "/api/v1/extensions/{id}/test",
+        "post",
+        op(
+            "Run an installed extension's tests without reinstalling it (admin)",
+            "admin",
+            json!({}),
+        ),
+    );
+    add(
+        "/api/v1/store",
+        "get",
+        op(
+            "Search the official tool store (?q=words); returns {index: {url, offline, fetched_at}, tools: [{id, name, version, sha256, installed, installed_version, update_available, min_dogubako?, unsupported?, ...}]}; `unsupported` says why an entry needing a newer Dogubako can't be installed or updated to. Uses the cached index when offline (admin)",
+            "admin",
+            json!({}),
+        ),
+    );
+    add(
+        "/api/v1/store/installed",
+        "get",
+        op(
+            "Tools installed from the store with their store version and whether an update is available (admin)",
+            "admin",
+            json!({}),
+        ),
+    );
+    add(
+        "/api/v1/store/install",
+        "post",
+        op(
+            "Install a store tool by id: refuses a manifest whose SHA-256 differs from the index, then validates, trusts, reloads and tests it. Body {id, version?, sha256?}: version and sha256 pin the entry the admin reviewed and refuse (400) when the index has changed since (admin; needs allow_extension_install)",
+            "admin",
+            json!({}),
+        ),
+    );
+    add(
+        "/api/v1/store/update",
+        "post",
+        op(
+            "Update store tools that have a newer version in the index. Body {id?}; returns {updated: [reports]} (admin; needs allow_extension_install)",
+            "admin",
+            json!({}),
+        ),
+    );
+    add(
+        "/api/v1/tools/events",
+        "get",
+        op(
+            "Server-sent `tools` event each time a reload changes the tool set",
+            "tools",
+            json!({"responses": {
+                "200": {"description": "Event stream", "content": {"text/event-stream": {"schema": {"type": "string"}}}},
+                "401": {"$ref": "#/components/responses/Error"}
+            }}),
+        ),
+    );
+    add(
+        "/mcp",
+        "get",
+        op(
+            "MCP server-initiated stream (notifications/tools/list_changed)",
+            "mcp",
+            json!({
+                "parameters": [{"name": "Mcp-Session-Id", "in": "header", "required": true, "schema": {"type": "string"}}],
+                "responses": {
+                    "200": {"description": "Event stream (requires `Accept: text/event-stream`)", "content": {"text/event-stream": {"schema": {"type": "string"}}}},
+                    "401": {"$ref": "#/components/responses/Error"},
+                    "404": {"$ref": "#/components/responses/Error"},
+                    "405": {"description": "Missing `Accept: text/event-stream` or `Mcp-Session-Id`"}
+                }
+            }),
+        ),
+    );
+    add(
         "/mcp",
         "post",
         op(
@@ -283,7 +459,8 @@ pub fn spec(engine: &Engine) -> Value {
     );
 
     let mut tool_paths = Map::new();
-    for spec in engine.registry.specs() {
+    // Dev tools are private to their author; this document is public.
+    for spec in engine.registry().specs().filter(|s| !s.dev) {
         let body = json!({
             "type": "object",
             "properties": {
@@ -332,7 +509,7 @@ pub fn spec(engine: &Engine) -> Value {
             "responses": {"Error": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
             "schemas": {
                 "Error": {"type": "object", "properties": {"error": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}, "detail": {}}}}},
-                "Artifact": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "mime": {"type": "string"}, "size": {"type": "integer"}, "url": {"type": "string"}, "label": {"type": "string"}}},
+                "Artifact": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "mime": {"type": "string"}, "size": {"type": "integer"}, "url": {"type": "string"}, "label": {"type": "string"}, "rel_path": {"type": "string", "description": "Path with folders inside the result set; the job zip uses it"}}},
                 "Job": {"type": "object", "properties": {
                     "id": {"type": "string"}, "tool_id": {"type": "string"},
                     "status": {"type": "string", "enum": ["queued", "running", "succeeded", "failed", "cancelled"]},

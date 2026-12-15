@@ -5,7 +5,8 @@ sidebar:
   order: 2
 ---
 
-Docker Compose is the recommended way to self-host. The homelab image bakes
+Docker Compose is the recommended way to self-host ([Podman](/self-hosting/podman/)
+works too, with the same compose file). The homelab image bakes
 in **every engine** at exact versions from a fixed Debian 13 (trixie)
 snapshot: FFmpeg, ImageMagick, ExifTool, qpdf, Poppler, Ghostscript,
 Tesseract (English), Pandoc, 7-Zip and bubblewrap, plus whisper.cpp and Piper.
@@ -29,12 +30,23 @@ Data lives in `./data` next to the compose file: the database, uploads and
 outputs, models, extensions and the optional config file.
 
 :::tip[Prebuilt image]
-Releases publish the image as `ghcr.io/mischa-dev/dogubako:<version>`
-(linux/amd64), starting with `0.1.0-alpha.1`. The package is private during the
-alpha, so build it as above for now. Once it's public, set
-`image: ghcr.io/mischa-dev/dogubako:0.1.0-alpha.1` in the compose file and
-start with `docker compose up -d --no-build`. To load an image tarball from
-a test build instead, see [Try the alpha](/start/alpha/#test-builds-from-ci).
+For a new install on Linux x86-64 with rootful Docker, replace the build
+command above with the following. Create a fresh `./data` directory owned
+by the container user (UID 10001) before starting: the bind mount replaces
+the image's writable `/data` directory.
+
+```sh
+mkdir ./data && sudo chown 10001 ./data && \
+  DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.2 \
+  docker compose up --wait --wait-timeout 120 --no-build --pull always dogubako
+```
+
+The [public package page](https://github.com/Mischa-dev/Dogubako/pkgs/container/dogubako)
+lists version tags. Set the same `DOGUBAKO_IMAGE` in `.env` to keep this choice
+for the install, and use `--no-build` when recreating the service. Do not use
+an older image against data already used by a newer build. On ARM64 or with
+custom build options, build from source as above. For a CI image tarball,
+see [Try the alpha](/start/alpha/#test-builds-from-ci).
 :::
 
 ## Settings in `.env`
@@ -47,6 +59,7 @@ Everything is optional; copy `.env.example` to start.
 | `DOGUBAKO_WITH_OFFICE` | `0` | `1` adds LibreOffice for Office → PDF conversion (about 500 MB). Rebuild after changing |
 | `DOGUBAKO_WITH_WHISPER` | `1` | The speech recognition engine. Models are downloaded in the app. Rebuild after changing |
 | `DOGUBAKO_WITH_PIPER` | `1` | The text to speech engine. Voices are downloaded in the app. Rebuild after changing |
+| `DOGUBAKO_WITH_REMBG` | `0` | `1` adds rembg for background removal (about 600 MB). Models are downloaded in the app. Rebuild after changing |
 | `DOGUBAKO_ASSISTANT_ENABLED` | `true` | Allow [plain words](/app/plain-words/) on this server |
 | `DOGUBAKO_ASSISTANT_BASE_URL` | — | A shared model for everyone ("This server"), for example `https://api.openai.com/v1` or `http://ollama:11434/v1` |
 | `DOGUBAKO_ASSISTANT_MODEL` | — | Its model id, for example `gpt-6-luna` |
@@ -71,6 +84,7 @@ The bundled `docker-compose.yml` is safe by default:
 - It limits the container to 4 CPUs, 8 GB of memory and 512 processes, and
   runs at most 4 jobs at once (2 per account).
 - A health check runs `dogubako server health` every 30 seconds.
+- `./data` is mounted with `:z`, so it also works with SELinux enforcing.
 
 Because the container is read-only, it never downloads and runs engines the
 way the macOS app does. Everything it runs was in the image when it was built.
@@ -124,6 +138,10 @@ docker compose exec dogubako dogubako models download whisper-base
 Models are stored in `/data/models` inside the container, which is
 `./data/models` on the host.
 
+With `DOGUBAKO_WITH_REMBG=1`, the background removal models are in the same
+place (group **rembg**). A model downloaded there is used offline; one that
+isn't is downloaded again by rembg each time the tool runs.
+
 ## Build options
 
 `docker compose build` passes the `.env` engine options as build arguments.
@@ -145,7 +163,8 @@ docker build --build-arg EXTRA_PACKAGES="tesseract-ocr-deu tesseract-ocr-fra" -t
 
 Set `image:` in the compose file to the tag you built.
 
-The engine versions are pinned in `packaging/engines/docker-packages.txt`.
+The engine versions are pinned in `packaging/engines/docker-packages-<arch>.txt`
+(amd64 and arm64).
 Pinning trades automatic security updates for reproducibility, so the
 snapshot is bumped regularly; [Operations](/self-hosting/operations/#upgrading)
 explains upgrading. Engine versions can differ from the macOS app (for

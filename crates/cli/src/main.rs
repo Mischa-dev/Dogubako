@@ -7,6 +7,7 @@ mod admin;
 mod local;
 mod mcp_stdio;
 mod render;
+mod store;
 mod toolcmd;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
@@ -16,15 +17,27 @@ use dogubako_core::spec::Category;
 use dogubako_core::tool::Environment;
 use std::process::ExitCode;
 
+/// The agent skill printed by `dogubako skill`.
+const AGENT_SKILL: &str = include_str!("../skills/add-a-dogubako-tool/SKILL.md");
+
 pub fn build_engine(env: Environment) -> Engine {
+    build_engine_with(env, AppDirs::default_local().extensions)
+}
+
+/// [`build_engine`] loading extensions from `extensions`.
+pub fn build_engine_with(env: Environment, extensions: std::path::PathBuf) -> Engine {
     let dirs = AppDirs::default_local();
-    let (registry, _) = dogubako_tools::build_registry(Some(&dirs.extensions));
     let mut cfg = EngineConfig::local(env);
     cfg.worker_exe = std::env::current_exe().ok();
+    cfg.packs = dogubako_core::packs::PackSelection::local(&dirs);
     cfg.models_dir = std::env::var_os("DOGUBAKO_MODELS_DIR")
         .map(Into::into)
         .unwrap_or(dirs.models.clone());
-    Engine::new(registry, cfg, vec![dirs.bin])
+    Engine::from_loader(
+        cfg,
+        dogubako_core::deps::DepRegistry::new(vec![dirs.bin]),
+        std::sync::Arc::new(move || dogubako_tools::build_registry(Some(&extensions))),
+    )
 }
 
 fn global_args(cmd: Command) -> Command {
@@ -105,7 +118,8 @@ fn cli(engine: &Engine) -> Command {
     );
     // Generated category / tool commands.
     for cat in Category::ALL {
-        let specs: Vec<_> = engine.registry.by_category(cat).collect();
+        let registry = engine.registry();
+        let specs: Vec<_> = registry.by_category(cat).collect();
         if specs.is_empty() {
             continue;
         }
@@ -182,7 +196,8 @@ fn cli(engine: &Engine) -> Command {
                     .about("Serve MCP over stdio for a local agent (local paths in, files out)")
                     .arg(Arg::new("allow").long("allow").action(ArgAction::Append).help("Allowed tool patterns (default: *), e.g. 'image.*'"))
                     .arg(Arg::new("deny").long("deny").action(ArgAction::Append).help("Denied tool patterns"))
-                    .arg(Arg::new("permissions").long("permissions").help("Comma-separated capabilities to grant (default: all): network,host_fs_read,host_fs_write,system_info,process_info"))
+                    .arg(Arg::new("dev").long("dev").action(ArgAction::SetTrue).help("Also offer dev-slot tools (extensions/dev/) to this agent; hidden by default"))
+                    .arg(Arg::new("permissions").long("permissions").help("Comma-separated capabilities to grant (default: all tool capabilities): network,host_fs_read,host_fs_write,system_info,process_info; add extensions_author to offer the tool-authoring meta-tools (never part of the default)"))
                     .arg(Arg::new("discovery").long("discovery").value_parser(["full", "compact"]).default_value("full"))
                     .arg(Arg::new("output-dir").long("output-dir").help("Where output files are written"))
                     .arg(Arg::new("fs-root").long("fs-root").action(ArgAction::Append).help("Restrict file inputs and path parameters to these folders")),
@@ -190,6 +205,28 @@ fn cli(engine: &Engine) -> Command {
     );
     cmd = cmd.subcommand(
         Command::new("deps").about("Show external dependency status and install hints"),
+    );
+    cmd = cmd.subcommand(
+        Command::new("packs")
+            .about("Turn built-in tool packs on and off")
+            .subcommand_required(true)
+            .subcommand(Command::new("list").about("List packs, their tools and download sizes"))
+            .subcommand(
+                Command::new("enable")
+                    .about("Turn a pack on")
+                    .arg(Arg::new("pack").required(true)),
+            )
+            .subcommand(
+                Command::new("disable")
+                    .about("Turn a pack off and list downloads only it used")
+                    .arg(Arg::new("pack").required(true))
+                    .arg(
+                        Arg::new("remove-unused")
+                            .long("remove-unused")
+                            .action(ArgAction::SetTrue)
+                            .help("Also delete engines and models no turned-on pack uses"),
+                    ),
+            ),
     );
     cmd = cmd.subcommand(
         Command::new("models")
@@ -210,7 +247,11 @@ fn cli(engine: &Engine) -> Command {
     cmd = cmd
         .subcommand(admin::users_cmd())
         .subcommand(admin::tokens_cmd())
-        .subcommand(admin::extensions_cmd());
+        .subcommand(admin::extensions_cmd())
+        .subcommand(store::store_cmd());
+    cmd = cmd.subcommand(
+        Command::new("skill").about("Print the agent skill for adding a Dogubako tool (SKILL.md)"),
+    );
     cmd = cmd.subcommand(
         Command::new("api")
             .about("API utilities")
@@ -283,9 +324,20 @@ async fn dispatch(engine: Engine, m: &ArgMatches, out: &render::Out) -> i32 {
         },
         Some(("deps", _)) => render::deps(&engine, out),
         Some(("models", sub)) => local::models(&engine, sub, out).await,
+        Some(("packs", sub)) => local::packs(&engine, sub, out),
         Some(("users", sub)) => admin::users(sub, out),
         Some(("tokens", sub)) => admin::tokens(sub, out),
-        Some(("extensions", sub)) => admin::extensions(sub, out),
+        Some(("extensions", sub)) => match sub.subcommand_name() {
+            Some("install" | "uninstall" | "test" | "promote") => {
+                admin::extension_lifecycle(sub, out).await
+            }
+            _ => admin::extensions(sub, out),
+        },
+        Some(("store", sub)) => store::run(sub, out).await,
+        Some(("skill", _)) => {
+            print!("{AGENT_SKILL}");
+            0
+        }
         Some(("api", sub)) => match sub.subcommand() {
             Some(("openapi", _)) => {
                 println!(

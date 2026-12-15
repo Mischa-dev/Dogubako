@@ -6,7 +6,269 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ## [Unreleased]
 
-## [0.1.0-alpha.1] - unreleased
+### Changed
+
+- **Batch image tools use every core**: resize, convert, compress, thumbnails,
+  crop, rotate, adjust, watermark, denoise, extend, face blur and the SVG
+  tools now work on several files at once (one per core, at most 12) instead
+  of one after another. Twelve 12 MP photos resize about 3.7× faster on a
+  4-core machine; a 10–12 core Mac should see close to 10×. Outputs, tables
+  and errors keep the input order. Files that would share an output name
+  still run one after another, so the first input keeps the plain name, and
+  very large images share a memory budget (half the machine's memory).
+- **Faster CSV tools on big files**: a CSV is parsed once instead of twice
+  when the header row is detected, Filter & Sort works out each cell's sort
+  key once instead of on every comparison, and Column Statistics finds text
+  minimums and maximums without sorting. On a 500,000-row file: sorting
+  3.8 s → 1.7 s, statistics 5.7 s → 2.6 s. Results are unchanged.
+- **Faster tool listing**: `dogubako tools list`, `dogubako deps` and the
+  catalog probe the installed engines side by side instead of one after
+  another (0.43 s → 0.19 s here). They run the same probes as before.
+
+## [0.1.0-alpha.3] - unreleased
+
+### Added
+
+- **Manifest tests check folders and request URLs**: `[[tests]]` can create a
+  sample folder for a text or folder parameter with `dirs = { root = { "a.txt"
+  = "..." } }` (inside the test's temp dir; other host paths stay refused), and
+  tests with a recorded HTTP response can assert the request with
+  `expect.url` or `url_contains`. The store's Weather tool now checks its saved
+  and overridden location, units and days.
+- **Linux desktop app**: each release now has `Dogubako_<version>_amd64.deb`
+  for Debian 12+ and Ubuntu 22.04+. It is built in an Ubuntu 22.04 container
+  and started on Debian 12 and 13 and Ubuntu 22.04 and 24.04 before upload.
+  No AppImage yet, because it would bundle LGPL WebKitGTK that the source
+  offer doesn't cover. No RPM, because rpm rejects the pre-release version.
+  Pre-release packages carry Debian versions like `0.1.0~alpha.3`, so apt
+  upgrades them to the stable `0.1.0`.
+- **Official tool store**: reviewed tools that aren't built in, installed from
+  `https://docs.dogubako.app/store/index.json` after checking each manifest's
+  SHA-256. Settings → Tool store (search, Install, Update), `dogubako store
+  search|install|update|list`, `GET /api/v1/store` and `POST /api/v1/store/install`.
+  The first store tools: Weather (current conditions and a 1–7 day forecast,
+  saved location and units with per-run overrides), Exchange Rates, Define a
+  word, Print and Print Status (CUPS). Store entries can name the oldest
+  Dogubako that runs them (`min_dogubako`), and older apps don't offer them.
+  `DOGUBAKO_STORE_URL` / `store_url` points at another index or turns the store
+  off. (#88, #89, #91, #93)
+- **Tool packs and custom install**: built-in tools are grouped into one pack
+  per category, and an install can turn packs off. The desktop app asks once
+  on first launch (Everything stays the default). Settings → Tools and the
+  web admin change it without a restart; `DOGUBAKO_PACKS` and the server's
+  `packs` setting apply at startup. Turning a pack off can remove engines and models only it
+  used. A tool of a turned-off pack fails with `not_installed`. (#83, #86)
+- **Search shows tools you don't have**: the command palette lists matching
+  tools from turned-off packs and the store under Not installed, with Install
+  (or Ask your admin). MCP `dogubako_search_tools` takes `include_available`. (#90)
+- **One-click engine and model downloads** on a tool's page and in its
+  missing-engine or missing-model error, instead of a link to Settings. (#81)
+- **Tools reload without a restart**: installed, removed or edited tools show
+  up in the server, desktop app and MCP clients right away
+  (`POST /api/v1/admin/reload`, `GET /api/v1/tools/events`). Runs keep the tool
+  they started with. (#84)
+- **Extensions in one step**: `dogubako extensions install <file or URL>`,
+  `POST /api/v1/extensions/install` and the desktop app validate a manifest,
+  install it, pin its SHA-256, reload and run its tests, and report the result.
+  A manifest that collides with a built-in tool, or with an installed
+  extension unless it is installed with replace, changes nothing. (#87)
+- Extension manifests can declare required programs (`requires = ["cups"]`),
+  per-installation settings (`[[settings]]`, kept outside the trusted
+  manifest, so editing them keeps the trust pin), one HTTP GET request
+  (`[http]`, held to the network policy) instead of a command, text output,
+  label sets and columnar tables, `destructive` and a Run button label, and
+  recorded `[[tests]]` that need no network or program. (#80, #82, #85, #89, #91)
+- **Agent skill for adding tools**: `dogubako skill` prints a short `SKILL.md`
+  that takes an agent from "I want my agents to do X" to a working tool: it
+  checks installed tools, packs and the store first, then writes a manifest
+  from the weather (HTTP) or print (command with settings) example, installs it
+  in its dev slot, tests it and asks a human to promote it. The extensions docs
+  now cover packs, settings, `requires`, HTTP, the dev slot, the store and
+  one-step install.
+- **Dev slot for agent-built tools**: manifests in `extensions/dev/` (or
+  `dogubako extensions install --dev`) load without a trust pin and reload when
+  edited, are marked Dev, and are visible only to the user or token that
+  installed them. `dogubako extensions promote <id>`, the Promote button or
+  `POST /api/v1/extensions/<id>/promote` (an owner or admin, never an API token)
+  moves one to the trusted folder and pins its hash.
+- **MCP authoring tools** for agents with the new policy-only
+  `extensions_author` permission: `dogubako_extension_install`,
+  `dogubako_extension_test`, `dogubako_extension_status` and
+  `dogubako_store_install`. Extensions an agent writes install into the dev
+  slot, and promoting them to trusted stays with a human; reviewed store tools
+  install as trusted. (#94)
+
+### Changed
+
+- **The desktop app follows pack changes the CLI saves** (`dogubako packs
+  disable ... --remove-unused` updates the open app and Settings → Tools), and
+  the first-launch setup estimate counts an engine or model shared by several
+  packs once. (#108)
+- **Print Status** (store) can list a queue's last jobs, so a print that timed
+  out without a job ID can be found before retrying, and jobs sent to a printer
+  class report as printing. Store manifests can add `when` to output cases
+  (`min_dogubako = "0.1.0-alpha.3"`). (#100)
+- **Extension settings**: a manifest's `[command]` can pass settings as
+  environment variables (`env = { NAME = "{settings.api_key}" }`), so secrets
+  stay out of the command line. Settings can be `path` or multi-choice `enum`,
+  and tools in the dev slot have settings too, which each author configures for
+  their own tools. (#102)
+- **Store installs match what was reviewed**: installing from the store
+  (Settings, palette, `POST /api/v1/store/install`, MCP, `dogubako store install
+  --expect-version/--sha256`) refuses when the entry's version or SHA-256 has
+  changed since it was shown. A tool your policy hides tells you so after
+  install instead of opening. (#98)
+- **MCP store search** fetches the store index on a fresh install, refreshes it
+  hourly, and counts store matches in `total`. (#101)
+- **Pack inventories list optional engines and models** (ImageMagick for HEIC
+  decoding, Silero VAD, Whisper for caption-less URLs), and `dogubako packs
+  disable --remove-unused` also cleans engines the desktop app downloaded. (#103)
+- **Live tools** (QR, Regex, colours, Diff, system dashboards) have a **Run now**
+  button and Ctrl/Cmd+Enter that save a run to History; live updates still
+  don't. (#97)
+- dogubako.app, the README and the docs say how many tools there are from the
+  tool list itself (250, not 249), and `release.py` fails a release or pull
+  request whose websites disagree with it on tool counts or downloads. The
+  download page links the Linux, macOS and Windows command-line builds. (#78, #79)
+- Ship release fails its docs deploy instead of skipping it when the
+  Cloudflare secrets are missing, and RELEASING.md covers redeploying a release
+  whose site deploy failed. (#76, #77)
+
+## [0.1.0-alpha.2] - 2026-11-20
+
+The second alpha. Full notes: [docs/releases/v0.1.0-alpha.2.md](docs/releases/v0.1.0-alpha.2.md).
+
+### Added
+
+- yt-dlp's redirects and media downloads in Transcribe Video URL now follow the network policy (private addresses are refused on servers that allow only public ones).
+- **Transcribe Video URL** (`speech.transcribe_url`): paste a YouTube, TED,
+  Vimeo or other video-site link and get the full transcript. It uses the
+  site's published or auto-generated captions (pick the language), or
+  downloads the audio and transcribes it offline with Whisper when there are
+  none. The result names the source, language and whether it is captions or
+  generated text, keeps timestamps, and exports as text, SRT, WebVTT, JSON or
+  Markdown. Needs [yt-dlp](https://github.com/yt-dlp/yt-dlp); see
+  [Video URL transcripts](https://docs.dogubako.app/app/video-url-transcripts/).
+- Podman support: the compose file labels `./data` for SELinux (`:z`) and
+  declares the health check itself, and `deploy/dogubako.container` is a
+  Quadlet unit with the same hardening, so the container starts at boot. New
+  Podman page in the self-hosting docs.
+- Optional background removal in the Docker image: build with
+  `DOGUBAKO_WITH_REMBG=1` to include rembg and its pinned dependencies.
+  rembg's six models are in the model registry (SHA-256 pinned); once a model
+  is downloaded, Remove Background runs without the network.
+
+### Changed
+
+- In the Docker image, **Settings → Dependencies** and `dogubako deps` name the
+  `.env` build option that adds a missing engine (for example
+  `DOGUBAKO_WITH_OFFICE=1`) instead of offering apt, brew or winget commands.
+  `/api/v1/deps` reports `docker_image`.
+- The engine lock records the exact upstream source of every bottle, and the
+  release's engine-sources tar is built only from those pins, with each
+  download checked against its SHA-256 or git commit.
+- The engine-sources tar includes each bottle's exact Homebrew recipe and the
+  patches and resources it applies, and jbig2dec's source pin is the tag
+  archive its bottle was built from. (#26)
+- Website: a command palette, a pause for the hero demo, a docs link back to
+  the home page, and versioned CSS and script links so a deploy never pairs
+  new pages with cached styles.
+
+### Fixed
+
+- The Docker image builds on arm64: its Debian packages are pinned per
+  architecture. (Releases still publish linux/amd64 only.)
+- The install guide no longer lets `tailscale serve` replace a service that
+  already uses HTTPS port 443 on the host.
+- Website tools search no longer shows rows it hid.
+- `speech.transcribe` and `speech.subtitles` with translate on no longer start
+  the output with an unpaired `"` that Whisper adds, and cue and word times on
+  short clips stay within the media duration instead of ending at 0:30.
+- `speech.transcript_convert` keeps WebVTT cue settings (`align:`, `line:`,
+  `position:` ...) on WebVTT output and drops inline `<b>`/`<i>`/`<u>` markup
+  from text, JSON and Markdown output.
+- Downloading the `whisper-small.en-tdrz` model (speaker turns) no longer
+  fails with 404: it now comes from `akashmjn/tinydiarize-whisper.cpp` on
+  Hugging Face, and its pinned size is corrected.
+- Detect Faces and Blur Faces reject a threshold below 0.1 with an
+  `invalid_input` error instead of panicking at 0.
+- The Linux x86-64 CLI (`dogubako-x86_64-unknown-linux-gnu`) is built against
+  glibc 2.28, so it starts on current stable distros again. 0.1.0-alpha.1
+  needed glibc 2.43 and failed on Debian 13. Minimum: glibc 2.28, which means
+  Debian 10+, Ubuntu 20.04+, RHEL / AlmaLinux / Rocky 8+ and Fedora 29+.
+  Musl distros such as Alpine are not supported; use the Docker image there.
+- Convert Audio to Ogg Vorbis no longer fails on default settings: with a
+  fixed bitrate, the bitrate (and if needed the sample rate) is fitted to what
+  libvorbis accepts for the input, with a warning when it changes.
+- Convert Markup to ODT works when Pandoc runs with `--sandbox`.
+- Tool forms show validation errors before Run, disable Run until they are
+  fixed, mark a result as stale once its inputs change, and always offer Reset.
+- PDF to Images with a transparent PNG background works: it renders with
+  `pdftocairo`, since `pdftoppm` has no `-transp` flag.
+- Add Subtitles rejects WebM output for sources WebM can't hold as-is (such
+  as h264/aac) before running FFmpeg, instead of failing with `Error: external`.
+  The app shows the warning under Format as soon as WebM is picked, before Run:
+  tools can now check their inputs ahead of a run (`POST /tools/{id}/check`,
+  the desktop `check_tool` command).
+- Convert Audio rejects a sample rate the target encoder can't use (MP3 tops
+  out at 48 kHz) as invalid input on `sample_rate`.
+- Create Archive and Compress check the compression level against the format
+  (zip level 0, gzip above 9) and reject an out-of-range level instead of
+  failing at run time or clamping it silently.
+- Extract Subtitles rejects a `track` past the last subtitle track instead of
+  succeeding with no output.
+- Regex Tester's Pattern field accepts multi-line verbose patterns, and an
+  empty pattern or test text hides the previous matches.
+- Convert Document rejects a target the input's LibreOffice app can't write
+  (for example XLSX from a text document) and lists the formats it can; when
+  LibreOffice still fails, the error shows only its `Error` lines.
+- Compare Text's whitespace option now applies at word and character
+  granularity, not only per line.
+- Failed engine runs show the engine's reason (the first failure line of its
+  output) instead of "Error: external" in the GUI.
+- Compress Audio keeps M4A levels distinct on low-rate audio by scaling them
+  under the AAC encoder's ceiling (with a warning), fixes the Voice label and
+  caps MP3 at 320 kbit/s.
+- Convert Audio's Bitrate field stops at 320 kbit/s for MP3 (it accepted up
+  to 640 and failed at Run); numeric params can lower their maximum while
+  another param has a given value (`max_if`).
+- Number fields keep typed decimals and a minus sign on WebKitGTK (Linux
+  desktop), and reject non-decimal text such as `0x3`.
+- Live system dashboards mark the last reading out of date when a setting is
+  invalid, instead of staying on Loading.
+- Same-named tools have distinct titles (Reduce Image Noise / Reduce Audio
+  Noise, Extract Audio / Extract Audio from Video), and tool search shows
+  categories.
+- Multi-file results have Save all on the desktop, and archive extraction
+  keeps subfolders on disk and in the server's `artifacts.zip`.
+- Settings that rarely change the output explain when they matter; a lone
+  `fps_from` or `fps_to` in Shift Subtitles is invalid input; behaviour that
+  changed silently (format-changing compress, subtitle file over `stream`)
+  now warns.
+- TSV and NDJSON results save as `.tsv` / `.ndjson`, audio bit depth is read
+  from the output, color names use CIELAB distance, and default subtitle
+  names no longer repeat the language code.
+- Live system dashboards stop animating between polls (much lower CPU on
+  WebKitGTK), run one poll at a time, and Pause stops polling.
+- Option buttons wrap instead of being clipped, format dropdowns support
+  type-ahead, and the ICC drop zone ignores clicks that started elsewhere.
+- Text fields no longer truncate silently at their length limit; the field
+  shows the error instead.
+- Watermark Video clamps the margin so the watermark stays on the frame.
+- TIFF, TGA, QOI and PPM outputs preview in the GUI, ASS and QOI get proper
+  MIME types, and the audio preview explains files it can't play.
+- QR Code Generator and Styled QR Code check the content against the chosen
+  error correction level's capacity before Run.
+- Extract Frames in scene mode reports "no frames matched" for JPEG/WebP
+  instead of an FFmpeg encoder error.
+- Text to Speech splits long lines before Piper, so max-length text no longer
+  crashes it.
+- Compare Text rounds similarity to three decimals and labels change counts
+  with their unit (lines, tokens or characters).
+- Video to GIF accepts 2 colours, the field's minimum, instead of failing in
+  FFmpeg's palette generator.
+
+## [0.1.0-alpha.1] - 2026-11-02
 
 The first public alpha. Full notes: [docs/releases/v0.1.0-alpha.1.md](docs/releases/v0.1.0-alpha.1.md).
 
@@ -37,5 +299,7 @@ The first public alpha. Full notes: [docs/releases/v0.1.0-alpha.1.md](docs/relea
   trailer.
 - `THIRD_PARTY_NOTICES.md`, generated by `packaging/release/notices.py`.
 
-[Unreleased]: https://github.com/Mischa-dev/Dogubako/compare/v0.1.0-alpha.1...HEAD
+[Unreleased]: https://github.com/Mischa-dev/Dogubako/compare/v0.1.0-alpha.3...HEAD
+[0.1.0-alpha.3]: https://github.com/Mischa-dev/Dogubako/releases/tag/v0.1.0-alpha.3
+[0.1.0-alpha.2]: https://github.com/Mischa-dev/Dogubako/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/Mischa-dev/Dogubako/releases/tag/v0.1.0-alpha.1

@@ -22,6 +22,8 @@ from a sub-folder.
 | `download/` | Release status, "Use the app" and "Host it on a server", and the copy-prompt for an AI agent |
 | `agent-install.md` | Step-by-step server install written for AI agents (the download page's prompt points here) |
 | `llms.txt` | The short index for language models |
+| `404.html` | The not-found page. It is served for any missing path, so its links start at `/` |
+| `robots.txt`, `sitemap.xml` | For search engines. Add new pages to the sitemap |
 
 ## Files
 
@@ -30,7 +32,8 @@ from a sub-folder.
 | `assets/css/site.css` | Shared: tokens, type, buttons, nav, footer, sections, reveals |
 | `assets/css/home.css`, `app.css` | Home only; `app.css` draws the app window in the demo |
 | `assets/css/pages.css` | The four sub-pages |
-| `assets/js/site.js` | Shared: theme toggle, phone menu, reveals |
+| `assets/js/site.js` | Shared: theme toggle (the new theme wipes in from the button), phone menu, reveals, the light that follows the pointer on cards |
+| `assets/js/palette.js` | Shared: the command palette. ⌘K / Ctrl+K or the nav's search button, on every page. Searches pages, actions and every tool (a tool opens its docs entry); loads `tools-data.js` on first use |
 | `assets/js/timeline.js` | The small animation engine every demo uses (`render(t)`, pauses offscreen and with reduced motion) |
 | `assets/js/demo.js`, `home.js`, `bento.js`, `finder.js` | The home page's demo, sections, tool tiles and finder |
 | `assets/js/pages/*.js` | The sub-pages' demos, the tools search and the copy buttons |
@@ -39,6 +42,12 @@ from a sub-folder.
 | `screenshots/` | WebP copies of `docs/screenshots`, made by `scripts/screenshots.py` |
 | `scripts/` | Tool list generators, screenshot capture, the trailer copy |
 | `CNAME` | The domain, for GitHub Pages |
+
+## The box mark
+
+The logo with a lid that opens (`.boxmark` in `site.css`) is two SVGs, body and lid, so the lid
+can turn in 3D: it is hinged along the back edge and opens backwards, away from the viewer. Set
+`font-size` to the mark's width; add `is-open` (or `open` on the download marks) to open it.
 
 ## Preview
 
@@ -81,12 +90,12 @@ docs' heading slugs.
 ## Trailer
 
 The trailer lives once in `trailer/dist` (about 24 MB), so it isn't committed
-here. `scripts/trailer.sh` copies the video and poster into `website/trailer/`
-(git-ignored), and only if `trailer/dist/review-status.json` says the cut is
-reviewed and its checksums match. The home page checks for
-`trailer/dogubako-alpha-trailer.mp4` with a HEAD request: if it's there, the
-player takes the trailer frame and the hero shows "Watch the trailer"; if not,
-the frame shows a "trailer is on its way" card.
+here. A deploy copies `dogubako-alpha-trailer.mp4` and `poster.jpg` from there
+into the published `trailer/` folder (`website/trailer/` is git-ignored, for
+local previews). The home page checks for `trailer/dogubako-alpha-trailer.mp4`
+with a HEAD request: if it's there, the player takes the trailer frame and the
+hero shows "Watch the trailer"; if not, the frame shows a "trailer is on its
+way" card.
 
 ## Release day
 
@@ -117,8 +126,9 @@ The scripts need Pillow (`pip install pillow`) and Playwright with Chromium
 
 ## Deploying
 
-Any static host works: run `website/scripts/trailer.sh`, then serve the
-`website/` folder as the web root. For GitHub Pages, publish `website/` (for
-example with `actions/upload-pages-artifact` and `actions/deploy-pages`) and
-keep `CNAME` so the domain stays `dogubako.app`. `scripts/` and this README
-don't need to be published.
+`.github/workflows/website.yml` shows the steps: copy `website/` (without
+`scripts/` and this README), add the trailer and `deploy/website/_headers`, then
+run `packaging/release/website_links.py` on the copy. That last step matters on
+every deploy: it adds `?v=<hash>` to the CSS and script links. Cloudflare lets
+browsers keep those files for four hours but fetches pages fresh, so without
+the version a returning visitor gets the new pages with the old styles.

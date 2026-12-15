@@ -1,7 +1,7 @@
-import { memo, useId, useState } from 'react';
+import { memo, useEffect, useId, useRef, useState } from 'react';
 import { Eye, EyeOff, FolderOpen } from 'lucide-react';
 import type { ParamSpec } from '../lib/types';
-import { isSliderRange, type FileItem } from '../lib/schema';
+import { isSliderRange, parseNum, textLength, type FileItem } from '../lib/schema';
 import { Segmented, Switch, cx } from '../components/ui';
 import { FileField } from './FileField';
 import { useApp } from '../lib/app';
@@ -16,10 +16,14 @@ export interface FieldProps {
   /** Use mono font for text editors (dev/data tools). */
   mono?: boolean;
   compact?: boolean;
+  /** Option value -> why it can't be picked right now. */
+  optionIssues?: Record<string, string>;
+  /** Why the current value can't work here (shown before Run). */
+  warning?: string | null;
 }
 
-function FieldShell({ param, id, error, children, inline, extra, descId }: {
-  param: ParamSpec; id: string; error?: string; children: React.ReactNode; inline?: boolean; extra?: React.ReactNode; descId: string;
+function FieldShell({ param, id, error, children, inline, extra, descId, warning }: {
+  param: ParamSpec; id: string; error?: string; children: React.ReactNode; inline?: boolean; extra?: React.ReactNode; descId: string; warning?: string | null;
 }) {
   const asGroup = param.type === 'enum' || param.type === 'file';
   return (
@@ -49,7 +53,7 @@ function FieldShell({ param, id, error, children, inline, extra, descId }: {
           {param.description && <p className="field-desc" id={descId}>{param.description}</p>}
         </>
       )}
-      {error && <p className="field-error" id={`${id}-err`} role="alert">{error}</p>}
+      {error ? <p className="field-error" id={`${id}-err`} role="alert">{error}</p> : warning && <p className="field-warn" role="status">{warning}</p>}
     </div>
   );
 }
@@ -61,13 +65,117 @@ function toHex6(v: string): string {
   return /^[0-9a-f]{6}$/i.test(s) ? `#${s.toLowerCase()}` : '#000000';
 }
 
-export const Field = memo(function Field({ param: p, value, error, onChange, mono }: FieldProps) {
+function decimals(n: number): number {
+  const m = String(n).match(/\.(\d+)$/);
+  return m ? m[1].length : 0;
+}
+
+/**
+ * A text input for numbers. `type="number"` lets the engine sanitize partial
+ * input such as `1.` or `-` to an empty value (WebKitGTK does, which loses the
+ * keystroke), so the typed text is kept as-is and only complete numbers are
+ * committed as numbers; anything else is committed as text for validation.
+ */
+function NumberInput({ common, integer, min, max, step, value, placeholder, onChange }: {
+  common: Record<string, unknown>; integer: boolean; min?: number; max?: number; step: number;
+  value: unknown; placeholder?: string; onChange: (v: unknown) => void;
+}) {
+  const shown = value === '' || value == null ? '' : String(value);
+  const [draft, setDraft] = useState(shown);
+  const committed = useRef<unknown>(value);
+  useEffect(() => {
+    if (!Object.is(value, committed.current)) {
+      committed.current = value;
+      setDraft(shown);
+    }
+  }, [value, shown]);
+
+  const commit = (s: string) => {
+    const t = s.trim();
+    const n = parseNum(t);
+    const v = t === '' ? '' : Number.isFinite(n) ? n : s;
+    committed.current = v;
+    onChange(v);
+  };
+  const type = (s: string) => { setDraft(s); commit(s); };
+  const stepBy = (dir: 1 | -1) => {
+    const cur = parseNum(draft);
+    const anchor = min ?? 0;
+    const places = Math.max(decimals(step), decimals(anchor));
+    let next: number;
+    if (!Number.isFinite(cur)) next = anchor;
+    else {
+      // Snap off-step values (e.g. 1.5 in a whole-number field) to the next step in this direction.
+      const k = Math.round(((cur - anchor) / step) * 1e9) / 1e9;
+      next = Number((anchor + (dir > 0 ? Math.floor(k) + 1 : Math.ceil(k) - 1) * step).toFixed(places));
+    }
+    if (min != null && next < min) next = min;
+    if (max != null && next > max) next = max;
+    type(String(next));
+  };
+
+  return (
+    <input
+      {...common}
+      className="input input-num"
+      type="text"
+      role="spinbutton"
+      inputMode={integer ? 'numeric' : 'decimal'}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={typeof value === 'number' ? value : undefined}
+      autoComplete="off"
+      spellCheck={false}
+      value={draft}
+      placeholder={placeholder}
+      onChange={(e) => type(e.target.value)}
+      onBlur={() => {
+        const n = parseNum(draft);
+        if (draft.trim() !== '' && Number.isFinite(n) && String(n) !== draft) setDraft(String(n));
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          stepBy(e.key === 'ArrowUp' ? 1 : -1);
+        }
+      }}
+    />
+  );
+}
+
+/**
+ * Type-ahead for a closed `<select>`: typed letters pick the first option whose label starts
+ * with them, and repeating one letter cycles through its matches. Native support varies by engine
+ * (WebKitGTK ignores it), so it is done here for every engine alike.
+ */
+export function typeAheadMatch(
+  select: HTMLSelectElement, key: string, modified: boolean, prev: { text: string; at: number }, now = Date.now(),
+): { value: string; buffer: { text: string; at: number } } | null {
+  if (modified || key.length !== 1 || key === ' ' && (!prev.text || now - prev.at >= 800)) return null;
+  const k = key.toLowerCase();
+  const text = now - prev.at < 800 ? prev.text + k : k;
+  const opts = Array.from(select.options).filter((o) => !o.disabled);
+  const label = (o: HTMLOptionElement) => o.text.trim().toLowerCase();
+  const cur = select.selectedIndex;
+  const repeat = text.length > 1 && [...text].every((c) => c === k);
+  let hit: HTMLOptionElement | undefined;
+  if (repeat || text.length === 1) {
+    const matches = opts.filter((o) => label(o).startsWith(k));
+    hit = matches.find((o) => o.index > cur) ?? matches[0];
+  } else {
+    hit = opts.find((o) => label(o).startsWith(text));
+  }
+  return hit ? { value: hit.value, buffer: { text, at: now } } : { value: select.value, buffer: { text, at: now } };
+}
+
+export const Field = memo(function Field({ param: p, value, error, onChange, mono, optionIssues, warning }: FieldProps) {
   const id = `f-${useId().replace(/:/g, '')}-${p.name}`;
   const descId = `${id}-desc`;
   const describedBy = [p.description ? descId : '', error ? `${id}-err` : ''].filter(Boolean).join(' ') || undefined;
   const set = (v: unknown) => onChange(p.name, v);
   const common = { id, 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined, 'aria-required': p.required || undefined };
   const [reveal, setReveal] = useState(false);
+  const typed = useRef({ text: '', at: 0 });
   const { backend } = useApp();
 
   switch (p.type) {
@@ -76,10 +184,10 @@ export const Field = memo(function Field({ param: p, value, error, onChange, mon
         <div className={cx('field field-switch', error && 'has-error')} data-param={p.name}>
           <div className="switch-row">
             <label className="field-label" htmlFor={id}>{p.label}</label>
-            <Switch id={id} checked={!!value} onChange={set} describedBy={describedBy} />
+            <Switch id={id} checked={!!value} onChange={set} describedBy={describedBy} disabled={!!p.unavailable && !value} />
           </div>
           {p.description && <p className="field-desc" id={descId}>{p.description}</p>}
-          {error && <p className="field-error" id={`${id}-err`}>{error}</p>}
+          {error ? <p className="field-error" id={`${id}-err`}>{error}</p> : p.unavailable && <p className="field-warn" role="status">{warning ?? p.unavailable}</p>}
         </div>
       );
 
@@ -87,13 +195,14 @@ export const Field = memo(function Field({ param: p, value, error, onChange, mon
       if (p.multi) {
         const arr = Array.isArray(value) ? (value as string[]) : [];
         return (
-          <FieldShell param={p} id={id} error={error} descId={descId}>
+          <FieldShell param={p} id={id} error={error} descId={descId} warning={warning}>
             <div className="chips" role="group" aria-labelledby={`${id}-label`} aria-describedby={describedBy}>
               {p.options.map((o) => {
                 const on = arr.includes(o.value);
+                const issue = optionIssues?.[o.value];
                 return (
-                  <label key={o.value} className={cx('chip', on && 'is-on')}>
-                    <input type="checkbox" checked={on} onChange={() => set(on ? arr.filter((x) => x !== o.value) : [...arr, o.value])} />
+                  <label key={o.value} className={cx('chip', on && 'is-on', issue && 'is-disabled')} title={issue}>
+                    <input type="checkbox" checked={on} disabled={!!issue && !on} onChange={() => set(on ? arr.filter((x) => x !== o.value) : [...arr, o.value])} />
                     <span>{o.label}</span>
                   </label>
                 );
@@ -102,17 +211,27 @@ export const Field = memo(function Field({ param: p, value, error, onChange, mon
           </FieldShell>
         );
       }
+      const typeAhead = (e: React.KeyboardEvent<HTMLSelectElement>) => {
+        const next = typeAheadMatch(e.currentTarget, e.key, e.ctrlKey || e.metaKey || e.altKey, typed.current);
+        if (!next) return;
+        e.preventDefault();
+        typed.current = next.buffer;
+        if (next.value !== String(value ?? '')) set(next.value);
+      };
       const short = p.options.length <= 4 && p.options.every((o) => o.label.length <= 22);
       const allowEmpty = !p.required && p.default == null;
       return (
-        <FieldShell param={p} id={id} error={error} descId={descId}>
+        <FieldShell param={p} id={id} error={error} descId={descId} warning={warning}>
           {short && !allowEmpty ? (
-            <Segmented label={p.label} id={id} value={String(value ?? '')} onChange={set} options={p.options.map((o) => ({ value: o.value, label: o.label }))} />
+            <Segmented wrap label={p.label} id={id} value={String(value ?? '')} onChange={set} options={p.options.map((o) => ({ value: o.value, label: o.label, title: optionIssues?.[o.value], disabled: !!optionIssues?.[o.value] }))} />
           ) : (
             <div className="select-wrap">
-              <select className="select" {...common} aria-labelledby={`${id}-label`} value={String(value ?? '')} onChange={(e) => set(e.target.value)}>
+              <select className="select" {...common} aria-labelledby={`${id}-label`} value={String(value ?? '')} onChange={(e) => set(e.target.value)} onKeyDown={typeAhead}>
                 {allowEmpty && <option value="">—</option>}
-                {p.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                {p.options.map((o) => {
+                  const issue = optionIssues?.[o.value];
+                  return <option key={o.value} value={o.value} disabled={!!issue && o.value !== String(value ?? '')} title={issue}>{issue ? `${o.label} (unavailable)` : o.label}</option>;
+                })}
               </select>
             </div>
           )}
@@ -126,7 +245,6 @@ export const Field = memo(function Field({ param: p, value, error, onChange, mon
       const span = (p.max ?? 100) - (p.min ?? 0);
       const step = p.type === 'integer' ? 1 : p.type === 'number' && p.step ? p.step : span <= 2 ? 0.01 : span <= 20 ? 0.1 : 1;
       const num = value === '' || value == null ? '' : String(value);
-      const onNum = (s: string) => set(s === '' ? '' : s.match(/^-?\d*\.?\d*(e-?\d+)?$/i) && !isNaN(Number(s)) ? Number(s) : s);
       const placeholder = p.min != null && p.max != null ? `${p.min}–${p.max}` : p.min != null ? `≥ ${p.min}` : p.max != null ? `≤ ${p.max}` : undefined;
       return (
         <FieldShell param={p} id={id} error={error} descId={descId}>
@@ -145,17 +263,15 @@ export const Field = memo(function Field({ param: p, value, error, onChange, mon
                 style={{ ['--pct' as any]: `${(((Number(num || p.min) - p.min!) / span) * 100).toFixed(1)}%` }}
               />
             )}
-            <input
-              {...common}
-              className="input input-num"
-              type="number"
-              inputMode={p.type === 'integer' ? 'numeric' : 'decimal'}
+            <NumberInput
+              common={common}
+              integer={p.type === 'integer'}
               min={p.min}
               max={p.max}
               step={step}
-              value={num}
+              value={value}
               placeholder={placeholder}
-              onChange={(e) => onNum(e.target.value)}
+              onChange={set}
             />
           </div>
         </FieldShell>
@@ -233,6 +349,14 @@ export const Field = memo(function Field({ param: p, value, error, onChange, mon
       const t = p.type === 'text' ? p : null;
       const s = String(value ?? '');
       const isMono = mono || !!t?.syntax;
+      const max = t?.max_len;
+      const len = max ? textLength(s) : s.length;
+      const over = !!max && len > max;
+      const counter = (show: boolean) => show && (
+        <span className={cx('char-count', over && 'is-over')} aria-live={over ? 'polite' : undefined}>
+          {len.toLocaleString()}{max ? ` / ${max.toLocaleString()}` : ''}
+        </span>
+      );
       if (t?.multiline) {
         const onDrop = async (e: React.DragEvent<HTMLTextAreaElement>) => {
           const f = e.dataTransfer.files?.[0];
@@ -250,7 +374,7 @@ export const Field = memo(function Field({ param: p, value, error, onChange, mon
             extra={
               <span className="field-meta">
                 {t.syntax && <span className="syntax-tag">{t.syntax}</span>}
-                {s.length > 0 && <span className="char-count">{s.length.toLocaleString()}{t.max_len ? ` / ${t.max_len.toLocaleString()}` : ''}</span>}
+                {counter(s.length > 0)}
               </span>
             }
           >
@@ -263,14 +387,13 @@ export const Field = memo(function Field({ param: p, value, error, onChange, mon
               onChange={(e) => set(e.target.value)}
               onDrop={onDrop}
               spellCheck={!isMono}
-              maxLength={t.max_len}
             />
           </FieldShell>
         );
       }
       return (
-        <FieldShell param={p} id={id} error={error} descId={descId}>
-          <input {...common} className={cx('input', isMono && 'mono')} value={s} placeholder={t?.placeholder} onChange={(e) => set(e.target.value)} maxLength={t?.max_len} spellCheck={!isMono} />
+        <FieldShell param={p} id={id} error={error} descId={descId} extra={counter(!!max && len >= max * 0.8)}>
+          <input {...common} className={cx('input', isMono && 'mono')} value={s} placeholder={t?.placeholder} onChange={(e) => set(e.target.value)} spellCheck={!isMono} />
         </FieldShell>
       );
     }

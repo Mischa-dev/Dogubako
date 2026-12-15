@@ -132,13 +132,9 @@ fn svg_to_raster() -> Arc<dyn Tool> {
             None => None,
         };
         let files = p.files("input");
-        let mut dims = vec![];
-        let arts = for_each_file(ctx, files, "Rendering", |f| {
-            let data = std::fs::read(&f.path)?;
-            let tree = parse_svg(&data)
-                .map_err(|e| ToolError::invalid("input", format!("{}: {e}", f.name)))?;
+        let out_size = |tree: &usvg::Tree| -> (u32, u32) {
             let s = tree.size();
-            let (w, h) = match (opt_dim(p, "width"), opt_dim(p, "height")) {
+            match (opt_dim(p, "width"), opt_dim(p, "height")) {
                 (Some(w), Some(h)) => (w, h),
                 (Some(w), None) => (
                     w,
@@ -155,22 +151,39 @@ fn svg_to_raster() -> Arc<dyn Tool> {
                         (s.height() * k).round().max(1.0) as u32,
                     )
                 }
-            };
+            }
+        };
+        // The output size, not the SVG's own, decides the memory a render
+        // takes: a pixmap and an RGBA copy, plus encoding.
+        let weight = |f: &InputFile| {
+            std::fs::read(&f.path)
+                .ok()
+                .and_then(|d| parse_svg(&d).ok())
+                .map(|t| out_size(&t))
+                .map_or(0, |(w, h)| w as u64 * h as u64 * 16)
+        };
+        let done = map_files_weighted(ctx, files, "Rendering", weight, |f| {
+            let data = std::fs::read(&f.path)?;
+            let tree = parse_svg(&data)
+                .map_err(|e| ToolError::invalid("input", format!("{}: {e}", f.name)))?;
+            let (w, h) = out_size(&tree);
             let img = render_tree(ctx, &tree, w, h, bg)?;
-            dims.push(json!([f.name, w, h]));
+            let dim = json!([f.name, w, h]);
             let opts = SaveOpts {
                 quality: p.int_or("quality", 85) as u8,
                 background: bg.unwrap_or(Rgba([255, 255, 255, 255])),
                 lossless: false,
             };
-            save_output(
+            let art = save_output(
                 ctx,
                 &image::DynamicImage::ImageRgba8(img),
                 &with_extension(&f.name, fmt.ext()),
                 fmt,
                 &opts,
-            )
+            )?;
+            Ok((art, dim))
         })?;
+        let (arts, dims): (Vec<_>, Vec<_>) = done.into_iter().unzip();
         Ok(ToolOutput::files(arts)
             .with_data(json!({"table": {"columns": ["Input", "Width", "Height"], "rows": dims}})))
     })
@@ -643,9 +656,8 @@ fn svg_optimize() -> Arc<dyn Tool> {
             collapse_whitespace: p.bool("collapse_whitespace"),
         };
         let files = p.files("input");
-        let mut warnings = vec![];
-        let mut last_text = String::new();
-        let arts = for_each_file(ctx, files, "Optimizing", |f| {
+        let done = map_files(ctx, files, "Optimizing", |f| {
+            let mut warning = None;
             let raw = std::fs::read(&f.path)?;
             let text = String::from_utf8(raw).map_err(|_| {
                 ToolError::invalid("input", format!("{}: SVG must be UTF-8 text", f.name))
@@ -655,15 +667,23 @@ fn svg_optimize() -> Arc<dyn Tool> {
                 .map_err(|e| ToolError::invalid("input", format!("{}: {e}", f.name)))?;
             // Safety net: the optimized SVG must still parse; otherwise keep the original.
             if parse_svg(text.as_bytes()).is_ok() && parse_svg(out.as_bytes()).is_err() {
-                warnings.push(format!(
+                warning = Some(format!(
                     "{}: optimized output failed validation; original kept",
                     f.name
                 ));
                 out = text.to_string();
             }
-            last_text = out.clone();
-            ctx.write_output(&suffixed(&f.name, "min", Some("svg")), out.as_bytes())
+            let art = ctx.write_output(&suffixed(&f.name, "min", Some("svg")), out.as_bytes())?;
+            Ok((art, warning, out))
         })?;
+        let mut arts = Vec::with_capacity(done.len());
+        let mut warnings = vec![];
+        let mut last_text = String::new();
+        for (art, warning, text) in done {
+            arts.push(art);
+            warnings.extend(warning);
+            last_text = text;
+        }
         let data = size_table(files, &arts);
         let mut o = ToolOutput::files(arts).with_data(json!({"table": data}));
         if files.len() == 1 {

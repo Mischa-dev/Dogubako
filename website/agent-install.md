@@ -1,10 +1,10 @@
 # Install Dogubako on a server (instructions for AI agents)
 
 You are an AI coding agent running on a Linux machine. A person asked you to install
-Dogubako here with Docker and, usually, to connect yourself to it over MCP. Follow
+Dogubako here with Docker (or Podman) and, usually, to connect yourself to it over MCP. Follow
 these steps in order. Each step ends with a check; do not continue until it passes.
 
-Dogubako is an open-source toolbox (AGPL-3.0-or-later): 249 tools for images, video,
+Dogubako is an open-source toolbox (AGPL-3.0-or-later): 250 tools for images, video,
 audio, speech, PDFs, files, text, data and more, run locally by one server and used
 from a browser, an HTTP API, a CLI or MCP. Source: https://github.com/Mischa-dev/Dogubako
 
@@ -13,7 +13,8 @@ from a browser, an HTTP API, a CLI or MCP. Source: https://github.com/Mischa-dev
 Stop and ask before you do any of these. Do not decide them yourself.
 
 - Installing system packages (Docker, Git, Tailscale) or running anything with `sudo`.
-  The only `sudo` this guide needs is `chown` on the new `data` folder in step 3.
+  The only `sudo` this guide needs is `chown` on the new `data` folder in step 3
+  (with Podman, also turning on start at boot in step 5).
 - Opening ports, changing the port mapping in `docker-compose.yml`, or changing a
   firewall. By default Dogubako only listens on `127.0.0.1:8420` and nothing outside
   the machine can reach it. Never publish port 8420 to the internet.
@@ -38,12 +39,25 @@ df -h .                  # leave several GB free
 Check: all commands succeed and Compose is v2. If Docker or Compose is missing,
 ask the person before installing it.
 
+**Podman instead of Docker.** If `docker` is missing but `podman` is installed
+(Fedora, RHEL, CentOS Stream), use Podman and don't install Docker. Check
+`podman --version` and `podman compose version` (it needs `podman-compose` or
+`docker-compose` installed). Then read every `docker` in this guide as `podman`:
+`podman compose up -d --build`, `podman compose logs dogubako`,
+`podman compose exec dogubako dogubako …`. Decide once whether it runs as root
+(rootful: every `podman` command as root or with `sudo`) or as a normal user
+(rootless: never with `sudo`), and don't mix them: the two keep separate images
+and containers. Steps 3 and 5 differ.
+
 Plan for an image of about 1.5 GB (about 2 GB with LibreOffice), plus room for
 uploads. The first build compiles Dogubako from source and can take a long time on a
 small machine; let it finish.
 
-There is no public prebuilt image yet. Do not try to pull one. Build from source
-with Compose as below. When a prebuilt image is published, this page will name it.
+For a **fresh Linux x86-64 install with rootful Docker Compose v2**, the
+[public standard image](https://github.com/Mischa-dev/Dogubako/pkgs/container/dogubako)
+avoids compiling from source. Use the published-image path in step 5 only when
+the person does not need custom engine build options. For ARM64, Podman, or
+custom engines, use the source-build path.
 
 ## 2. Get the code
 
@@ -65,7 +79,14 @@ cannot write to it.
 mkdir -p data && sudo chown 10001 data
 ```
 
-Check: `ls -ldn data` shows owner `10001`.
+With rootless Podman, use this instead (no `sudo`; the container's user 10001 maps
+to a different user on the host):
+
+```sh
+mkdir -p data && podman unshare chown 10001:10001 data
+```
+
+Check: `ls -ldn data` shows owner `10001` (rootless Podman: `podman unshare ls -ldn data`).
 
 ## 4. Optional settings (.env)
 
@@ -80,6 +101,7 @@ cp .env.example .env
 | `DOGUBAKO_WITH_OFFICE` | `0` | `1` adds LibreOffice for Office to PDF conversion (about 500 MB) |
 | `DOGUBAKO_WITH_WHISPER` | `1` | whisper.cpp speech recognition (models are downloaded in the app) |
 | `DOGUBAKO_WITH_PIPER` | `1` | Piper text-to-speech (voices are downloaded in the app) |
+| `DOGUBAKO_WITH_REMBG` | `0` | `1` adds rembg background removal (about 600 MB; models are downloaded in the app) |
 | `DOGUBAKO_ASSISTANT_ENABLED` | `true` | Allow plain-words mode |
 | `DOGUBAKO_ASSISTANT_BASE_URL` | empty | Shared model for everyone, any OpenAI-compatible endpoint with tool calling |
 | `DOGUBAKO_ASSISTANT_MODEL` | empty | Model id for that endpoint |
@@ -98,13 +120,38 @@ Other settings (`DOGUBAKO_PUBLIC_URL`, `DOGUBAKO_SECURE_COOKIES`, quotas, upload
 limits, concurrency) are set in the `environment:` block of `docker-compose.yml`,
 not in `.env`.
 
-## 5. Build and start
+## 5. Start the server
+
+**Published image (fresh Linux x86-64 rootful Docker only).** After completing
+step 3, add the following to the checkout's `.env` (create the file if needed;
+preserve any existing settings). Do not use this older image with data from
+a newer build.
+
+```dotenv
+DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.2
+```
+
+Use the Compose file that supports `DOGUBAKO_IMAGE`. Confirm
+`docker compose config --images dogubako` prints the pinned GHCR tag above
+before starting. If it still prints `dogubako:latest`, the checkout does not
+support that setting (or it is overridden); do not run the no-build command
+until the image selection is correct.
+
+```sh
+docker compose up --wait --wait-timeout 120 --no-build --pull always dogubako
+```
+
+Keep the image pin in `.env` and pass `--no-build` on later Compose commands
+that recreate the service, including optional integrations in this guide.
+
+**Source build (ARM64, Podman, or custom engines).** Leave `DOGUBAKO_IMAGE`
+unset and run:
 
 ```sh
 docker compose up -d --build
 ```
 
-Check, once the build has finished:
+Check, once the service is healthy:
 
 ```sh
 docker compose ps                                  # dogubako is "running", later "healthy"
@@ -113,6 +160,15 @@ curl -fsS http://127.0.0.1:8420/api/v1/status      # JSON with "setup_required":
 ```
 
 `docker compose exec dogubako dogubako deps` lists the engines the image found.
+
+With Podman there is no daemon, so the container does not come back after a reboot
+on its own. Ask the person, then turn on Podman's restart service. It starts the
+containers whose restart policy says so, not ones that were stopped by hand:
+
+```sh
+sudo systemctl enable podman-restart.service                                    # rootful
+systemctl --user enable podman-restart.service && loginctl enable-linger "$USER"  # rootless
+```
 
 ## 6. Get the setup token
 
@@ -148,12 +204,31 @@ Check: `curl -fsS http://127.0.0.1:8420/api/v1/status` now shows
 Ask first (see the top of this page). The recommended way is Tailscale: the
 person's own devices get HTTPS and no port is opened to the internet.
 
-Tailscale on the host, if the machine is already on the person's tailnet:
+Tailscale on the host, if the machine is already on the person's tailnet. First look
+at what it already serves:
+
+```sh
+tailscale serve status
+```
+
+If that shows nothing on port 443 (`https://<machine>.<tailnet>.ts.net` with no port),
+serve Dogubako there:
 
 ```sh
 tailscale serve --bg 8420
 tailscale serve status        # shows the https://<machine>.<tailnet>.ts.net address
 ```
+
+If port 443 is already in use, don't run that: Tailscale replaces the existing handler
+without asking and the service behind it goes offline. Pick an HTTPS port the status
+doesn't list, tell the person which one, and serve there instead. The address is
+then `https://<machine>.<tailnet>.ts.net:<port>`:
+
+```sh
+tailscale serve --bg --https=<port> 8420
+```
+
+Never turn off or replace something that is already served.
 
 Or as a sidecar container. The person supplies the auth key:
 
@@ -169,7 +244,7 @@ later `docker compose` command.
 Then tell the server its address. In `docker-compose.yml`, uncomment and fill in:
 
 ```yaml
-      DOGUBAKO_PUBLIC_URL: "https://<machine>.<tailnet>.ts.net"
+      DOGUBAKO_PUBLIC_URL: "https://<machine>.<tailnet>.ts.net"   # add :<port> if you used one
       DOGUBAKO_SECURE_COOKIES: "true"
 ```
 
@@ -266,7 +341,7 @@ Tell them, briefly:
 
 | Symptom | Fix |
 |---|---|
-| Container keeps restarting; logs mention permission denied on `/data` | Step 3: `sudo chown 10001 data` (ask first), then `docker compose up -d`. |
+| Container keeps restarting; logs mention permission denied on `/data` | Step 3: `sudo chown 10001 data` (ask first; rootless Podman: `podman unshare chown 10001:10001 data`), then `docker compose up -d`. |
 | `docker compose` is unknown | Compose v2 is missing. Ask the person before installing the Docker Compose plugin. |
 | Build stops with exit code 137 | The machine ran out of memory while compiling. Ask the person; add swap or build on a larger machine. |
 | Build fails downloading packages | Retry `docker compose up -d --build`. Check the machine's internet access and proxy. |
