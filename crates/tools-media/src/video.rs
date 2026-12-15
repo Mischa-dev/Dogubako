@@ -28,6 +28,7 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
         stabilize(),
         info(),
         preview(),
+        #[cfg(not(target_os = "wasi"))]
         hw_encoders(),
         watermark(),
         contact_sheet(),
@@ -2510,6 +2511,7 @@ fn preview() -> Arc<dyn Tool> {
 // ---------------------------------------------------------------------------
 // video.hw_encoders
 
+#[cfg(not(target_os = "wasi"))]
 fn hw_encoders() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("video.hw_encoders", "Hardware Encoders", Category::Video)
         .requires(&["ffmpeg"])
@@ -2636,7 +2638,14 @@ fn watermark() -> Arc<dyn Tool> {
                 .await?;
                 std::fs::write(dir.join("wm.txt"), p.text("text").trim())?;
                 let fs = ((vh as f64 * size / 100.0) / 2.0).round().max(8.0) as i64;
-                let mut dt = format!("drawtext=textfile=wm.txt:expansion=none:fontsize={fs}:fontcolor={}@{op:.3}:x={xe}:y={ye}", ff_color(p.str_or("color", "#ffffff")));
+                #[cfg(target_os = "wasi")]
+                let font_option = {
+                    crate::browser_ffmpeg::prepare_font()?;
+                    "fontfile=/tmp/fonts/DejaVuSans.ttf:"
+                };
+                #[cfg(not(target_os = "wasi"))]
+                let font_option = "";
+                let mut dt = format!("drawtext={font_option}textfile=wm.txt:expansion=none:fontsize={fs}:fontcolor={}@{op:.3}:x={xe}:y={ye}", ff_color(p.str_or("color", "#ffffff")));
                 if p.bool("box") {
                     dt.push_str(&format!(
                         ":box=1:boxcolor=black@{:.3}:boxborderw={}",

@@ -35,10 +35,10 @@ function FilePreview({ files }: { files: PendingInput[] }) {
 
 /** "What should happen to it?" — shown after a file is dropped, picked, or taken from the bench. */
 export default function IntentPage() {
-  const { visibleTools, docs } = useApp();
+  const { visibleTools, docs, backend } = useApp();
   const pinned = useStore(favorites);
   const recent = useStore(recents);
-  const [files] = useState<PendingInput[]>(() => droppedNow());
+  const [files] = useState<PendingInput[]>(() => droppedNow(backend.mode !== 'browser'));
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const [all, setAll] = useState(false);
@@ -192,7 +192,7 @@ export default function IntentPage() {
           <p className="intent-foot">
             <button type="button" className="link-sm" onClick={() => void pickAndOpen()}>Choose different files</button>
             <span aria-hidden> · </span>
-            <button type="button" className="link-sm" onClick={() => { setDropped([]); navigate(href.home); }}>Put {files.length === 1 ? 'it' : 'them'} away</button>
+            <button type="button" className="link-sm" onClick={() => { setDropped([], backend.mode !== 'browser'); navigate(href.home); }}>Put {files.length === 1 ? 'it' : 'them'} away</button>
           </p>
         </section>
       </div>

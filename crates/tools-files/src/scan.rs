@@ -13,6 +13,7 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
         duplicates(),
         duplicates_uploaded(),
         empty(),
+        #[cfg(not(target_os = "wasi"))]
         remove_empty(),
         search(),
         manifest(),
@@ -460,6 +461,7 @@ fn empty() -> Arc<dyn Tool> {
     })
 }
 
+#[cfg(not(target_os = "wasi"))]
 fn remove_empty() -> Arc<dyn Tool> {
     let spec = empty_params(
         ToolSpec::new(
@@ -757,7 +759,9 @@ fn manifest() -> Arc<dyn Tool> {
                     m.as_ref()
                         .map(|m| if m.is_file() { m.len() } else { 0 })
                         .unwrap_or(0),
-                    m.and_then(|m| m.modified().ok())
+                    // Folder handles expose modification times only for files.
+                    m.filter(|m| !cfg!(target_os = "wasi") || m.is_file())
+                        .and_then(|m| m.modified().ok())
                         .map(fmt_time_utc)
                         .unwrap_or_default(),
                 ));

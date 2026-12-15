@@ -936,7 +936,7 @@ fn aspect_ratio() -> Arc<dyn Tool> {
     .ui("live");
     sync_tool(spec, |_ctx, p| {
         let r = match (p.opt_str("ratio"), p.opt_int("width"), p.opt_int("height")) {
-            (Some(s), _, _) => crate::edit::parse_ratio(s)
+            (Some(s), _, _) => parse_ratio(s)
                 .ok_or_else(|| ToolError::invalid("ratio", "expected a ratio like 16:9 or 1.85"))?,
             (None, Some(w), Some(h)) if w > 0 && h > 0 => w as f64 / h as f64,
             _ => {
@@ -1007,7 +1007,7 @@ fn canvas_resize() -> Arc<dyn Tool> {
                     (w + 2 * pd, h + 2 * pd)
                 }
                 _ => {
-                    let r = crate::edit::parse_ratio(p.str_or("aspect", "1:1"))
+                    let r = parse_ratio(p.str_or("aspect", "1:1"))
                         .ok_or_else(|| ToolError::invalid("aspect", "expected a ratio like 1:1"))?;
                     if (w as f64 / h as f64) < r {
                         (((h as f64) * r).round() as u32, h)
@@ -1140,7 +1140,7 @@ fn image_dimensions() -> Arc<dyn Tool> {
                     Err(_) => (f.extension().to_uppercase(), None),
                 }
             };
-            let dpi = crate::convert::read_dpi(f)
+            let dpi = read_dpi(f)
                 .map(|(x, y)| {
                     if (x - y).abs() < 0.5 {
                         format!("{x:.0}")

@@ -7,6 +7,7 @@ mod archive;
 mod compare;
 mod hash;
 mod inspect;
+#[cfg(not(target_os = "wasi"))]
 mod rename;
 mod scan;
 mod util;
@@ -22,6 +23,7 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
     v.extend(compare::tools());
     v.extend(archive::tools());
     v.extend(scan::tools());
+    #[cfg(not(target_os = "wasi"))]
     v.extend(rename::tools());
     v
 }

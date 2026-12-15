@@ -9,7 +9,7 @@ type View = 'preview' | 'source' | 'tree';
 
 const baseMime = (m?: string) => (m ?? 'text/plain').split(';')[0].trim().toLowerCase();
 
-export function TextOutput({ text, mime, filename = 'output', live }: { text: string; mime?: string; filename?: string; live?: boolean }) {
+export function TextOutput({ text, mime, filename = 'output', live, localOnly = false }: { text: string; mime?: string; filename?: string; live?: boolean; localOnly?: boolean }) {
   const m = baseMime(mime);
   const json = useMemo(() => {
     if (m !== 'application/json') return undefined;
@@ -45,7 +45,7 @@ export function TextOutput({ text, mime, filename = 'output', live }: { text: st
         <div className="svg-preview checker"><img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`} alt="SVG output preview" /></div>
       )}
       {effective === 'preview' && (m === 'text/html' || m === 'text/markdown') && (
-        <iframe className="html-preview" sandbox="" srcDoc={htmlDoc(text, m)} title="Rendered output preview" />
+        <iframe className="html-preview" sandbox="" srcDoc={htmlDoc(text, m, localOnly)} title="Rendered output preview" />
       )}
       {effective === 'tree' && <div className="tree-wrap"><JsonTree value={json} /></div>}
       {effective === 'source' && (
@@ -57,10 +57,48 @@ export function TextOutput({ text, mime, filename = 'output', live }: { text: st
   );
 }
 
-function htmlDoc(body: string, mime: string): string {
-  const content = mime === 'text/markdown' ? `<pre>${body.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>` : body;
+const svgNamespace = 'http://www.w3.org/2000/svg';
+
+function localMarkup(content: string): string {
+  // Parse in a template: none of these nodes are connected to a live document.
+  const template = document.createElement('template');
+  template.innerHTML = content;
+  template.content.querySelectorAll(
+    'meta, base, link, iframe, frame, frameset, object, embed, portal, fencedframe, script, template, noscript',
+  ).forEach(el => el.remove());
+  for (const el of template.content.querySelectorAll('*')) {
+    const svg = el.namespaceURI === svgNamespace;
+    // SVG animations can change a link after its original attributes have been removed.
+    if (svg && ['animate', 'animateMotion', 'animateTransform', 'animateColor', 'set', 'discard'].includes(el.localName)) {
+      el.remove();
+      continue;
+    }
+    for (const attr of Array.from(el.attributes)) {
+      // A document base could turn a local SVG fragment into a remote reference.
+      if (attr.name.toLowerCase() === 'xml:base' || ['action', 'formaction', 'ping', 'attributionsrc'].includes(attr.localName)) {
+        el.removeAttributeNode(attr);
+        continue;
+      }
+      // In SVG, href and xlink:href can name either a hyperlink or a drawing
+      // resource. MathML also permits hyperlinks on elements other than <a>.
+      if (attr.localName !== 'href' && attr.name.toLowerCase() !== 'xlink:href') continue;
+      const value = attr.value.trim();
+      const drawingReference = svg && el.localName !== 'a' &&
+        (value.startsWith('#') || (el.localName === 'image' && /^data:image\//i.test(value)));
+      if (!drawingReference) el.removeAttributeNode(attr);
+    }
+  }
+  return template.innerHTML;
+}
+
+function htmlDoc(body: string, mime: string, localOnly: boolean): string {
+  const markup = mime === 'text/markdown' ? `<pre>${body.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>` : body;
+  const content = localOnly ? localMarkup(markup) : markup;
+  const policy = localOnly
+    ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">`
+    : '';
   const dark = document.documentElement.dataset.theme === 'dark';
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
+  return `<!doctype html><html><head><meta charset="utf-8">${policy}<style>
   :root{color-scheme:${dark ? 'dark' : 'light'}}
   body{font:14px/1.6 -apple-system,"SF Pro Text","Segoe UI Variable",system-ui,Inter,Roboto,sans-serif;margin:16px 20px;color:${dark ? '#e6e6e8' : '#1b1d22'};background:${dark ? '#1c1d21' : '#fff'}}
   pre,code{font-family:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;font-size:12.5px}

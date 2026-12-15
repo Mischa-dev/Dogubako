@@ -91,7 +91,7 @@ export interface ToolInfo {
   permissions: PermissionId[];
   timeout_secs: number;
   reports_progress: boolean;
-  execution: 'native' | 'external' | 'model' | 'network';
+  execution: 'native' | 'external' | 'model' | 'network' | 'browser';
   version: string;
   ui?: string;
   destructive: boolean;
@@ -180,7 +180,7 @@ export interface Status {
   setup_required: boolean;
   mcp_enabled: boolean;
   tools: number;
-  mode: 'server' | 'desktop';
+  mode: 'server' | 'desktop' | 'browser';
   max_upload_mb?: number;
   platform?: string;
   output_dir?: string;

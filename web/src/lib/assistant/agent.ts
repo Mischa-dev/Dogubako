@@ -286,6 +286,7 @@ export function checkRefs(t: ToolInfo, params: Record<string, unknown>, allowed:
 
 /** Run one request to completion. Rejects with an AbortError when cancelled, or an ApiError when the model can't be reached. */
 export async function runAgent(o: AgentOptions): Promise<AgentResult> {
+  if (o.backend.mode === 'browser') throw new Error('The assistant requires a Dogubako installation.');
   const toolMap = new Map(o.tools.map((t) => [t.id, t]));
   const history: ChatMessage[] = o.history.length
     ? [...o.history]

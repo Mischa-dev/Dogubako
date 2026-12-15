@@ -1,0 +1,131 @@
+// @vitest-environment node
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { File as WasiFile, PreopenDirectory } from '@bjorn3/browser_wasi_shim';
+import type { MediaCore } from '@ffmpeg/core';
+import { mediaCommand } from '../lib/browser/ffmpeg';
+import { textHandlers } from '../lib/browser/text';
+import catalog from '../../../site/public/tools.json';
+
+const require = createRequire(import.meta.url);
+const encode = (s: string) => new TextEncoder().encode(s);
+const bytes = (m: PreopenDirectory, name: string) => (m.dir.contents.get(name) as WasiFile).data;
+let av: MediaCore;
+const input = new PreopenDirectory('/input', new Map());
+const output = new PreopenDirectory('/output', new Map());
+const tmp = new PreopenDirectory('/tmp', new Map());
+const job = new PreopenDirectory('/job', new Map());
+let run: () => number;
+function command(program: 'ffmpeg' | 'ffprobe', args: string[]) {
+  job.dir.contents.set('media.json', new WasiFile(encode(JSON.stringify({ program, args, cwd: '/tmp', timeout_ms: 8000 }))));
+  return run();
+}
+const probe = (path: string) => command('ffprobe', ['-v', 'error', '-of', 'json', '-show_streams', '-show_format', '-i', path]);
+
+beforeAll(async () => {
+  vi.stubGlobal('self', { location: { href: 'file:///ffmpeg-core.js' } });
+  av = await require('@ffmpeg/core')({ wasmBinary: readFileSync(require.resolve('@ffmpeg/core/wasm')) });
+  expect(av.exec('-v', 'error', '-f', 'lavfi', '-i', 'sine=f=440:d=0.1', '-ar', '8000', '/tone.wav')).toBe(0);
+  av.reset();
+  expect(av.exec('-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=32x24:d=0.12', '-c:v', 'libx264', '/clip.mp4')).toBe(0);
+  input.dir.contents.set('0.wav', new WasiFile(av.FS.readFile('/tone.wav')));
+  input.dir.contents.set('1.mp4', new WasiFile(av.FS.readFile('/clip.mp4')));
+  input.dir.contents.set('2.ffconcat', new WasiFile(encode("ffconcat version 1.0\nfile 'http://example.invalid/remote.ts'\n")));
+  run = mediaCommand(av, { input, output, tmp, job });
+});
+afterAll(() => vi.unstubAllGlobals());
+
+describe('bundled media worker', () => {
+  it('probes, encodes, and reads real audio files entirely in its job filesystem', () => {
+    expect(probe('/input/0.wav')).toBe(0);
+    const info = JSON.parse(new TextDecoder().decode(bytes(job, 'media.stdout')));
+    expect(info.streams[0]).toMatchObject({ codec_name: 'pcm_s16le', sample_rate: '8000' });
+    expect(command('ffmpeg', ['-v', 'error', '-i', '/input/0.wav', '-af', 'volume=0.5', '/output/quiet.flac'])).toBe(0);
+    expect(new TextDecoder().decode(bytes(output, 'quiet.flac').subarray(0, 4))).toBe('fLaC');
+    expect(command('ffmpeg', ['-v', 'error', '-i', '/output/quiet.flac', '-f', 's16le', 'pipe:1'])).toBe(0);
+    expect(bytes(job, 'media.stdout')).toHaveLength(1600);
+  });
+  it('extracts a real PNG frame from an H.264 video', () => {
+    expect(command('ffmpeg', ['-v', 'error', '-i', '/input/1.mp4', '-frames:v', '1', '/output/frame.png'])).toBe(0);
+    expect([...bytes(output, 'frame.png').slice(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  });
+  it('blocks remote URLs inside a supplied playlist at the protocol boundary', () => {
+    const socket = vi.fn(() => { throw new Error('unexpected outbound connection'); });
+    vi.stubGlobal('WebSocket', socket);
+    expect(command('ffprobe', ['-v', 'error', '-f', 'concat', '-safe', '0', '-show_format', '-of', 'json', '-i', '/input/2.ffconcat'])).toBe(1);
+    expect(new TextDecoder().decode(bytes(job, 'media.stderr'))).toContain('not on whitelist');
+    expect(socket).not.toHaveBeenCalled();
+  });
+  it('returns an error for a missing input after a successful probe', () => {
+    expect(probe('/input/1.mp4')).toBe(0);
+    expect(probe('/input/missing')).toBe(1);
+  });
+});
+
+// Exercise the Rust command builders as well as the media bridge. Only the
+// standalone CI job builds the Rust module; native frontend tests still
+// exercise the FFmpeg binary and protocol guard above.
+const rustAsset = resolve('src/lib/browser/assets/dogubako.wasm');
+
+it.skipIf(!existsSync(rustAsset))('runs every registered audio, video and speech job on generated fixtures', async () => {
+  const coreAsset = readFileSync(require.resolve('@ffmpeg/core/wasm'));
+  const rust = readFileSync(rustAsset);
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.includes('ffmpeg-core.wasm')) return new Response(coreAsset);
+    if (url.includes('dogubako.wasm')) return new Response(rust);
+    throw new Error('Unexpected network access: ' + url);
+  });
+  const encodeFile = (args: string[], name: string) => {
+    av.reset();
+    expect(av.exec('-v', 'error', ...args, '/' + name)).toBe(0);
+    return new File([new Uint8Array(av.FS.readFile('/' + name))], name);
+  };
+  const audio = encodeFile(['-f', 'lavfi', '-i', 'sine=f=700:d=1.2', '-ar', '16000'], 'audio.wav');
+  const video = encodeFile(['-f', 'lavfi', '-i', 'color=c=red:s=160x120:r=12:d=1.2', '-i', '/audio.wav', '-c:v', 'libx264', '-c:a', 'aac', '-shortest'], 'video.mp4');
+  const gif = encodeFile(['-i', '/video.mp4', '-vf', 'scale=64:-1'], 'video.gif');
+  const subtitle = new File(['1\n00:00:00,100 --> 00:00:00,600\nHello\n'], 'cues.srt');
+  const files = new Map(Object.entries({ audio, video, gif, subtitle,
+    otherVideo: new File([video], 'two.mp4'), otherAudio: new File([audio], 'two.wav'),
+  }));
+  const ctx = { file(ref: unknown) {
+    const f = files.get(String(ref));
+    if (!f) throw new Error('Unexpected file reference: ' + ref);
+    return f;
+  } };
+  const speech = { aggressiveness: 0, min_speech_ms: 30 };
+  const overrides: Record<string, Record<string, unknown>> = {
+    'video.trim': { end: '0.7' }, 'video.cut': { start: '0.2', end: '0.7' },
+    'video.merge': { input: ['video', 'otherVideo'] }, 'video.replace_audio': { audio: 'audio' },
+    'video.from_gif': { input: ['gif'] }, 'video.watermark': { text: 'TEST' },
+    'video.subtitles_add': { subtitles: ['subtitle'] }, 'video.subtitles_burn': { subtitles: 'subtitle' },
+    'video.subtitles_extract': { input: ['subbed'] }, 'video.subtitles_remove': { input: ['subbed'] },
+    'video.contact_sheet': { columns: 2, rows: 2, tile_width: 160 },
+    'video.to_gif': { width: 96 }, 'video.preview': { segments: 2, segment_seconds: 0.5, width: 160 },
+    'audio.trim': { end: '0.7' }, 'audio.split': { chunk_seconds: 1 },
+    'audio.merge': { input: ['audio', 'otherAudio'] }, 'audio.tags': { title: 'testing' },
+    'audio.fade': { fade_in: 0.1, fade_out: 0.1 }, 'audio.waveform': { peaks: true, points: 100 },
+    'audio.normalize': { mode: 'peak' }, 'audio.extract_from_video': { input: ['video'] },
+    'audio.spectrogram': { legend: false },
+    'speech.transcript_convert': { file: 'subtitle' }, 'speech.subtitle_shift': { file: 'subtitle', offset: 0.5 },
+    'speech.vad': speech, 'speech.extract_segments': speech, 'speech.split_by_speech': speech,
+  };
+  const tools = catalog.tools.filter(t => ['audio', 'video', 'speech'].includes(t.category) && textHandlers[t.id]);
+  expect(tools.length).toBeGreaterThanOrEqual(52);
+  for (const tool of tools) {
+    const input = tool.params.find(p => p.name === 'input');
+    const ref = tool.category === 'video' ? 'video' : 'audio';
+    const params = { ...(input && { input: 'multiple' in input && input.multiple ? [ref] : ref }), ...overrides[tool.id] };
+    try {
+      const result = await textHandlers[tool.id](params, ctx);
+      for (const a of result.artifacts ?? []) expect(a.blob.size).toBeGreaterThan(0);
+      if (tool.id === 'video.subtitles_add') {
+        const a = result.artifacts![0];
+        files.set('subbed', new File([a.blob], a.name));
+      }
+    } catch (error) {
+      throw new Error(tool.id + ': ' + String(error));
+    }
+  }
+}, 120_000);

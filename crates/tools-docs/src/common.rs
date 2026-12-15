@@ -1,12 +1,29 @@
 //! Shared helpers for the PDF / document tools.
 
 use dogubako_core::prelude::*;
+#[cfg(not(target_os = "wasi"))]
 use dogubako_core::process::{Exec, ExecOutput};
 use lopdf::{Dictionary, Document, Object, ObjectId, StringFormat};
 use std::ffi::OsString;
 use std::path::Path;
 
 pub const PDF_ACCEPT: &[&str] = &["application/pdf", ".pdf"];
+
+pub fn pdf_input() -> ParamSpec {
+    ParamSpec::file("input")
+        .label("PDF")
+        .accept(PDF_ACCEPT)
+        .required()
+        .primary()
+}
+
+pub fn pdf_inputs() -> ParamSpec {
+    ParamSpec::files("input")
+        .label("PDF files")
+        .accept(PDF_ACCEPT)
+        .required()
+        .primary()
+}
 
 /// Render a path as a program argument that can never be mistaken for an
 /// option (relative paths starting with `-` get a `./` prefix).
@@ -22,11 +39,13 @@ pub fn arg_path(p: &Path) -> OsString {
 }
 
 /// `qpdf` with warnings not treated as failures.
+#[cfg(not(target_os = "wasi"))]
 pub fn qpdf(ctx: &ToolContext) -> ToolResult<Exec> {
     Ok(ctx.command("qpdf")?.arg("--warning-exit-0"))
 }
 
 /// Warnings from qpdf's stderr, for surfacing to the user.
+#[cfg(not(target_os = "wasi"))]
 pub fn qpdf_warnings(out: &ExecOutput) -> Vec<String> {
     out.stderr
         .lines()
@@ -39,6 +58,7 @@ pub fn qpdf_warnings(out: &ExecOutput) -> Vec<String> {
 }
 
 /// Number of pages of a PDF, via qpdf.
+#[cfg(not(target_os = "wasi"))]
 pub async fn page_count(ctx: &ToolContext, file: &Path) -> ToolResult<u32> {
     let out = ctx
         .command("qpdf")?

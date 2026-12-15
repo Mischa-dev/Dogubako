@@ -101,7 +101,7 @@ export const Sidebar = memo(function Sidebar({ onSearch, onNavigate, onHide }: {
 
       <div className="sidebar-foot">
         <NavLink to={href.history} icon={History} label="History" active={is('history')} onNavigate={onNavigate} />
-        {isServer && <NavLink to={href.files} icon={Folder} label="Files" active={is('files')} onNavigate={onNavigate} />}
+        {(isServer || status.mode === 'browser') && <NavLink to={href.files} icon={Folder} label="Files" active={is('files')} onNavigate={onNavigate} />}
         <NavLink to={href.settings()} icon={Settings} label="Settings" active={is('settings')} onNavigate={onNavigate}
           hint={missing > 0 ? <span className="nav-engines" title={`${missing} tools need extra software`}><span className="engine-dot is-partial" aria-hidden />{missing} need software</span> : undefined} />
         {isServer && isAdmin && <NavLink to={href.admin()} icon={Shield} label="Admin" active={is('admin')} onNavigate={onNavigate} />}

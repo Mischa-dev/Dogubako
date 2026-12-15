@@ -27,7 +27,9 @@ function AuthFrame({ title, subtitle, children }: { title: string; subtitle: Rea
         <p className="auth-sub">{subtitle}</p>
         {children}
       </div>
-      <p className="auth-foot">Open-source, local-first toolbox · AGPL-3.0-or-later</p>
+      <p className="auth-foot">{import.meta.env.MODE === 'browser'
+        ? <a className="link-sm" href="?mode=browser#/">Use browser tools without signing in</a>
+        : 'Open-source, local-first toolbox · AGPL-3.0-or-later'}</p>
     </div>
   );
 }

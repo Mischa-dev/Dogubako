@@ -4,11 +4,19 @@
 use crate::meta::arg_path;
 use crate::util::*;
 use dogubako_core::prelude::*;
+#[cfg(not(target_os = "wasi"))]
 use image::DynamicImage;
+#[cfg(not(target_os = "wasi"))]
 use std::sync::atomic::{AtomicU32, Ordering};
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![ocr(), remove_background(), upscale()]
+    vec![
+        ocr(),
+        #[cfg(not(target_os = "wasi"))]
+        remove_background(),
+        #[cfg(not(target_os = "wasi"))]
+        upscale(),
+    ]
 }
 
 /// Decode with our limits and write a temporary PNG that external tools can read.
@@ -139,7 +147,10 @@ fn ocr() -> Arc<dyn Tool> {
         ctx.progress(0.05, "preparing image");
         let (png, w, h) = temp_png(&ctx, &f).await?;
         ctx.progress(0.2, "recognizing text");
-        let tsv_out = ctx
+        #[cfg(target_os = "wasi")]
+        let (tsv, browser_hocr) = crate::browser_codec::recognize(&png, &langs, &psm)?;
+        #[cfg(not(target_os = "wasi"))]
+        let tsv = ctx
             .command("tesseract")?
             .arg(arg_path(&png))
             .arg("stdout")
@@ -149,8 +160,8 @@ fn ocr() -> Arc<dyn Tool> {
             .arg(&psm)
             .arg("tsv")
             .run()
-            .await?;
-        let tsv = tsv_out.stdout_text();
+            .await?
+            .stdout_text();
         let (text, regions, conf) = parse_tsv(&tsv, p.num_or("min_confidence", 30.0));
         let stem = f.stem();
         let mut out = match p.str_or("output", "txt") {
@@ -160,6 +171,7 @@ fn ocr() -> Arc<dyn Tool> {
             }
             "hocr" => {
                 ctx.progress(0.6, "building hOCR");
+                #[cfg(not(target_os = "wasi"))]
                 let h = ctx
                     .command("tesseract")?
                     .arg(arg_path(&png))
@@ -171,7 +183,14 @@ fn ocr() -> Arc<dyn Tool> {
                     .arg("hocr")
                     .run()
                     .await?;
+                #[cfg(not(target_os = "wasi"))]
                 let html = hocr_without_temp_path(&h.stdout_text(), &png, &f.name);
+                #[cfg(target_os = "wasi")]
+                let html = hocr_without_temp_path(
+                    &browser_hocr,
+                    std::path::Path::new("dogubako-input.png"),
+                    &f.name,
+                );
                 let a = ctx.write_output(&format!("{stem}.hocr.html"), html.as_bytes())?;
                 ToolOutput::text(html).with_artifact(a)
             }
@@ -196,6 +215,7 @@ fn ocr() -> Arc<dyn Tool> {
     })
 }
 
+#[cfg(not(target_os = "wasi"))]
 fn remove_background() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.remove_background", "Remove Background", Category::Image)
         .optional_requires(&["imagemagick"])
@@ -262,6 +282,7 @@ fn remove_background() -> Arc<dyn Tool> {
     })
 }
 
+#[cfg(not(target_os = "wasi"))]
 fn upscale() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.upscale", "AI Upscale", Category::Image)
         .optional_requires(&["imagemagick"])

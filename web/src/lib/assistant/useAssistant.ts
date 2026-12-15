@@ -9,6 +9,7 @@ const infoCache = new WeakMap<Backend, Promise<AssistantInfo>>();
 const OFF: AssistantInfo = { enabled: false, server_provider: null, private_network: false };
 
 export function assistantInfo(b: Backend): Promise<AssistantInfo> {
+  if (b.mode === 'browser') return Promise.resolve(OFF);
   let p = infoCache.get(b);
   if (!p) {
     p = b.assistantInfo().catch(() => OFF);
@@ -44,7 +45,7 @@ export function useAssistant(): AssistantState {
   return {
     settings,
     info,
-    on: settings.enabled && info?.enabled !== false,
+    on: backend.mode !== 'browser' && settings.enabled && info?.enabled !== false,
     missing: missingSetup(settings, serverModel),
     label: model ? modelLabel(settings.provider, model) : providerById(settings.provider).name,
     model,

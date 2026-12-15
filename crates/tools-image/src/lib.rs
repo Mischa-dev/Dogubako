@@ -7,6 +7,8 @@
 use dogubako_core::prelude::*;
 
 pub mod ai;
+#[cfg(target_os = "wasi")]
+mod browser_codec;
 pub mod codes;
 pub mod convert;
 pub mod design;

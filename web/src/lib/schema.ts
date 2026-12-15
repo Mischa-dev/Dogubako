@@ -251,9 +251,9 @@ export function fromRunParams(tool: Pick<ToolInfo, 'params'>, params: Record<str
 }
 
 /** Values without file params (for persisting "remembered" params). */
-export function persistableValues(tool: Pick<ToolInfo, 'params'>, values: FormValues): FormValues {
+export function persistableValues(tool: Pick<ToolInfo, 'params'>, values: FormValues, local = false): FormValues {
   const out: FormValues = {};
-  for (const p of tool.params) if (p.type !== 'file' && p.type !== 'secret') out[p.name] = values[p.name];
+  for (const p of tool.params) if (p.type !== 'file' && p.type !== 'secret' && !(local && p.type === 'path')) out[p.name] = values[p.name];
   return out;
 }
 

@@ -87,6 +87,8 @@
 .home-input::placeholder { color: var(--text-3); opacity: .8; }
 .home-input-row:focus-within { border-bottom-color: var(--text); }
 .home-input-row .kbd { margin-bottom: 8px; }
+.home-local-note { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: var(--fs-sm); color: var(--text-2); }
+.home-local-note svg { flex: none; color: var(--text-3); }
 
 .home-section-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 18px; }
 .home-section-title { font-size: var(--fs-md); font-weight: 600; }
