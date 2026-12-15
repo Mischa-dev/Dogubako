@@ -67,6 +67,31 @@ class SourceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'reviewed inputs'):
             sources.verify_recipe('example', {'source': self.src}, review, recipe+b'changed')
 
+    def test_mirror_serves_a_source_its_url_no_longer_has(self):
+        url = 'https://downloads.sourceforge.net/project/exiftool/Image-ExifTool-1.2.tar.gz'
+        seen = []
+        def fake_get(u, timeout=60):
+            seen.append(u)
+            if 'sourceforge' in u:
+                raise sources.urllib.error.HTTPError(u, 404, 'Not Found', {}, None)
+            return self.data
+        with patch.object(sources, 'get', side_effect=fake_get):
+            name, digest, _ = sources.fetch_source('exiftool', '1.2', {**self.src, 'url': url}, self.root)
+        self.assertEqual(seen[1], 'https://cpan.metacpan.org/authors/id/E/EX/EXIFTOOL/Image-ExifTool-1.2.tar.gz')
+        self.assertEqual(digest, self.src['sha256'])
+        self.assertEqual((self.root / name).read_bytes(), self.data)
+
+    def test_mirror_must_match_the_pinned_hash(self):
+        url = 'https://downloads.sourceforge.net/project/exiftool/Image-ExifTool-1.2.tar.gz'
+        def fake_get(u, timeout=60):
+            if 'sourceforge' in u:
+                raise sources.urllib.error.HTTPError(u, 404, 'Not Found', {}, None)
+            return b'something else'
+        with patch.object(sources, 'get', side_effect=fake_get):
+            with self.assertRaisesRegex(RuntimeError, 'checksum mismatch'):
+                sources.fetch_source('exiftool', '1.2', {**self.src, 'url': url}, self.root)
+        self.assertEqual(list(self.root.iterdir()), [])
+
     def test_query_does_not_become_filename(self):
         with patch.object(sources, 'get', return_value=self.data):
             name, _, _ = sources.fetch_source('example', '1.2', {**self.src, 'url': self.src['url']+'?rev=abc'}, self.root)
