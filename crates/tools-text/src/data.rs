@@ -119,42 +119,58 @@ pub fn split_list(s: &str) -> Vec<String> {
         .collect()
 }
 
-/// Guess the delimiter from the first lines.
+/// Guess the delimiter from the first 20 nonblank logical records.
 pub fn sniff_delimiter(text: &str) -> u8 {
-    let sample: Vec<&str> = text
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .take(20)
-        .collect();
+    const DELIMITERS: [u8; 4] = *b",\t;|";
+    const SAMPLE_RECORDS: usize = 20;
+
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut sample = Vec::with_capacity(SAMPLE_RECORDS);
+    let mut counts = [0usize; DELIMITERS.len()];
+    let mut record_start = 0;
+    let mut quoted = false;
+    for (i, byte) in text.bytes().enumerate() {
+        match byte {
+            // Doubled quotes toggle twice with no delimiter or newline between.
+            b'"' => quoted = !quoted,
+            _ if quoted => {}
+            b'\n' => {
+                if !text[record_start..i].trim().is_empty() {
+                    sample.push(counts);
+                    if sample.len() == SAMPLE_RECORDS {
+                        break;
+                    }
+                }
+                counts = [0; DELIMITERS.len()];
+                record_start = i + 1;
+            }
+            b',' => counts[0] += 1,
+            b'\t' => counts[1] += 1,
+            b';' => counts[2] += 1,
+            b'|' => counts[3] += 1,
+            _ => {}
+        }
+    }
+    if sample.len() < SAMPLE_RECORDS && !text[record_start..].trim().is_empty() {
+        sample.push(counts);
+    }
+
+    let Some(first) = sample.first() else {
+        return b',';
+    };
     let mut best = (b',', 0.0f64);
-    for d in *b",\t;|" {
-        let counts: Vec<usize> = sample
-            .iter()
-            .map(|l| count_outside_quotes(l, d as char))
-            .collect();
-        if counts.is_empty() || counts[0] == 0 {
+    for (i, d) in DELIMITERS.into_iter().enumerate() {
+        if first[i] == 0 {
             continue;
         }
         let consistent =
-            counts.iter().filter(|c| **c == counts[0]).count() as f64 / counts.len() as f64;
-        let score = consistent * 10.0 + counts[0] as f64 * 0.01;
+            sample.iter().filter(|row| row[i] == first[i]).count() as f64 / sample.len() as f64;
+        let score = consistent * 10.0 + first[i] as f64 * 0.01;
         if score > best.1 {
             best = (d, score);
         }
     }
     best.0
-}
-
-fn count_outside_quotes(line: &str, d: char) -> usize {
-    let mut q = false;
-    line.chars()
-        .filter(|c| {
-            if *c == '"' {
-                q = !q;
-            }
-            !q && *c == d
-        })
-        .count()
 }
 
 pub fn parse_csv(text: &str, delim: u8, has_header: bool) -> ToolResult<Table> {
@@ -2635,6 +2651,75 @@ mod tests {
                 .code(),
             "invalid_input"
         );
+    }
+
+    #[tokio::test]
+    async fn delimiter_multiline_semicolon() {
+        let h = TestHarness::new(crate::tools());
+        let long_field = (0..22)
+            .map(|i| format!("a{i},\"b{i}\""))
+            .collect::<Vec<_>>()
+            .join("\r\n");
+        let long_csv = format!(
+            "id;note,alias\r\n007;\"{}\"\r\n008;last\r\n",
+            long_field.replace('"', "\"\"")
+        );
+
+        // Decode the output directly, not through the tool's table loader.
+        // Explicit semicolon is the control for both independent fixtures.
+        for (input, field, last) in [
+            (
+                "id;note,alias\r\n007;\"a,b\r\nc,d\r\ne,f\"\r\n",
+                "a,b\r\nc,d\r\ne,f",
+                false,
+            ),
+            (long_csv.as_str(), long_field.as_str(), true),
+        ] {
+            let mut expected = vec![vec!["id", "note,alias"], vec!["007", field]];
+            if last {
+                expected.push(vec!["008", "last"]);
+            }
+            for delimiter in ["semicolon", "auto"] {
+                let out = h
+                    .run(
+                        "data.delimiter",
+                        json!({
+                            "text": input,
+                            "header": "yes",
+                            "delimiter": delimiter,
+                            "output_delimiter": "pipe",
+                            "quote": "necessary",
+                        }),
+                    )
+                    .await
+                    .unwrap();
+                let text = out.text.unwrap();
+                let decoded: Vec<Vec<String>> = csv::ReaderBuilder::new()
+                    .has_headers(false)
+                    .delimiter(b'|')
+                    .from_reader(text.as_bytes())
+                    .records()
+                    .map(|record| record.unwrap().iter().map(str::to_owned).collect())
+                    .collect();
+                assert_eq!(decoded, expected, "input mode: {delimiter}");
+            }
+        }
+    }
+
+    #[test]
+    fn delimiter_sniffing_controls() {
+        for (text, expected) in [
+            ("id,note\n007,\"has;a\tbar|baz\"\n008,last", b','),
+            ("id\tnote\r\n007\t\"has,a;bar|baz\"\r\n008\tlast\r\n", b'\t'),
+            ("\n \r\nid|note\n007|\"has,a;bar\tbaz\"\n008|last\n", b'|'),
+            (
+                "\"id\r\nalt\";note\r\n007;\"first, line\r\nsecond, line\"",
+                b';',
+            ),
+            ("one column\n0007", b','),
+        ] {
+            assert_eq!(super::sniff_delimiter(text), expected, "{text:?}");
+        }
     }
 
     #[tokio::test]
