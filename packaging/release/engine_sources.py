@@ -181,7 +181,7 @@ def main() -> int:
         if not fname:
             missing.append(f)
         index.append(f"| {f} | {b['version']} | {b['license']} | {', '.join(b['engines'])} | {fname} | {digest} | {note} |")
-        print(f"{'ok  ' if fname else 'MISS'} {f} {b['version']}")
+        print(f"{'ok  ' if fname else 'MISS'} {f} {b['version']}" + ("" if fname else f": {note}"))
 
     # whisper.cpp is MIT, Real-ESRGAN BSD: no source obligation, listed for completeness.
     for eid in ("whisper", "realesrgan"):
