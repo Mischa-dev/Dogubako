@@ -159,7 +159,8 @@
     }
   }
 
-  /* ------------------------------------------------ the box opens when the download card arrives */
+  /* ------------------------------------------------ the box opens when the download card arrives, then shuts
+   * again: a lid left open reads as a broken logo (issue #116). Hovering the card still opens it. */
   const dl = $('#dlCard');
-  if (dl && !still) new IntersectionObserver((es, o) => { for (const e of es) if (e.isIntersecting) { setTimeout(() => dl.classList.add('open'), 350); o.disconnect(); } }, { threshold: 0.5 }).observe(dl);
+  if (dl && !still) new IntersectionObserver((es, o) => { for (const e of es) if (e.isIntersecting) { setTimeout(() => dl.classList.add('open'), 350); setTimeout(() => dl.classList.remove('open'), 1950); o.disconnect(); } }, { threshold: 0.5 }).observe(dl);
 })();
