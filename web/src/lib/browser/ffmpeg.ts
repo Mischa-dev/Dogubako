@@ -1,6 +1,7 @@
 import createCore, { type CoreFS, type MediaCore } from '@ffmpeg/core';
 import wasmUrl from '@ffmpeg/core/wasm?url';
 import { Directory, File as WasiFile, type PreopenDirectory } from '@bjorn3/browser_wasi_shim';
+import { fetchAsset } from './fetchAsset';
 
 interface Mounts {
   job: PreopenDirectory;
@@ -129,7 +130,5 @@ export function mediaCommand(core: MediaCore, mounts: Mounts) {
 }
 
 export async function loadMediaCommand(mounts: Mounts) {
-  const response = await fetch(wasmUrl);
-  if (!response.ok) throw new Error('Could not load the bundled media engine (' + response.status + ').');
-  return mediaCommand(await createCore({ wasmBinary: await response.arrayBuffer() }), mounts);
+  return mediaCommand(await createCore({ wasmBinary: await fetchAsset(wasmUrl, 'media engine') }), mounts);
 }

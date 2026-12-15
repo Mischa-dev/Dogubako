@@ -4,12 +4,13 @@ import { popplerPlugin } from './scripts/popplerPlugin';
 import { browserLicensePlugin } from './scripts/browserLicensePlugin';
 import { offlinePlugin } from './scripts/offlinePlugin';
 import { browserShellPlugin } from './scripts/browserShellPlugin';
+import { splitAssetsPlugin } from './scripts/splitAssetsPlugin';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const target = (globalThis as any).process?.env?.DOGUBAKO_API ?? 'http://127.0.0.1:8420';
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), popplerPlugin(), browserLicensePlugin(), browserShellPlugin(), offlinePlugin()],
+  plugins: [react(), popplerPlugin(), browserLicensePlugin(), browserShellPlugin(), splitAssetsPlugin(), offlinePlugin()],
   base: './',
   worker: { format: 'es', plugins: () => [popplerPlugin()] },
   build: {

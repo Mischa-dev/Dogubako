@@ -3,6 +3,7 @@
 // package's engine factory with a Vite asset URL so it works on static hosts.
 import { createPandocInstance } from '../../../node_modules/pandoc-wasm/src/core.js';
 import wasmUrl from '../../../node_modules/pandoc-wasm/src/pandoc.wasm?url';
+import { fetchAsset } from './fetchAsset';
 import { invalid, type BrowserHandler, type BrowserResult } from './types';
 
 const readers: Record<string, string[]> = {
@@ -56,9 +57,7 @@ export const convertMarkup: BrowserHandler = async (p, ctx) => {
     documents.push({ name: file.name, reader, file });
   }
   if (!documents.length) invalid('input', 'Provide input files or paste text');
-  const response = await fetch(wasmUrl);
-  if (!response.ok) throw new Error(`Could not load the bundled Pandoc engine (HTTP ${response.status})`);
-  const engine = await createPandocInstance(await response.arrayBuffer());
+  const engine = await createPandocInstance(await fetchAsset(wasmUrl, 'Pandoc engine'));
   const binary = ['docx', 'odt', 'epub'].includes(to);
   const artifacts = [];
   const warnings: string[] = [];
