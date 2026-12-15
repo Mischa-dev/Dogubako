@@ -53,8 +53,11 @@ Plan for an image of about 1.5 GB (about 2 GB with LibreOffice), plus room for
 uploads. The first build compiles Dogubako from source and can take a long time on a
 small machine; let it finish.
 
-There is no public prebuilt image yet. Do not try to pull one. Build from source
-with Compose as below. When a prebuilt image is published, this page will name it.
+For a **fresh Linux x86-64 install with rootful Docker Compose v2**, the
+[public standard image](https://github.com/Mischa-dev/Dogubako/pkgs/container/dogubako)
+avoids compiling from source. Use the published-image path in step 5 only when
+the person does not need custom engine build options. For ARM64, Podman, or
+custom engines, use the source-build path.
 
 ## 2. Get the code
 
@@ -117,13 +120,38 @@ Other settings (`DOGUBAKO_PUBLIC_URL`, `DOGUBAKO_SECURE_COOKIES`, quotas, upload
 limits, concurrency) are set in the `environment:` block of `docker-compose.yml`,
 not in `.env`.
 
-## 5. Build and start
+## 5. Start the server
+
+**Published image (fresh Linux x86-64 rootful Docker only).** After completing
+step 3, add the following to the checkout's `.env` (create the file if needed;
+preserve any existing settings). Do not use this older image with data from
+a newer build.
+
+```dotenv
+DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.2
+```
+
+Use the Compose file that supports `DOGUBAKO_IMAGE`. Confirm
+`docker compose config --images dogubako` prints the pinned GHCR tag above
+before starting. If it still prints `dogubako:latest`, the checkout does not
+support that setting (or it is overridden); do not run the no-build command
+until the image selection is correct.
+
+```sh
+docker compose up --wait --wait-timeout 120 --no-build --pull always dogubako
+```
+
+Keep the image pin in `.env` and pass `--no-build` on later Compose commands
+that recreate the service, including optional integrations in this guide.
+
+**Source build (ARM64, Podman, or custom engines).** Leave `DOGUBAKO_IMAGE`
+unset and run:
 
 ```sh
 docker compose up -d --build
 ```
 
-Check, once the build has finished:
+Check, once the service is healthy:
 
 ```sh
 docker compose ps                                  # dogubako is "running", later "healthy"

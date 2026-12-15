@@ -104,7 +104,7 @@ docker compose logs dogubako | grep "Setup token"     # first-run token
 open http://localhost:8420
 ```
 
-LAN, Tailscale, reverse proxies, configuration and native installs: [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
+Already have Docker on a Linux x86-64 host? Use the [published image without building](docs/SELF_HOSTING.md#use-the-published-image-linux-x86-64). LAN, Tailscale, configuration and native installs: [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
 ### For AI agents (MCP)
 
