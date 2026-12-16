@@ -15,13 +15,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![
-        archive_list(),
-        archive_extract(),
-        archive_create(),
-        compress(),
-        decompress(),
-    ]
+    vec![archive_extract(), archive_create()]
 }
 
 const ARCHIVE_ACCEPT: &[&str] = &[
@@ -30,24 +24,9 @@ const ARCHIVE_ACCEPT: &[&str] = &[
     ".lzma",
 ];
 
-fn archive_param() -> ParamSpec {
-    ParamSpec::file("input")
-        .label("Archive")
-        .accept(ARCHIVE_ACCEPT)
-        .required()
-        .primary()
-}
-
-fn archive_list() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("files.archive_list", "List Archive Contents", Category::Files)
-        .describe("Show what is inside a zip, tar, 7z or rar archive (sizes, compression ratios, dates) and flag suspicious entries")
-        .keywords(&["zip", "tar", "7z", "rar", "contents", "list", "inspect", "archive", "unzip -l"])
-        .param(archive_param())
-        .param(ParamSpec::secret("password").label("Password").describe("For encrypted 7z/rar archives (zip listings do not need it)").advanced())
-        .output(OutputKind::Data)
-        .progress()
-        .timeout(1800);
-    async_tool(spec, |ctx, p| async move {
+/// What is inside an archive (`files.archive_extract` with `list_only`).
+async fn list_archive(ctx: ToolContext, p: Params) -> ToolResult<ToolOutput> {
+    {
         let f = p.file("input")?.clone();
         let path = f.path.clone();
         let fmt = formats::detect(&path)?;
@@ -160,14 +139,23 @@ fn archive_list() -> Arc<dyn Tool> {
             ));
         }
         Ok(o)
-    })
+    }
 }
 
 fn archive_extract() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("files.archive_extract", "Extract Archive", Category::Files)
-        .describe("Safely unpack zip, tar(.gz/.bz2/.xz/.zst), gz/bz2/xz/zst, 7z and rar archives; path traversal, links and decompression bombs are blocked")
-        .keywords(&["unzip", "extract", "untar", "decompress", "unpack", "7z", "rar", "tar.gz", "tgz", "archive"])
-        .param(archive_param())
+        .describe("Safely unpack zip, tar(.gz/.bz2/.xz/.zst), 7z and rar archives or list what is inside them (sizes, ratios, dates, suspicious entries), and decompress .gz/.zst/.xz/.bz2/.br files; path traversal, links and decompression bombs are blocked")
+        .keywords(&["unzip", "extract", "untar", "decompress", "unpack", "7z", "rar", "tar.gz", "tgz", "archive", "contents", "list", "inspect", "unzip -l", "gunzip", "unzstd", "unxz", "bunzip2", "brotli", "gz", "zst"])
+        .param(
+            ParamSpec::files("input")
+                .label("Archive")
+                .describe("One archive, or several compressed files (.gz, .zst, .xz, .bz2, .br)")
+                .accept(&[ARCHIVE_ACCEPT, &[".br", ".zstd", ".gzip"]].concat())
+                .required()
+                .primary(),
+        )
+        .param(ParamSpec::boolean("list_only").label("Only list the contents"))
+        .param(ParamSpec::boolean("decompress_only").label("Only decompress").describe("Remove just the compression layer: a .tar.gz becomes a .tar").advanced())
         .param(
             ParamSpec::choice("output", &[("auto", "Automatic"), ("files", "Individual files"), ("zip", "One zip (keeps folders)")])
                 .describe("Automatic returns individual files for up to 50 files, otherwise a single zip")
@@ -181,6 +169,36 @@ fn archive_extract() -> Arc<dyn Tool> {
     async_tool(spec, |ctx, p| async move {
         const AUTO_FILES: usize = 50;
         const MAX_FILES: usize = 1000;
+        let inputs = p.files("input");
+        let stream = |f: &InputFile| -> ToolResult<bool> {
+            Ok(f.extension() == "br"
+                && formats::comp_from_magic(&read_prefix(&f.path, 16)?).is_none()
+                || matches!(formats::detect(&f.path), Ok(Format::Single(_))))
+        };
+        if p.bool("decompress_only") && !p.bool("list_only") {
+            let c = ctx.clone();
+            return ctx.blocking(move || decompress_files(&c, &p)).await;
+        }
+        if inputs.len() > 1 || (inputs.len() == 1 && f_is_br(&inputs[0])?) {
+            if p.bool("list_only")
+                || !inputs
+                    .iter()
+                    .map(stream)
+                    .collect::<ToolResult<Vec<_>>>()?
+                    .iter()
+                    .all(|s| *s)
+            {
+                return Err(ToolError::invalid(
+                    "input",
+                    "choose one archive, or only single compressed files (.gz, .zst, .xz, .bz2, .br)",
+                ));
+            }
+            let c = ctx.clone();
+            return ctx.blocking(move || decompress_files(&c, &p)).await;
+        }
+        if p.bool("list_only") {
+            return list_archive(ctx, p).await;
+        }
         let f = p.file("input")?.clone();
         let fmt = formats::detect(&f.path)?;
         let mut max_bytes = ctx.limits().max_extract_bytes;
@@ -372,22 +390,35 @@ fn check_level(
 }
 
 fn archive_create() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("files.archive_create", "Create Archive", Category::Files)
-        .describe("Pack files into a zip (optionally AES-encrypted), tar, tar.gz, tar.bz2, tar.xz, tar.zst or 7z archive")
-        .keywords(&["zip", "compress", "tar", "tar.gz", "tgz", "7z", "archive", "pack", "bundle"])
+    let spec = ToolSpec::new("files.archive_create", "Create Archive / Compress", Category::Files)
+        .describe("Pack files into a zip (optionally AES-encrypted), tar, tar.gz, tar.bz2, tar.xz, tar.zst or 7z archive, or compress each file on its own with gzip, Zstandard, xz, bzip2 or Brotli")
+        .keywords(&["zip", "compress", "tar", "tar.gz", "tgz", "7z", "archive", "pack", "bundle", "gzip", "gz", "zstd", "xz", "bzip2", "brotli", "shrink"])
         .param(ParamSpec::files("input").label("Files").required().primary())
         .param(
-            ParamSpec::choice("format", &[("zip", "ZIP"), ("tar.gz", "tar.gz"), ("tar.xz", "tar.xz"), ("tar.zst", "tar.zst"), ("tar.bz2", "tar.bz2"), ("tar", "tar (uncompressed)"), ("7z", "7z")])
+            ParamSpec::choice("format", &[("zip", "ZIP"), ("tar.gz", "tar.gz"), ("tar.xz", "tar.xz"), ("tar.zst", "tar.zst"), ("tar.bz2", "tar.bz2"), ("tar", "tar (uncompressed)"), ("7z", "7z"), ("gzip", "Each file: gzip (.gz)"), ("zstd", "Each file: Zstandard (.zst)"), ("xz", "Each file: xz (.xz)"), ("bzip2", "Each file: bzip2 (.bz2)"), ("brotli", "Each file: Brotli (.br)")])
                 .default_str("zip"),
         )
         .param(ParamSpec::choice("zip_method", &[("deflate", "Deflate (compatible)"), ("zstd", "Zstandard"), ("bzip2", "bzip2"), ("store", "Store (no compression)")]).default_str("deflate").show_if("format", &["zip"]).advanced())
-        .param(ParamSpec::integer("level").label("Compression level").describe("Higher is smaller but slower; zip 0 = store, zip deflate/bzip2 1-9, zip zstd 1-22, tar.gz/tar.bz2/tar.xz 1-9, tar.zst 1-22, 7z 0-9 (empty = default)").range(0.0, 22.0).advanced())
-        .param(ParamSpec::secret("password").label("Password").describe("Encrypt the zip (AES-256) or 7z archive").advanced())
+        .param(ParamSpec::integer("level").label("Compression level").describe("Higher is smaller but slower; zip 0 = store, zip deflate/bzip2 1-9, zip zstd 1-22, tar.gz/tar.bz2/tar.xz 1-9, tar.zst 1-22, 7z 0-9, gzip/bzip2/xz 1-9, zstd 1-22, brotli 0-11 (empty = default)").range(0.0, 22.0).advanced())
+        .param(ParamSpec::secret("password").label("Password").describe("Encrypt the zip (AES-256) or 7z archive").show_if("format", &["zip", "7z"]).advanced())
         .param(ParamSpec::text("name").label("Archive name").default_str("archive"))
         .output(OutputKind::Files)
         .progress()
         .timeout(6 * 3600);
     async_tool(spec, |ctx, p| async move {
+        if STREAM_FORMATS
+            .iter()
+            .any(|f| f.0 == p.str_or("format", "zip"))
+        {
+            if p.opt_str("password").is_some() {
+                return Err(ToolError::invalid(
+                    "password",
+                    "only zip and 7z archives can be encrypted; choose one of those formats or clear the password",
+                ));
+            }
+            let c = ctx.clone();
+            return ctx.blocking(move || compress_each(&c, &p)).await;
+        }
         let files: Vec<InputFile> = p.files("input").to_vec();
         let format = p.str_or("format", "zip").to_string();
         let method = p.str_or("zip_method", "deflate").to_string();
@@ -541,30 +572,10 @@ const STREAM_FORMATS: &[(&str, &str)] = &[
     ("brotli", "Brotli (.br)"),
 ];
 
-fn compress() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("files.compress", "Compress File", Category::Files)
-        .describe("Compress individual files with gzip, Zstandard, xz, bzip2 or Brotli")
-        .keywords(&[
-            "gzip", "gz", "zstd", "xz", "bzip2", "brotli", "compress", "shrink",
-        ])
-        .param(
-            ParamSpec::files("input")
-                .label("Files")
-                .required()
-                .primary(),
-        )
-        .param(ParamSpec::choice("format", STREAM_FORMATS).default_str("gzip"))
-        .param(
-            ParamSpec::integer("level")
-                .label("Level")
-                .describe("gzip/bzip2/xz 1-9, zstd 1-22, brotli 0-11 (empty = default)")
-                .range(0.0, 22.0)
-                .advanced(),
-        )
-        .output(OutputKind::Files)
-        .progress()
-        .timeout(6 * 3600);
-    sync_tool(spec, |ctx, p| {
+/// Compress each file on its own (`files.archive_create` with a gzip,
+/// zstd, xz, bzip2 or brotli format).
+fn compress_each(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
+    {
         let files = p.files("input");
         let fmt = p.str_or("format", "gzip");
         let level = match fmt {
@@ -635,74 +646,111 @@ fn compress() -> Arc<dyn Tool> {
         }
         Ok(ToolOutput::files(arts)
             .with_data(json!({"table": table(&["File", "Original", "Compressed", "Ratio"], rows)})))
-    })
+    }
 }
 
-fn decompress() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("files.decompress", "Decompress File", Category::Files)
-        .describe("Decompress .gz, .zst, .xz, .bz2 and .br files (detected by content), with decompression-bomb protection")
-        .keywords(&["gunzip", "unzstd", "unxz", "bunzip2", "brotli", "decompress", "gz", "zst"])
-        .param(ParamSpec::files("input").label("Compressed files").accept(&[".gz", ".zst", ".xz", ".bz2", ".br", ".tgz", ".zstd", ".lzma", ".gzip"]).required().primary())
-        .output(OutputKind::Files)
-        .progress()
-        .timeout(6 * 3600);
-    sync_tool(spec, |ctx, p| {
-        let files = p.files("input");
-        let limit = ctx.limits().max_extract_bytes;
-        let mut arts = vec![];
-        for (i, f) in files.iter().enumerate() {
-            ctx.check_cancelled()?;
-            ctx.progress(i as f32 / files.len() as f32, f.name.clone());
-            let head = read_prefix(&f.path, 16)?;
-            let file = std::fs::File::open(&f.path)?;
-            let (reader, name): (Box<dyn Read>, String) = match formats::comp_from_magic(&head) {
-                Some(c) => (formats::decoder(c, file)?, formats::single_name(&f.name, c)),
-                None if f.extension() == "br" => (
-                    Box::new(brotli::Decompressor::new(file, 64 * 1024)),
-                    f.name[..f.name.len() - 3].to_string(),
-                ),
-                None => {
-                    return Err(ToolError::invalid(
-                        "input",
-                        format!("{}: not a gzip, zstd, xz, bzip2 or brotli file", f.name),
-                    ))
-                }
-            };
-            let out = ctx.output_path(&name);
-            let mut w = std::io::BufWriter::new(std::fs::File::create(&out)?);
-            let mut r = LimitedReader {
-                inner: reader,
-                limit,
-                read: 0,
-            };
-            let mut buf = vec![0u8; 256 * 1024];
-            loop {
-                let n = match r.read(&mut buf) {
-                    Ok(n) => n,
-                    Err(e) => {
-                        drop(w);
-                        let _ = std::fs::remove_file(&out);
-                        return Err(if r.read > limit {
-                            ToolError::limit(format!("{}: decompressed data exceeds the limit of {} (possible decompression bomb)", f.name, human_size(limit)))
-                        } else {
-                            ToolError::invalid("input", format!("{}: corrupt data: {e}", f.name))
-                        });
-                    }
-                };
-                if n == 0 {
-                    break;
-                }
-                w.write_all(&buf[..n])?;
-                if r.read % (64 << 20) < n as u64 {
-                    ctx.check_cancelled()?;
-                }
+/// A Brotli file (it has no magic bytes; only its extension tells).
+fn f_is_br(f: &InputFile) -> ToolResult<bool> {
+    Ok(f.extension() == "br" && formats::comp_from_magic(&read_prefix(&f.path, 16)?).is_none())
+}
+
+/// Decompress single-stream files (gz/zst/xz/bz2/br), with decompression-bomb
+/// protection.
+fn decompress_files(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
+    let files = p.files("input");
+    // One budget for the whole run: the instance limit, lowered by the
+    // caller's maximum.
+    let mut limit = ctx.limits().max_extract_bytes;
+    if let Some(mb) = p.opt_int("max_size_mb") {
+        limit = limit.min((mb.max(1) as u64).saturating_mul(1 << 20));
+    }
+    let mut used: u64 = 0;
+    let mut outs = vec![];
+    for (i, f) in files.iter().enumerate() {
+        ctx.check_cancelled()?;
+        ctx.progress(i as f32 / files.len() as f32, f.name.clone());
+        let head = read_prefix(&f.path, 16)?;
+        let file = std::fs::File::open(&f.path)?;
+        let (reader, name): (Box<dyn Read>, String) = match formats::comp_from_magic(&head) {
+            Some(c) => (formats::decoder(c, file)?, formats::single_name(&f.name, c)),
+            None if f.extension() == "br" => (
+                Box::new(brotli::Decompressor::new(file, 64 * 1024)),
+                f.name[..f.name.len() - 3].to_string(),
+            ),
+            None => {
+                return Err(ToolError::invalid(
+                    "input",
+                    format!("{}: not a gzip, zstd, xz, bzip2 or brotli file", f.name),
+                ))
             }
-            w.flush()?;
-            drop(w);
-            arts.push(ctx.artifact(&out)?);
+        };
+        let out = ctx.output_path(&name);
+        let mut w = std::io::BufWriter::new(std::fs::File::create(&out)?);
+        let remaining = limit.saturating_sub(used);
+        let mut r = LimitedReader {
+            inner: reader,
+            limit: remaining,
+            read: 0,
+        };
+        let mut buf = vec![0u8; 256 * 1024];
+        loop {
+            let n = match r.read(&mut buf) {
+                Ok(n) => n,
+                Err(e) => {
+                    drop(w);
+                    let _ = std::fs::remove_file(&out);
+                    return Err(if r.read > remaining {
+                        ToolError::limit(format!("{}: decompressed data exceeds the limit of {} (possible decompression bomb)", f.name, human_size(limit)))
+                    } else {
+                        ToolError::invalid("input", format!("{}: corrupt data: {e}", f.name))
+                    });
+                }
+            };
+            if n == 0 {
+                break;
+            }
+            w.write_all(&buf[..n])?;
+            if r.read % (64 << 20) < n as u64 {
+                ctx.check_cancelled()?;
+            }
         }
-        Ok(ToolOutput::files(arts))
-    })
+        w.flush()?;
+        drop(w);
+        used += r.read;
+        // The allocated path's name: output_path made it unique.
+        let name = out
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or(name);
+        outs.push((out, name));
+    }
+    if p.str_or("output", "auto") == "zip" {
+        ctx.progress(0.9, "Preparing output");
+        let stem = files
+            .first()
+            .and_then(|f| f.name.split('.').next().filter(|s| !s.is_empty()))
+            .unwrap_or("extracted")
+            .to_string();
+        let zip_path = ctx.output_path(&format!("{stem}-extracted.zip"));
+        let mut w = zip::ZipWriter::new(std::io::BufWriter::new(std::fs::File::create(&zip_path)?));
+        for (out, name) in &outs {
+            ctx.check_cancelled()?;
+            let size = std::fs::metadata(out)?.len();
+            let opts = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated)
+                .large_file(size >= u32::MAX as u64);
+            w.start_file(name.clone(), opts).ctx("writing zip")?;
+            std::io::copy(&mut std::fs::File::open(out)?, &mut w)?;
+            let _ = std::fs::remove_file(out);
+        }
+        w.finish().ctx("writing zip")?.flush()?;
+        return Ok(ToolOutput::files(vec![ctx.artifact(&zip_path)?]));
+    }
+    let arts = outs
+        .iter()
+        .map(|(out, _)| ctx.artifact(out))
+        .collect::<ToolResult<Vec<_>>>()?;
+    Ok(ToolOutput::files(arts))
 }
 
 #[cfg(not(target_os = "wasi"))]

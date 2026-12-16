@@ -5,7 +5,7 @@ use dogubako_core::prelude::*;
 mod crypto;
 mod encoders;
 pub(crate) mod formatters;
-mod misc;
+pub(crate) mod misc;
 pub mod query;
 mod regex_tool;
 pub(crate) mod time;

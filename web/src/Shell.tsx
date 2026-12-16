@@ -5,13 +5,14 @@ import { CommandPalette } from './components/CommandPalette';
 import { ToolsMenu } from './components/ToolsMenu';
 import { DropOverlay } from './components/DropOverlay';
 import { href, navigate, useRoute } from './lib/router';
-import { favorites as favStore, homeLayout, sidebarCollapsed, useStore } from './lib/store';
+import { favorites as favStore, homeLayout, pendingParams, sidebarCollapsed, useStore } from './lib/store';
 import { useApp } from './lib/app';
 import { LogoMark } from './components/Logo';
 import { Kbd, Spinner, cx, modKey } from './components/ui';
 import { HomePage } from './pages/Home';
 import { CategoryPage, FavoritesPage, RecentPage } from './pages/Lists';
 import { NotFound } from './pages/NotFound';
+import { retiredTool } from './lib/toolAliases';
 
 const ToolPage = lazy(() => import('./tools/ToolPage'));
 const IntentPage = lazy(() => import('./pages/Intent'));
@@ -109,12 +110,20 @@ export function Shell() {
   }, [route.path]);
 
   const [p0, p1] = route.parts;
+  // An old tool link opens the tool that replaced it, set up as the old one was.
+  const retired = p0 === 'tool' && p1 ? retiredTool(p1) : undefined;
+  useEffect(() => {
+    if (!retired) return;
+    pendingParams.value = { toolId: retired.id, params: retired.preset };
+    const q = route.query.toString();
+    navigate(`/tool/${retired.id}${q ? `?${q}` : ''}`, { replace: true });
+  }, [retired, route.query]);
   let page: React.ReactNode;
   switch (p0) {
     case undefined: page = <HomePage onSearch={openPalette} />; break;
     case 'open': page = <IntentPage key={route.query.get('v') ?? ''} />; break;
     case 'do': page = backend.mode === 'browser' ? <NotFound /> : <DoPage key={route.query.get('t') ?? ''} request={route.query.get('q') ?? ''} withFiles={route.query.get('files') === '1'} runKey={route.query.get('t') ?? ''} />; break;
-    case 'tool': page = <ToolPage key={p1} toolId={p1} />; break;
+    case 'tool': page = retired ? null : <ToolPage key={p1} toolId={p1} />; break;
     case 'category': page = <CategoryPage key={p1} categoryId={p1} />; break;
     case 'favorites': page = <FavoritesPage />; break;
     case 'recent': page = <RecentPage />; break;

@@ -874,5 +874,5 @@ fn registry_specs_are_valid() {
         );
         assert!(!sp.description.is_empty(), "{}", sp.id);
     }
-    assert!(tools.len() >= 43, "{}", tools.len());
+    assert!(tools.len() >= 38, "{}", tools.len());
 }

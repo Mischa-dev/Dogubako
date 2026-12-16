@@ -44,12 +44,20 @@ struct LocalBackend {
     files: Arc<Mutex<HashMap<String, (FileView, PathBuf)>>>,
 }
 
-fn matches(p: &str, spec: &ToolSpec) -> bool {
-    p == "*"
-        || p.strip_suffix(".*")
-            .map(|pre| spec.id.starts_with(&format!("{pre}.")))
-            .unwrap_or(false)
-        || p == spec.id
+/// Whether rule `p` names `spec`, by its own id or by a retired id it
+/// replaced (`dev.*` still covers `files.hash`). Allow rules skip narrower
+/// retired views; deny rules follow every one.
+fn matches(p: &str, spec: &ToolSpec, deny: bool) -> bool {
+    let names = |id: &str| {
+        p == "*"
+            || p.strip_suffix(".*")
+                .is_some_and(|pre| id.starts_with(&format!("{pre}.")))
+            || p == id
+    };
+    names(&spec.id)
+        || dogubako_core::aliases::retired_for(&spec.id)
+            .filter(|old| deny || !dogubako_core::aliases::narrows(old))
+            .any(|old| names(old) || dogubako_core::aliases::mcp_name(old) == p)
 }
 
 impl LocalBackend {
@@ -71,9 +79,22 @@ impl LocalBackend {
         })
     }
     fn permitted(&self, spec: &ToolSpec) -> bool {
+        self.permitted_via(spec, &spec.id)
+    }
+
+    /// A grant for a narrower retired id admits calls by that id, which run
+    /// only its own operation (see `aliases::narrow_grant`).
+    fn permitted_via(&self, spec: &ToolSpec, requested: &str) -> bool {
+        let granted = |s: &ToolSpec| self.allow.iter().any(|p| matches(p, s, false));
+        let allowed = granted(spec)
+            || dogubako_core::aliases::narrow_grant(requested, &spec.id).is_some_and(|old| {
+                let mut narrow = spec.clone();
+                narrow.id = old.to_string();
+                granted(&narrow)
+            });
         (self.dev || self.can_author() || !spec.dev)
-            && self.allow.iter().any(|p| matches(p, spec))
-            && !self.deny.iter().any(|p| matches(p, spec))
+            && allowed
+            && !self.deny.iter().any(|p| matches(p, spec, true))
             && self.permissions.missing(&spec.permissions).is_empty()
     }
 }
@@ -201,7 +222,7 @@ impl McpBackend for LocalBackend {
     ) -> Result<JobView, ToolError> {
         let tool = self.engine.find(tool_id)?;
         let spec = tool.spec().clone();
-        if !self.permitted(&spec) {
+        if !self.permitted_via(&spec, tool_id) {
             return Err(ToolError::denied(format!(
                 "'{}' is not permitted for this MCP server",
                 spec.id
@@ -234,6 +255,7 @@ impl McpBackend for LocalBackend {
         let files = self.files.clone();
         let allow = self.allow.clone();
         let deny = self.deny.clone();
+        let requested = tool_id.to_string();
         let tx2 = tx.clone();
         tokio::spawn(async move {
             let txp = tx2.clone();
@@ -256,7 +278,14 @@ impl McpBackend for LocalBackend {
                 files: files.clone(),
             };
             let authorize = move |s: &ToolSpec| {
-                allow.iter().any(|p| matches(p, s)) && !deny.iter().any(|p| matches(p, s))
+                let granted = |s: &ToolSpec| allow.iter().any(|p| matches(p, s, false));
+                (granted(s)
+                    || dogubako_core::aliases::narrow_grant(&requested, &s.id).is_some_and(|old| {
+                        let mut narrow = s.clone();
+                        narrow.id = old.to_string();
+                        granted(&narrow)
+                    }))
+                    && !deny.iter().any(|p| matches(p, s, true))
             };
             let res = engine
                 .run_tool(

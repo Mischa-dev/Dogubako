@@ -12,18 +12,25 @@ use sysinfo::{
 };
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
+    vec![processes(), diagnostics()]
+}
+
+/// The views of `system.overview`, by its `section` values.
+pub fn sections() -> Vec<(&'static str, &'static str, Arc<dyn Tool>)> {
     vec![
-        overview(),
-        cpu(),
-        memory(),
-        disks(),
-        hardware(),
-        os(),
-        network_interfaces(),
-        processes(),
-        uptime(),
-        temperatures(),
-        diagnostics(),
+        ("overview", "Overview", overview()),
+        ("cpu", "CPU", cpu()),
+        ("memory", "Memory", memory()),
+        ("disks", "Disks & storage", disks()),
+        ("hardware", "Hardware", hardware()),
+        ("os", "Operating system", os()),
+        (
+            "network_interfaces",
+            "Network interfaces",
+            network_interfaces(),
+        ),
+        ("uptime", "Uptime", uptime()),
+        ("temperatures", "Temperatures", temperatures()),
     ]
 }
 

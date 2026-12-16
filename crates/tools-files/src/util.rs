@@ -178,79 +178,106 @@ pub fn table(columns: &[&str], rows: Vec<Value>) -> Value {
 pub const ALGOS: &[(&str, &str)] = &[
     ("md5", "MD5"),
     ("sha1", "SHA-1"),
+    ("sha224", "SHA-224"),
     ("sha256", "SHA-256"),
+    ("sha384", "SHA-384"),
     ("sha512", "SHA-512"),
+    ("sha512_256", "SHA-512/256"),
+    ("sha3-224", "SHA3-224"),
     ("sha3-256", "SHA3-256"),
+    ("sha3-384", "SHA3-384"),
+    ("sha3-512", "SHA3-512"),
+    ("keccak256", "Keccak-256 (Ethereum)"),
+    ("blake2b", "BLAKE2b-512"),
+    ("blake2s", "BLAKE2s-256"),
     ("blake3", "BLAKE3"),
     ("crc32", "CRC32"),
     ("xxh3", "XXH3-64"),
 ];
 
-pub enum Hasher {
-    Md5(md5::Md5),
-    Sha1(sha1::Sha1),
-    Sha256(sha2::Sha256),
-    Sha512(Box<sha2::Sha512>),
-    Sha3(Box<sha3::Sha3_256>),
+/// A running digest; [`Hasher::finish`] gives its bytes (CRC32 and XXH3
+/// big-endian, as their hex is usually written).
+pub struct Hasher(Inner);
+
+enum Inner {
+    Digest(Box<dyn sha2::digest::DynDigest + Send>),
     Blake3(Box<blake3::Hasher>),
     Crc32(crc32fast::Hasher),
     Xxh3(Box<xxhash_rust::xxh3::Xxh3>),
 }
 
 impl Hasher {
+    /// `algo` is an [`ALGOS`] id (`sha3_256` is accepted for `sha3-256`).
     pub fn new(algo: &str) -> Option<Hasher> {
         use sha2::Digest;
-        Some(match algo {
-            "md5" => Hasher::Md5(md5::Md5::new()),
-            "sha1" => Hasher::Sha1(sha1::Sha1::new()),
-            "sha256" => Hasher::Sha256(sha2::Sha256::new()),
-            "sha512" => Hasher::Sha512(Box::new(sha2::Sha512::new())),
-            "sha3-256" => Hasher::Sha3(Box::new(sha3::Sha3_256::new())),
-            "blake3" => Hasher::Blake3(Box::new(blake3::Hasher::new())),
-            "crc32" => Hasher::Crc32(crc32fast::Hasher::new()),
-            "xxh3" => Hasher::Xxh3(Box::new(xxhash_rust::xxh3::Xxh3::new())),
-            _ => return None,
-        })
+        fn d<D: sha2::digest::DynDigest + Send + 'static>(h: D) -> Inner {
+            Inner::Digest(Box::new(h))
+        }
+        Some(Hasher(
+            match algo.to_lowercase().replace(['_', '/'], "-").as_str() {
+                "md5" => d(md5::Md5::new()),
+                "sha1" => d(sha1::Sha1::new()),
+                "sha224" => d(sha2::Sha224::new()),
+                "sha256" => d(sha2::Sha256::new()),
+                "sha384" => d(sha2::Sha384::new()),
+                "sha512" => d(sha2::Sha512::new()),
+                "sha512-256" => d(sha2::Sha512_256::new()),
+                "sha3-224" => d(sha3::Sha3_224::new()),
+                "sha3-256" => d(sha3::Sha3_256::new()),
+                "sha3-384" => d(sha3::Sha3_384::new()),
+                "sha3-512" => d(sha3::Sha3_512::new()),
+                "keccak256" => d(sha3::Keccak256::new()),
+                "blake2b" => d(blake2::Blake2b512::new()),
+                "blake2s" => d(blake2::Blake2s256::new()),
+                "blake3" => Inner::Blake3(Box::new(blake3::Hasher::new())),
+                "crc32" => Inner::Crc32(crc32fast::Hasher::new()),
+                "xxh3" => Inner::Xxh3(Box::new(xxhash_rust::xxh3::Xxh3::new())),
+                _ => return None,
+            },
+        ))
     }
 
     pub fn update(&mut self, b: &[u8]) {
-        use sha2::Digest;
-        match self {
-            Hasher::Md5(h) => h.update(b),
-            Hasher::Sha1(h) => h.update(b),
-            Hasher::Sha256(h) => h.update(b),
-            Hasher::Sha512(h) => h.update(b),
-            Hasher::Sha3(h) => h.update(b),
-            Hasher::Blake3(h) => {
+        match &mut self.0 {
+            Inner::Digest(h) => h.update(b),
+            Inner::Blake3(h) => {
                 h.update(b);
             }
-            Hasher::Crc32(h) => h.update(b),
-            Hasher::Xxh3(h) => h.update(b),
+            Inner::Crc32(h) => h.update(b),
+            Inner::Xxh3(h) => h.update(b),
         }
     }
 
-    pub fn hex(self) -> String {
-        use sha2::Digest;
-        match self {
-            Hasher::Md5(h) => hex::encode(h.finalize()),
-            Hasher::Sha1(h) => hex::encode(h.finalize()),
-            Hasher::Sha256(h) => hex::encode(h.finalize()),
-            Hasher::Sha512(h) => hex::encode(h.finalize()),
-            Hasher::Sha3(h) => hex::encode(h.finalize()),
-            Hasher::Blake3(h) => h.finalize().to_hex().to_string(),
-            Hasher::Crc32(h) => format!("{:08x}", h.finalize()),
-            Hasher::Xxh3(h) => format!("{:016x}", h.digest()),
+    pub fn finish(self) -> Vec<u8> {
+        match self.0 {
+            Inner::Digest(h) => h.finalize().to_vec(),
+            Inner::Blake3(h) => h.finalize().as_bytes().to_vec(),
+            Inner::Crc32(h) => h.finalize().to_be_bytes().to_vec(),
+            Inner::Xxh3(h) => h.digest().to_be_bytes().to_vec(),
         }
     }
 }
 
-/// Hash a reader with several algorithms in one pass.
+/// Hash a reader with several algorithms in one pass (lowercase hex).
 pub fn hash_reader(
+    ctx: &ToolContext,
+    r: impl Read,
+    algos: &[String],
+    on_bytes: impl FnMut(u64),
+) -> ToolResult<Vec<String>> {
+    Ok(digest_reader(ctx, r, algos, on_bytes)?
+        .into_iter()
+        .map(hex::encode)
+        .collect())
+}
+
+/// Hash a reader with several algorithms in one pass (raw digests).
+pub fn digest_reader(
     ctx: &ToolContext,
     mut r: impl Read,
     algos: &[String],
     mut on_bytes: impl FnMut(u64),
-) -> ToolResult<Vec<String>> {
+) -> ToolResult<Vec<Vec<u8>>> {
     let mut hs: Vec<Hasher> = algos
         .iter()
         .map(|a| {
@@ -272,7 +299,7 @@ pub fn hash_reader(
         on_bytes(total);
         ctx.check_cancelled()?;
     }
-    Ok(hs.into_iter().map(Hasher::hex).collect())
+    Ok(hs.into_iter().map(Hasher::finish).collect())
 }
 
 pub fn hash_file(ctx: &ToolContext, path: &Path, algos: &[String]) -> ToolResult<Vec<String>> {
@@ -291,8 +318,17 @@ pub fn algos_for_len(len: usize) -> &'static [&'static str] {
         16 => &["xxh3"],
         32 => &["md5"],
         40 => &["sha1"],
-        64 => &["sha256", "blake3", "sha3-256"],
-        128 => &["sha512"],
+        56 => &["sha224", "sha3-224"],
+        64 => &[
+            "sha256",
+            "blake3",
+            "sha3-256",
+            "sha512_256",
+            "blake2s",
+            "keccak256",
+        ],
+        96 => &["sha384", "sha3-384"],
+        128 => &["sha512", "sha3-512", "blake2b"],
         _ => &[],
     }
 }

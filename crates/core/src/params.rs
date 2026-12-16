@@ -218,7 +218,7 @@ impl Params {
     }
 }
 
-fn coerce_bool(v: &Value) -> Option<bool> {
+pub(crate) fn coerce_bool(v: &Value) -> Option<bool> {
     match v {
         Value::Bool(b) => Some(*b),
         Value::String(s) => match s.to_ascii_lowercase().as_str() {

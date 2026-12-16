@@ -5,21 +5,28 @@ use dogubako_core::prelude::*;
 use std::collections::HashMap;
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![hash(), checksum_verify(), checksum_manifest()]
+    vec![hash(), checksum_manifest()]
 }
 
 fn hash() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("files.hash", "File Hash", Category::Files)
-        .describe("Compute MD5, SHA-1, SHA-256, SHA-512, SHA3-256, BLAKE3, CRC32 or XXH3 checksums of files or text")
-        .keywords(&["checksum", "hash", "md5", "sha256", "sha1", "sha512", "blake3", "crc32", "xxhash", "digest", "integrity"])
+    let spec = ToolSpec::new("files.hash", "Hash & Verify", Category::Files)
+        .describe("Compute MD5, SHA-1, SHA-2, SHA-3, Keccak, BLAKE2, BLAKE3, CRC32 or XXH3 checksums of files or text, compare with an expected hash, or verify files against a checksum list (sha256sum/md5sum/BSD format)")
+        .keywords(&["checksum", "hash", "md5", "sha256", "sha1", "sha512", "sha3", "keccak", "blake2", "blake3", "crc32", "xxhash", "digest", "integrity", "verify", "sha256sum", "md5sum", "download", "compare hash"])
         .param(ParamSpec::files("input").label("Files").primary())
         .param(ParamSpec::textarea("text").label("Or text").describe("Hash this text (UTF-8) instead of / in addition to files"))
         .param(ParamSpec::multi_choice("algorithms", ALGOS).label("Algorithms").default_value(json!(["sha256"])))
+        .param(ParamSpec::choice("encoding", &[("hex", "Hex"), ("base64", "Base64")]).default_str("hex").advanced())
         .param(ParamSpec::boolean("uppercase").label("Uppercase hex").advanced())
+        .param(ParamSpec::text("compare").label("Compare with expected hash").advanced())
+        .param(ParamSpec::textarea("checksums").label("Verify against checksums").describe("Paste a SHA256SUMS-style list or a single hash to check the files against; the algorithm is detected from the hash length"))
         .output(OutputKind::Data)
         .progress()
-        .timeout(3600);
+        .timeout(3600)
+        .ui("live");
     sync_tool(spec, |ctx, p| {
+        if !p.text("checksums").trim().is_empty() {
+            return verify(ctx, p);
+        }
         let algos = p.list("algorithms");
         if algos.is_empty() {
             return Err(ToolError::invalid(
@@ -29,21 +36,56 @@ fn hash() -> Arc<dyn Tool> {
         }
         let files = p.files("input");
         let text = p.text("text");
-        if files.is_empty() && text.is_empty() {
+        // Text given as "" with no files is the empty input (a valid digest),
+        // as the retired dev.hash treated it.
+        let empty_text = files.is_empty() && !p.has("input") && p.get("text").is_some();
+        if files.is_empty() && text.is_empty() && !empty_text {
             return Err(ToolError::invalid("input", "provide files or text to hash"));
         }
-        let up = p.bool("uppercase");
-        let fix = |s: String| if up { s.to_uppercase() } else { s };
+        let base64 = p.str_or("encoding", "hex") == "base64";
+        let up = p.bool("uppercase") && !base64;
+        let encode = |d: &[u8]| {
+            use base64::Engine;
+            if base64 {
+                base64::engine::general_purpose::STANDARD.encode(d)
+            } else if up {
+                hex::encode_upper(d)
+            } else {
+                hex::encode(d)
+            }
+        };
+        let cmp = p
+            .opt_str("compare")
+            .map(|c| c.trim().to_string())
+            .filter(|c| !c.is_empty());
+        let mut matched: Option<String> = None;
+        let mut check = |a: &str, d: &[u8], shown: &str| {
+            use base64::Engine;
+            if let Some(c) = &cmp {
+                // Hex is case-insensitive; Base64 is not (case changes the bytes).
+                if c.eq_ignore_ascii_case(&hex::encode(d))
+                    || *c == base64::engine::general_purpose::STANDARD.encode(d)
+                    || c == shown
+                {
+                    matched = Some(a.to_string());
+                }
+            }
+        };
         let mut rows = vec![];
         let mut results = vec![];
         let mut lines = vec![];
-        if !text.is_empty() {
-            let h = hash_reader(ctx, text.as_bytes(), &algos, |_| {})?;
+        if !text.is_empty() || empty_text {
+            let h = digest_reader(ctx, text.as_bytes(), &algos, |_| {})?;
             let mut m = serde_json::Map::new();
-            for (a, v) in algos.iter().zip(h) {
-                let v = fix(v);
+            for (a, d) in algos.iter().zip(h) {
+                let v = encode(&d);
+                check(a, &d, &v);
                 rows.push(json!(["(text)", a, v, text.len()]));
-                lines.push(format!("{a}  {v}  (text)"));
+                lines.push(if algos.len() == 1 && files.is_empty() {
+                    v.clone()
+                } else {
+                    format!("{a}  {v}  (text)")
+                });
                 m.insert(a.clone(), Value::String(v));
             }
             results.push(json!({"name": "(text)", "size": text.len(), "hashes": m}));
@@ -53,25 +95,31 @@ fn hash() -> Arc<dyn Tool> {
         for f in files {
             let file = std::fs::File::open(&f.path)?;
             let size = f.size();
-            let h = hash_reader(ctx, file, &algos, |b| {
+            let h = digest_reader(ctx, file, &algos, |b| {
                 if b % (64 << 20) < (1 << 20) {
                     ctx.progress((done + b) as f32 / total as f32, f.name.clone());
                 }
             })?;
             done += size;
             let mut m = serde_json::Map::new();
-            for (a, v) in algos.iter().zip(h) {
-                let v = fix(v);
+            for (a, d) in algos.iter().zip(h) {
+                let v = encode(&d);
+                check(a, &d, &v);
                 rows.push(json!([f.name, a, v, size]));
                 lines.push(format!("{v}  {}", f.name));
                 m.insert(a.clone(), Value::String(v));
             }
             results.push(json!({"name": f.name, "size": size, "hashes": m}));
         }
-        Ok(ToolOutput::text(lines.join("\n")).with_data(json!({
+        let mut data = json!({
             "results": results,
             "table": table(&["Name", "Algorithm", "Hash", "Size"], rows),
-        })))
+        });
+        if cmp.is_some() {
+            data["match"] = json!(matched.is_some());
+            data["matched_algorithm"] = json!(matched);
+        }
+        Ok(ToolOutput::text(lines.join("\n")).with_data(data))
     })
 }
 
@@ -86,7 +134,7 @@ pub struct Expected {
 /// Parse `sha256sum`/`md5sum` style (`hash  name`, `hash *name`), BSD style
 /// (`SHA256 (name) = hash`) or a bare hash.
 pub fn parse_checklist(text: &str) -> Vec<Expected> {
-    let bsd = regex::Regex::new(r"^(?i)(MD5|SHA1|SHA256|SHA512|SHA3-256|BLAKE3|CRC32|XXH3)\s*\((.+)\)\s*=\s*([0-9a-fA-F]+)$").unwrap();
+    let bsd = regex::Regex::new(r"^(?i)(MD5|SHA1|SHA224|SHA256|SHA384|SHA512|SHA512/256|SHA3-224|SHA3-256|SHA3-384|SHA3-512|KECCAK256|BLAKE2B|BLAKE2S|BLAKE3|CRC32|XXH3)\s*\((.+)\)\s*=\s*([0-9a-fA-F]+)$").unwrap();
     let gnu = regex::Regex::new(r"^\\?([0-9a-fA-F]{8,128})\s+[ *]?(.+)$").unwrap();
     let mut v = vec![];
     for line in text.lines() {
@@ -121,17 +169,13 @@ fn base_name(s: &str) -> &str {
     s.rsplit(['/', '\\']).next().unwrap_or(s)
 }
 
-fn checksum_verify() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("files.checksum_verify", "Verify Checksums", Category::Files)
-        .describe("Check files against a pasted checksum list (sha256sum/md5sum/BSD format) or a single expected hash; the algorithm is detected from the hash length")
-        .keywords(&["verify", "checksum", "integrity", "sha256sum", "md5sum", "download", "compare hash"])
-        .param(ParamSpec::files("input").label("Files").required().primary())
-        .param(ParamSpec::textarea("checksums").label("Checksums").describe("Paste a SHA256SUMS-style list or a single hash").required())
-        .output(OutputKind::Data)
-        .progress()
-        .timeout(3600);
-    sync_tool(spec, |ctx, p| {
+/// Check files against a checksum list (`files.hash` with `checksums`).
+fn verify(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
+    {
         let files = p.files("input");
+        if files.is_empty() {
+            return Err(ToolError::invalid("input", "choose the files to verify"));
+        }
         let expected = parse_checklist(p.text("checksums"));
         if expected.is_empty() {
             return Err(ToolError::invalid("checksums", "no checksums recognized"));
@@ -266,7 +310,7 @@ fn checksum_verify() -> Arc<dyn Tool> {
             out = out.warn(format!("{bad} file(s) do not match the expected checksum"));
         }
         Ok(out)
-    })
+    }
 }
 
 fn checksum_manifest() -> Arc<dyn Tool> {

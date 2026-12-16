@@ -229,7 +229,7 @@
   {
    "id": "image.resize",
    "name": "Resize Images",
-   "description": "Resize images in bulk by width, height or percentage with contain/cover/fill/exact fit modes",
+   "description": "Resize images in bulk by width, height or percentage with contain/cover/fill/exact fit modes — also for thumbnails (square crop with 'cover')",
    "category": "image",
    "pack": "image",
    "keywords": [
@@ -239,7 +239,11 @@
     "enlarge",
     "dimensions",
     "batch",
-    "downscale"
+    "downscale",
+    "thumbnail",
+    "thumb",
+    "preview",
+    "small"
    ],
    "params": [
     {
@@ -531,148 +535,6 @@
    "source": "builtin"
   },
   {
-   "id": "image.thumbnail",
-   "name": "Create Thumbnails",
-   "description": "Generate small thumbnails for many images at once (square crop or fit inside a box)",
-   "category": "image",
-   "pack": "image",
-   "keywords": [
-    "thumbnail",
-    "thumb",
-    "preview",
-    "small",
-    "batch"
-   ],
-   "params": [
-    {
-     "name": "input",
-     "label": "Images",
-     "type": "file",
-     "accept": [
-      "image/*",
-      ".png",
-      ".jpg",
-      ".jpeg",
-      ".webp",
-      ".gif",
-      ".bmp",
-      ".tif",
-      ".tiff",
-      ".ico",
-      ".tga",
-      ".qoi",
-      ".ppm",
-      ".pgm",
-      ".pbm",
-      ".pnm",
-      ".pam",
-      ".avif",
-      ".svg",
-      ".svgz",
-      ".jfif",
-      ".apng",
-      ".heic",
-      ".heif",
-      ".psd",
-      ".jxl",
-      ".jp2",
-      ".pcx",
-      ".xcf",
-      ".dds",
-      ".exr",
-      ".hdr",
-      ".dng",
-      ".cr2",
-      ".nef",
-      ".arw",
-      ".orf",
-      ".rw2"
-     ],
-     "multiple": true,
-     "required": true,
-     "advanced": false,
-     "primary": true
-    },
-    {
-     "name": "size",
-     "label": "Size",
-     "description": "Maximum edge length in pixels",
-     "type": "integer",
-     "min": 8,
-     "max": 4096,
-     "required": false,
-     "default": 256,
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "square",
-     "label": "Square",
-     "description": "Center-crop to a square",
-     "type": "boolean",
-     "required": false,
-     "default": false,
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "format",
-     "label": "Format",
-     "type": "enum",
-     "options": [
-      {
-       "value": "jpg",
-       "label": "JPEG"
-      },
-      {
-       "value": "png",
-       "label": "PNG"
-      },
-      {
-       "value": "webp",
-       "label": "WebP"
-      }
-     ],
-     "multi": false,
-     "required": false,
-     "default": "jpg",
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "quality",
-     "label": "Quality",
-     "description": "Quality for lossy formats (JPEG, WebP, AVIF), 1–100",
-     "type": "integer",
-     "min": 1,
-     "max": 100,
-     "required": false,
-     "default": 80,
-     "advanced": true,
-     "primary": false
-    }
-   ],
-   "output": {
-    "kind": "files"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "optional_requires": [
-    "imagemagick"
-   ],
-   "permissions": [],
-   "timeout_secs": 600,
-   "reports_progress": true,
-   "execution": "native",
-   "version": "1.0.0",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
    "id": "image.compress",
    "name": "Compress Images",
    "description": "Reduce image file size: lossy JPEG/WebP/AVIF re-encoding and lossless PNG optimization (oxipng), in bulk",
@@ -839,7 +701,7 @@
   {
    "id": "image.info",
    "name": "Image Info",
-   "description": "Show image dimensions, format, color type, bit depth, transparency, DPI, frame count, file size and aspect ratio",
+   "description": "Show image dimensions, format, color type, bit depth, transparency, DPI, frame count, file size and aspect ratio; or list dimensions, megapixels and DPI of many images fast from their headers",
    "category": "image",
    "pack": "image",
    "keywords": [
@@ -849,7 +711,13 @@
     "resolution",
     "inspect",
     "properties",
-    "bit depth"
+    "bit depth",
+    "dpi",
+    "megapixels",
+    "batch",
+    "list",
+    "inventory",
+    "audit"
    ],
    "params": [
     {
@@ -900,6 +768,16 @@
      "required": true,
      "advanced": false,
      "primary": true
+    },
+    {
+     "name": "fast",
+     "label": "Headers only (fast, for many images)",
+     "description": "Lists width, height, aspect, megapixels, DPI and format without decoding the images",
+     "type": "boolean",
+     "required": false,
+     "default": false,
+     "advanced": false,
+     "primary": false
     }
    ],
    "output": {
@@ -916,7 +794,7 @@
    ],
    "permissions": [],
    "timeout_secs": 120,
-   "reports_progress": false,
+   "reports_progress": true,
    "execution": "native",
    "version": "1.0.0",
    "destructive": false,
@@ -5397,102 +5275,6 @@
    "source": "builtin"
   },
   {
-   "id": "image.dominant_colors",
-   "name": "Dominant Colors",
-   "description": "Find the dominant colors of an image with their share of the picture (median cut + k-means)",
-   "category": "image",
-   "pack": "image",
-   "keywords": [
-    "dominant color",
-    "main colors",
-    "average color",
-    "color analysis",
-    "kmeans"
-   ],
-   "params": [
-    {
-     "name": "input",
-     "label": "Image",
-     "type": "file",
-     "accept": [
-      "image/*",
-      ".png",
-      ".jpg",
-      ".jpeg",
-      ".webp",
-      ".gif",
-      ".bmp",
-      ".tif",
-      ".tiff",
-      ".ico",
-      ".tga",
-      ".qoi",
-      ".ppm",
-      ".pgm",
-      ".pbm",
-      ".pnm",
-      ".pam",
-      ".avif",
-      ".svg",
-      ".svgz",
-      ".jfif",
-      ".apng",
-      ".heic",
-      ".heif",
-      ".psd",
-      ".jxl",
-      ".jp2",
-      ".pcx",
-      ".xcf",
-      ".dds",
-      ".exr",
-      ".hdr",
-      ".dng",
-      ".cr2",
-      ".nef",
-      ".arw",
-      ".orf",
-      ".rw2"
-     ],
-     "multiple": false,
-     "required": true,
-     "advanced": false,
-     "primary": true
-    },
-    {
-     "name": "count",
-     "label": "Count",
-     "type": "integer",
-     "min": 1,
-     "max": 16,
-     "required": false,
-     "default": 5,
-     "advanced": false,
-     "primary": false
-    }
-   ],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "optional_requires": [
-    "imagemagick"
-   ],
-   "permissions": [],
-   "timeout_secs": 120,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "color",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
    "id": "video.convert",
    "name": "Convert Video",
    "description": "Convert videos between containers and codecs (MP4/H.264, H.265, WebM/VP9, AV1, MKV, MOV, AVI, GIF) with quality control and optional GPU encoding",
@@ -7419,6 +7201,7 @@
    "pack": "video",
    "keywords": [
     "extract audio from video",
+    "audio from video",
     "rip audio",
     "soundtrack",
     "video to mp3",
@@ -13294,142 +13077,6 @@
    "source": "builtin"
   },
   {
-   "id": "audio.extract_from_video",
-   "name": "Extract Audio from Video",
-   "description": "Save the soundtrack of videos as audio — lossless stream copy or MP3, AAC, WAV, FLAC, Opus or Ogg",
-   "category": "audio",
-   "pack": "audio",
-   "keywords": [
-    "extract audio from video",
-    "rip audio",
-    "soundtrack",
-    "video to mp3",
-    "mp4 to mp3",
-    "demux",
-    "audio track"
-   ],
-   "params": [
-    {
-     "name": "input",
-     "label": "Videos",
-     "type": "file",
-     "accept": [
-      "video/*",
-      ".mkv",
-      ".mp4",
-      ".mov",
-      ".webm",
-      ".avi",
-      ".m4v",
-      ".ts",
-      ".mts",
-      ".m2ts",
-      ".flv",
-      ".wmv",
-      ".3gp",
-      ".mpg",
-      ".mpeg",
-      ".ogv",
-      ".gif"
-     ],
-     "multiple": true,
-     "required": true,
-     "advanced": false,
-     "primary": true
-    },
-    {
-     "name": "format",
-     "label": "Format",
-     "type": "enum",
-     "options": [
-      {
-       "value": "copy",
-       "label": "Original (no re-encode)"
-      },
-      {
-       "value": "mp3",
-       "label": "MP3"
-      },
-      {
-       "value": "m4a",
-       "label": "AAC (M4A)"
-      },
-      {
-       "value": "wav",
-       "label": "WAV"
-      },
-      {
-       "value": "flac",
-       "label": "FLAC"
-      },
-      {
-       "value": "opus",
-       "label": "Opus"
-      },
-      {
-       "value": "ogg",
-       "label": "Ogg Vorbis"
-      }
-     ],
-     "multi": false,
-     "required": false,
-     "default": "mp3",
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "bitrate",
-     "label": "Bitrate (kbit/s)",
-     "type": "integer",
-     "min": 32,
-     "max": 320,
-     "required": false,
-     "default": 192,
-     "advanced": false,
-     "primary": false,
-     "show_if": {
-      "param": "format",
-      "values": [
-       "mp3",
-       "m4a",
-       "opus"
-      ]
-     }
-    },
-    {
-     "name": "track",
-     "label": "Track",
-     "description": "Audio track number (0 = first)",
-     "type": "integer",
-     "min": 0,
-     "max": 64,
-     "required": false,
-     "default": 0,
-     "advanced": true,
-     "primary": false
-    }
-   ],
-   "output": {
-    "kind": "files"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [
-    "ffmpeg",
-    "ffprobe"
-   ],
-   "permissions": [],
-   "timeout_secs": 10800,
-   "reports_progress": true,
-   "execution": "external",
-   "version": "1.0.0",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
    "id": "speech.transcript_convert",
    "name": "Convert Transcript / Subtitles",
    "description": "Convert transcripts and subtitles between SRT, WebVTT, JSON segments, plain text and Markdown",
@@ -18150,8 +17797,8 @@
   },
   {
    "id": "files.hash",
-   "name": "File Hash",
-   "description": "Compute MD5, SHA-1, SHA-256, SHA-512, SHA3-256, BLAKE3, CRC32 or XXH3 checksums of files or text",
+   "name": "Hash & Verify",
+   "description": "Compute MD5, SHA-1, SHA-2, SHA-3, Keccak, BLAKE2, BLAKE3, CRC32 or XXH3 checksums of files or text, compare with an expected hash, or verify files against a checksum list (sha256sum/md5sum/BSD format)",
    "category": "files",
    "pack": "files",
    "keywords": [
@@ -18161,11 +17808,19 @@
     "sha256",
     "sha1",
     "sha512",
+    "sha3",
+    "keccak",
+    "blake2",
     "blake3",
     "crc32",
     "xxhash",
     "digest",
-    "integrity"
+    "integrity",
+    "verify",
+    "sha256sum",
+    "md5sum",
+    "download",
+    "compare hash"
    ],
    "params": [
     {
@@ -18202,16 +17857,52 @@
        "label": "SHA-1"
       },
       {
+       "value": "sha224",
+       "label": "SHA-224"
+      },
+      {
        "value": "sha256",
        "label": "SHA-256"
+      },
+      {
+       "value": "sha384",
+       "label": "SHA-384"
       },
       {
        "value": "sha512",
        "label": "SHA-512"
       },
       {
+       "value": "sha512_256",
+       "label": "SHA-512/256"
+      },
+      {
+       "value": "sha3-224",
+       "label": "SHA3-224"
+      },
+      {
        "value": "sha3-256",
        "label": "SHA3-256"
+      },
+      {
+       "value": "sha3-384",
+       "label": "SHA3-384"
+      },
+      {
+       "value": "sha3-512",
+       "label": "SHA3-512"
+      },
+      {
+       "value": "keccak256",
+       "label": "Keccak-256 (Ethereum)"
+      },
+      {
+       "value": "blake2b",
+       "label": "BLAKE2b-512"
+      },
+      {
+       "value": "blake2s",
+       "label": "BLAKE2s-256"
       },
       {
        "value": "blake3",
@@ -18235,6 +17926,26 @@
      "primary": false
     },
     {
+     "name": "encoding",
+     "label": "Encoding",
+     "type": "enum",
+     "options": [
+      {
+       "value": "hex",
+       "label": "Hex"
+      },
+      {
+       "value": "base64",
+       "label": "Base64"
+      }
+     ],
+     "multi": false,
+     "required": false,
+     "default": "hex",
+     "advanced": true,
+     "primary": false
+    },
+    {
      "name": "uppercase",
      "label": "Uppercase hex",
      "type": "boolean",
@@ -18242,58 +17953,23 @@
      "default": false,
      "advanced": true,
      "primary": false
-    }
-   ],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [],
-   "timeout_secs": 3600,
-   "reports_progress": true,
-   "execution": "native",
-   "version": "1.0.0",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "files.checksum_verify",
-   "name": "Verify Checksums",
-   "description": "Check files against a pasted checksum list (sha256sum/md5sum/BSD format) or a single expected hash; the algorithm is detected from the hash length",
-   "category": "files",
-   "pack": "files",
-   "keywords": [
-    "verify",
-    "checksum",
-    "integrity",
-    "sha256sum",
-    "md5sum",
-    "download",
-    "compare hash"
-   ],
-   "params": [
+    },
     {
-     "name": "input",
-     "label": "Files",
-     "type": "file",
-     "accept": [],
-     "multiple": true,
-     "required": true,
-     "advanced": false,
-     "primary": true
+     "name": "compare",
+     "label": "Compare with expected hash",
+     "type": "text",
+     "multiline": false,
+     "required": false,
+     "advanced": true,
+     "primary": false
     },
     {
      "name": "checksums",
-     "label": "Checksums",
-     "description": "Paste a SHA256SUMS-style list or a single hash",
+     "label": "Verify against checksums",
+     "description": "Paste a SHA256SUMS-style list or a single hash to check the files against; the algorithm is detected from the hash length",
      "type": "text",
      "multiline": true,
-     "required": true,
+     "required": false,
      "advanced": false,
      "primary": false
     }
@@ -18312,6 +17988,7 @@
    "reports_progress": true,
    "execution": "native",
    "version": "1.0.0",
+   "ui": "live",
    "destructive": false,
    "source": "builtin"
   },
@@ -18354,16 +18031,52 @@
        "label": "SHA-1"
       },
       {
+       "value": "sha224",
+       "label": "SHA-224"
+      },
+      {
        "value": "sha256",
        "label": "SHA-256"
+      },
+      {
+       "value": "sha384",
+       "label": "SHA-384"
       },
       {
        "value": "sha512",
        "label": "SHA-512"
       },
       {
+       "value": "sha512_256",
+       "label": "SHA-512/256"
+      },
+      {
+       "value": "sha3-224",
+       "label": "SHA3-224"
+      },
+      {
        "value": "sha3-256",
        "label": "SHA3-256"
+      },
+      {
+       "value": "sha3-384",
+       "label": "SHA3-384"
+      },
+      {
+       "value": "sha3-512",
+       "label": "SHA3-512"
+      },
+      {
+       "value": "keccak256",
+       "label": "Keccak-256 (Ethereum)"
+      },
+      {
+       "value": "blake2b",
+       "label": "BLAKE2b-512"
+      },
+      {
+       "value": "blake2s",
+       "label": "BLAKE2s-256"
       },
       {
        "value": "blake3",
@@ -18817,89 +18530,9 @@
    "source": "builtin"
   },
   {
-   "id": "files.archive_list",
-   "name": "List Archive Contents",
-   "description": "Show what is inside a zip, tar, 7z or rar archive (sizes, compression ratios, dates) and flag suspicious entries",
-   "category": "files",
-   "pack": "files",
-   "keywords": [
-    "zip",
-    "tar",
-    "7z",
-    "rar",
-    "contents",
-    "list",
-    "inspect",
-    "archive",
-    "unzip -l"
-   ],
-   "params": [
-    {
-     "name": "input",
-     "label": "Archive",
-     "type": "file",
-     "accept": [
-      ".zip",
-      ".tar",
-      ".tgz",
-      ".gz",
-      ".tbz",
-      ".tbz2",
-      ".bz2",
-      ".txz",
-      ".xz",
-      ".zst",
-      ".tzst",
-      ".7z",
-      ".rar",
-      ".jar",
-      ".apk",
-      ".epub",
-      ".docx",
-      ".xlsx",
-      ".pptx",
-      ".odt",
-      ".cbz",
-      ".whl",
-      ".nupkg",
-      ".lzma"
-     ],
-     "multiple": false,
-     "required": true,
-     "advanced": false,
-     "primary": true
-    },
-    {
-     "name": "password",
-     "label": "Password",
-     "description": "For encrypted 7z/rar archives (zip listings do not need it)",
-     "type": "secret",
-     "required": false,
-     "advanced": true,
-     "primary": false
-    }
-   ],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [],
-   "timeout_secs": 1800,
-   "reports_progress": true,
-   "execution": "native",
-   "version": "1.0.0",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
    "id": "files.archive_extract",
    "name": "Extract Archive",
-   "description": "Safely unpack zip, tar(.gz/.bz2/.xz/.zst), gz/bz2/xz/zst, 7z and rar archives; path traversal, links and decompression bombs are blocked",
+   "description": "Safely unpack zip, tar(.gz/.bz2/.xz/.zst), 7z and rar archives or list what is inside them (sizes, ratios, dates, suspicious entries), and decompress .gz/.zst/.xz/.bz2/.br files; path traversal, links and decompression bombs are blocked",
    "category": "files",
    "pack": "files",
    "keywords": [
@@ -18912,12 +18545,24 @@
     "rar",
     "tar.gz",
     "tgz",
-    "archive"
+    "archive",
+    "contents",
+    "list",
+    "inspect",
+    "unzip -l",
+    "gunzip",
+    "unzstd",
+    "unxz",
+    "bunzip2",
+    "brotli",
+    "gz",
+    "zst"
    ],
    "params": [
     {
      "name": "input",
      "label": "Archive",
+     "description": "One archive, or several compressed files (.gz, .zst, .xz, .bz2, .br)",
      "type": "file",
      "accept": [
       ".zip",
@@ -18943,12 +18588,34 @@
       ".cbz",
       ".whl",
       ".nupkg",
-      ".lzma"
+      ".lzma",
+      ".br",
+      ".zstd",
+      ".gzip"
      ],
-     "multiple": false,
+     "multiple": true,
      "required": true,
      "advanced": false,
      "primary": true
+    },
+    {
+     "name": "list_only",
+     "label": "Only list the contents",
+     "type": "boolean",
+     "required": false,
+     "default": false,
+     "advanced": false,
+     "primary": false
+    },
+    {
+     "name": "decompress_only",
+     "label": "Only decompress",
+     "description": "Remove just the compression layer: a .tar.gz becomes a .tar",
+     "type": "boolean",
+     "required": false,
+     "default": false,
+     "advanced": true,
+     "primary": false
     },
     {
      "name": "output",
@@ -19014,8 +18681,8 @@
   },
   {
    "id": "files.archive_create",
-   "name": "Create Archive",
-   "description": "Pack files into a zip (optionally AES-encrypted), tar, tar.gz, tar.bz2, tar.xz, tar.zst or 7z archive",
+   "name": "Create Archive / Compress",
+   "description": "Pack files into a zip (optionally AES-encrypted), tar, tar.gz, tar.bz2, tar.xz, tar.zst or 7z archive, or compress each file on its own with gzip, Zstandard, xz, bzip2 or Brotli",
    "category": "files",
    "pack": "files",
    "keywords": [
@@ -19027,7 +18694,14 @@
     "7z",
     "archive",
     "pack",
-    "bundle"
+    "bundle",
+    "gzip",
+    "gz",
+    "zstd",
+    "xz",
+    "bzip2",
+    "brotli",
+    "shrink"
    ],
    "params": [
     {
@@ -19072,6 +18746,26 @@
       {
        "value": "7z",
        "label": "7z"
+      },
+      {
+       "value": "gzip",
+       "label": "Each file: gzip (.gz)"
+      },
+      {
+       "value": "zstd",
+       "label": "Each file: Zstandard (.zst)"
+      },
+      {
+       "value": "xz",
+       "label": "Each file: xz (.xz)"
+      },
+      {
+       "value": "bzip2",
+       "label": "Each file: bzip2 (.bz2)"
+      },
+      {
+       "value": "brotli",
+       "label": "Each file: Brotli (.br)"
       }
      ],
      "multi": false,
@@ -19117,7 +18811,7 @@
     {
      "name": "level",
      "label": "Compression level",
-     "description": "Higher is smaller but slower; zip 0 = store, zip deflate/bzip2 1-9, zip zstd 1-22, tar.gz/tar.bz2/tar.xz 1-9, tar.zst 1-22, 7z 0-9 (empty = default)",
+     "description": "Higher is smaller but slower; zip 0 = store, zip deflate/bzip2 1-9, zip zstd 1-22, tar.gz/tar.bz2/tar.xz 1-9, tar.zst 1-22, 7z 0-9, gzip/bzip2/xz 1-9, zstd 1-22, brotli 0-11 (empty = default)",
      "type": "integer",
      "min": 0,
      "max": 22,
@@ -19132,7 +18826,14 @@
      "type": "secret",
      "required": false,
      "advanced": true,
-     "primary": false
+     "primary": false,
+     "show_if": {
+      "param": "format",
+      "values": [
+       "zip",
+       "7z"
+      ]
+     }
     },
     {
      "name": "name",
@@ -19143,149 +18844,6 @@
      "default": "archive",
      "advanced": false,
      "primary": false
-    }
-   ],
-   "output": {
-    "kind": "files"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [],
-   "timeout_secs": 21600,
-   "reports_progress": true,
-   "execution": "native",
-   "version": "1.0.0",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "files.compress",
-   "name": "Compress File",
-   "description": "Compress individual files with gzip, Zstandard, xz, bzip2 or Brotli",
-   "category": "files",
-   "pack": "files",
-   "keywords": [
-    "gzip",
-    "gz",
-    "zstd",
-    "xz",
-    "bzip2",
-    "brotli",
-    "compress",
-    "shrink"
-   ],
-   "params": [
-    {
-     "name": "input",
-     "label": "Files",
-     "type": "file",
-     "accept": [],
-     "multiple": true,
-     "required": true,
-     "advanced": false,
-     "primary": true
-    },
-    {
-     "name": "format",
-     "label": "Format",
-     "type": "enum",
-     "options": [
-      {
-       "value": "gzip",
-       "label": "gzip (.gz)"
-      },
-      {
-       "value": "zstd",
-       "label": "Zstandard (.zst)"
-      },
-      {
-       "value": "xz",
-       "label": "xz (.xz)"
-      },
-      {
-       "value": "bzip2",
-       "label": "bzip2 (.bz2)"
-      },
-      {
-       "value": "brotli",
-       "label": "Brotli (.br)"
-      }
-     ],
-     "multi": false,
-     "required": false,
-     "default": "gzip",
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "level",
-     "label": "Level",
-     "description": "gzip/bzip2/xz 1-9, zstd 1-22, brotli 0-11 (empty = default)",
-     "type": "integer",
-     "min": 0,
-     "max": 22,
-     "required": false,
-     "advanced": true,
-     "primary": false
-    }
-   ],
-   "output": {
-    "kind": "files"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [],
-   "timeout_secs": 21600,
-   "reports_progress": true,
-   "execution": "native",
-   "version": "1.0.0",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "files.decompress",
-   "name": "Decompress File",
-   "description": "Decompress .gz, .zst, .xz, .bz2 and .br files (detected by content), with decompression-bomb protection",
-   "category": "files",
-   "pack": "files",
-   "keywords": [
-    "gunzip",
-    "unzstd",
-    "unxz",
-    "bunzip2",
-    "brotli",
-    "decompress",
-    "gz",
-    "zst"
-   ],
-   "params": [
-    {
-     "name": "input",
-     "label": "Compressed files",
-     "type": "file",
-     "accept": [
-      ".gz",
-      ".zst",
-      ".xz",
-      ".bz2",
-      ".br",
-      ".tgz",
-      ".zstd",
-      ".lzma",
-      ".gzip"
-     ],
-     "multiple": true,
-     "required": true,
-     "advanced": false,
-     "primary": true
     }
    ],
    "output": {
@@ -20381,7 +19939,7 @@
   {
    "id": "text.count",
    "name": "Word & Character Count",
-   "description": "Count characters, words, lines, sentences, paragraphs and bytes; estimate reading and speaking time; list the most frequent words",
+   "description": "Count characters, words, lines, sentences, paragraphs and bytes; estimate reading and speaking time; list how often each word appears",
    "category": "text",
    "pack": "text",
    "keywords": [
@@ -20390,7 +19948,12 @@
     "letters",
     "reading time",
     "statistics",
-    "length"
+    "length",
+    "word frequency",
+    "keyword density",
+    "top words",
+    "concordance",
+    "count words"
    ],
    "params": [
     {
@@ -20398,9 +19961,19 @@
      "label": "Text",
      "type": "text",
      "multiline": true,
-     "required": true,
+     "required": false,
      "advanced": false,
      "primary": true
+    },
+    {
+     "name": "file",
+     "label": "Or upload a text file",
+     "type": "file",
+     "accept": [],
+     "multiple": false,
+     "required": false,
+     "advanced": false,
+     "primary": false
     },
     {
      "name": "reading_wpm",
@@ -20426,12 +19999,22 @@
     },
     {
      "name": "top",
-     "label": "Top words",
+     "label": "Top words (0 = none)",
      "type": "integer",
      "min": 0,
-     "max": 100,
      "required": false,
      "default": 10,
+     "advanced": true,
+     "primary": false
+    },
+    {
+     "name": "min_length",
+     "label": "Minimum word length (top words)",
+     "type": "integer",
+     "min": 1,
+     "max": 100,
+     "required": false,
+     "default": 1,
      "advanced": true,
      "primary": false
     },
@@ -20441,6 +20024,27 @@
      "type": "boolean",
      "required": false,
      "default": true,
+     "advanced": true,
+     "primary": false
+    },
+    {
+     "name": "output",
+     "label": "Output",
+     "description": "Word list as CSV returns only the top words as word,count CSV",
+     "type": "enum",
+     "options": [
+      {
+       "value": "report",
+       "label": "Counts"
+      },
+      {
+       "value": "csv",
+       "label": "Word list as CSV"
+      }
+     ],
+     "multi": false,
+     "required": false,
+     "default": "report",
      "advanced": true,
      "primary": false
     }
@@ -20868,14 +20472,18 @@
   {
    "id": "text.replace",
    "name": "Find & Replace",
-   "description": "Find and replace plain text, optionally case-insensitive or whole words only",
+   "description": "Find and replace text, optionally case-insensitive or whole words only, or with a regular expression ($1 or ${name} insert capture groups)",
    "category": "text",
    "pack": "text",
    "keywords": [
     "find",
     "replace",
     "substitute",
-    "search"
+    "search",
+    "regex",
+    "regular expression",
+    "sed",
+    "capture groups"
    ],
    "params": [
     {
@@ -20907,6 +20515,15 @@
      "primary": false
     },
     {
+     "name": "regex",
+     "label": "Regular expression",
+     "type": "boolean",
+     "required": false,
+     "default": false,
+     "advanced": false,
+     "primary": false
+    },
+    {
      "name": "case_sensitive",
      "label": "Case sensitive",
      "type": "boolean",
@@ -20921,71 +20538,6 @@
      "type": "boolean",
      "required": false,
      "default": false,
-     "advanced": false,
-     "primary": false
-    }
-   ],
-   "output": {
-    "kind": "text",
-    "text_mime": "text/plain"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [],
-   "timeout_secs": 120,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "live",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "text.regex_replace",
-   "name": "Regex Replace",
-   "description": "Search and replace with a regular expression; use $1 or ${name} in the replacement to insert capture groups",
-   "category": "text",
-   "pack": "text",
-   "keywords": [
-    "regex",
-    "regular expression",
-    "replace",
-    "substitute",
-    "sed",
-    "capture groups"
-   ],
-   "params": [
-    {
-     "name": "text",
-     "label": "Text",
-     "type": "text",
-     "multiline": true,
-     "required": true,
-     "advanced": false,
-     "primary": true
-    },
-    {
-     "name": "pattern",
-     "label": "Pattern",
-     "type": "text",
-     "multiline": false,
-     "placeholder": "(\\w+)@(\\w+)",
-     "required": true,
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "replacement",
-     "label": "Replacement",
-     "type": "text",
-     "multiline": false,
-     "placeholder": "$2 at $1",
-     "required": false,
-     "default": "",
      "advanced": false,
      "primary": false
     },
@@ -21015,7 +20567,13 @@
      "required": false,
      "default": [],
      "advanced": false,
-     "primary": false
+     "primary": false,
+     "show_if": {
+      "param": "regex",
+      "values": [
+       true
+      ]
+     }
     },
     {
      "name": "limit",
@@ -21034,7 +20592,13 @@
      "required": false,
      "default": false,
      "advanced": true,
-     "primary": false
+     "primary": false,
+     "show_if": {
+      "param": "regex",
+      "values": [
+       true
+      ]
+     }
     }
    ],
    "output": {
@@ -21632,9 +21196,9 @@
    "source": "builtin"
   },
   {
-   "id": "text.markdown_preview",
-   "name": "Markdown Preview",
-   "description": "Render Markdown (GitHub-flavored: tables, task lists, strikethrough, footnotes) as safe, sanitized HTML",
+   "id": "text.markdown_to_html",
+   "name": "Markdown Preview & HTML",
+   "description": "Preview Markdown (GitHub-flavored: tables, task lists, strikethrough, footnotes) as safe, sanitized HTML, or convert it to HTML or a complete standalone HTML document",
    "category": "text",
    "pack": "text",
    "keywords": [
@@ -21642,52 +21206,11 @@
     "md",
     "preview",
     "render",
-    "gfm",
-    "readme"
-   ],
-   "params": [
-    {
-     "name": "text",
-     "label": "Markdown",
-     "type": "text",
-     "multiline": true,
-     "syntax": "markdown",
-     "required": true,
-     "advanced": false,
-     "primary": true
-    }
-   ],
-   "output": {
-    "kind": "text",
-    "text_mime": "text/html"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [],
-   "timeout_secs": 120,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "live",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "text.markdown_to_html",
-   "name": "Markdown to HTML",
-   "description": "Convert Markdown (GitHub-flavored) to HTML, optionally as a complete standalone HTML document",
-   "category": "text",
-   "pack": "text",
-   "keywords": [
-    "markdown",
     "html",
     "convert",
     "md to html",
-    "gfm"
+    "gfm",
+    "readme"
    ],
    "params": [
     {
@@ -21765,6 +21288,7 @@
    "reports_progress": false,
    "execution": "native",
    "version": "1.0.0",
+   "ui": "live",
    "destructive": false,
    "source": "builtin"
   },
@@ -22719,8 +22243,8 @@
   },
   {
    "id": "text.unicode_inspect",
-   "name": "Unicode Inspector",
-   "description": "Show every character's code point, official Unicode name, category and UTF-8/UTF-16 encoding — find hidden or look-alike characters",
+   "name": "Inspect Characters",
+   "description": "Inspect a string: length in characters, graphemes, UTF-16 units and bytes, character classes, scripts, whitespace issues, and every character's code point, Unicode name, category and UTF-8/UTF-16 encoding — find hidden or look-alike characters",
    "category": "text",
    "pack": "text",
    "keywords": [
@@ -22731,7 +22255,15 @@
     "utf-8 bytes",
     "hidden characters",
     "homoglyph",
-    "char info"
+    "char info",
+    "string length",
+    "byte length",
+    "utf-16 length",
+    "inspect",
+    "invisible characters",
+    "whitespace",
+    "debug string",
+    "string inspector"
    ],
    "params": [
     {
@@ -22752,88 +22284,6 @@
      "required": false,
      "default": 2000,
      "advanced": true,
-     "primary": false
-    }
-   ],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [],
-   "timeout_secs": 120,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "live",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "text.word_frequency",
-   "name": "Word Frequency",
-   "description": "Count how often each word appears and list the most frequent ones",
-   "category": "text",
-   "pack": "text",
-   "keywords": [
-    "word frequency",
-    "keyword density",
-    "top words",
-    "concordance",
-    "count words"
-   ],
-   "params": [
-    {
-     "name": "text",
-     "label": "Text",
-     "type": "text",
-     "multiline": true,
-     "required": false,
-     "advanced": false,
-     "primary": true
-    },
-    {
-     "name": "file",
-     "label": "Or upload a text file",
-     "type": "file",
-     "accept": [],
-     "multiple": false,
-     "required": false,
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "top",
-     "label": "Show top N (0 = all)",
-     "type": "integer",
-     "min": 0,
-     "required": false,
-     "default": 50,
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "min_length",
-     "label": "Minimum word length",
-     "type": "integer",
-     "min": 1,
-     "max": 100,
-     "required": false,
-     "default": 1,
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "ignore_stopwords",
-     "label": "Ignore common English words",
-     "type": "boolean",
-     "required": false,
-     "default": false,
-     "advanced": false,
      "primary": false
     }
    ],
@@ -22940,7 +22390,7 @@
   {
    "id": "dev.qr_generate",
    "name": "QR Code Generator",
-   "description": "Generate QR codes from text or URLs as PNG and SVG with size, error correction, margin and colors",
+   "description": "Generate QR codes from text or URLs as PNG and SVG: size, error correction, colors, and optionally rounded or dot modules, styled eyes and a center logo",
    "category": "dev",
    "pack": "dev",
    "keywords": [
@@ -22950,7 +22400,13 @@
     "barcode",
     "url",
     "wifi",
-    "2d code"
+    "2d code",
+    "logo",
+    "branded",
+    "custom",
+    "styled",
+    "dots",
+    "rounded"
    ],
    "params": [
     {
@@ -23035,6 +22491,115 @@
      "primary": false
     },
     {
+     "name": "module_style",
+     "label": "Module style",
+     "type": "enum",
+     "options": [
+      {
+       "value": "square",
+       "label": "Square"
+      },
+      {
+       "value": "rounded",
+       "label": "Rounded"
+      },
+      {
+       "value": "dots",
+       "label": "Dots"
+      }
+     ],
+     "multi": false,
+     "required": false,
+     "default": "square",
+     "advanced": false,
+     "primary": false
+    },
+    {
+     "name": "eye_style",
+     "label": "Eye style",
+     "type": "enum",
+     "options": [
+      {
+       "value": "square",
+       "label": "Square"
+      },
+      {
+       "value": "rounded",
+       "label": "Rounded"
+      },
+      {
+       "value": "dots",
+       "label": "Rounded with dot"
+      }
+     ],
+     "multi": false,
+     "required": false,
+     "default": "square",
+     "advanced": false,
+     "primary": false
+    },
+    {
+     "name": "logo",
+     "label": "Logo (optional)",
+     "description": "Placed in the center; turns on High error correction",
+     "type": "file",
+     "accept": [
+      "image/*",
+      ".png",
+      ".jpg",
+      ".jpeg",
+      ".webp",
+      ".gif",
+      ".bmp",
+      ".tif",
+      ".tiff",
+      ".ico",
+      ".tga",
+      ".qoi",
+      ".ppm",
+      ".pgm",
+      ".pbm",
+      ".pnm",
+      ".pam",
+      ".avif",
+      ".svg",
+      ".svgz",
+      ".jfif",
+      ".apng",
+      ".heic",
+      ".heif",
+      ".psd",
+      ".jxl",
+      ".jp2",
+      ".pcx",
+      ".xcf",
+      ".dds",
+      ".exr",
+      ".hdr",
+      ".dng",
+      ".cr2",
+      ".nef",
+      ".arw",
+      ".orf",
+      ".rw2"
+     ],
+     "multiple": false,
+     "required": false,
+     "advanced": false,
+     "primary": false
+    },
+    {
+     "name": "logo_size",
+     "label": "Logo size (% of width)",
+     "type": "number",
+     "min": 5,
+     "max": 30,
+     "required": false,
+     "default": 20,
+     "advanced": false,
+     "primary": false
+    },
+    {
      "name": "format",
      "label": "Format",
      "type": "enum",
@@ -23078,90 +22643,6 @@
     "windows"
    ],
    "requires": [],
-   "permissions": [],
-   "timeout_secs": 120,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "qr",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "dev.qr_read",
-   "name": "QR Code Reader",
-   "description": "Decode one or more QR codes from an image or screenshot",
-   "category": "dev",
-   "pack": "dev",
-   "keywords": [
-    "qr",
-    "scan",
-    "read",
-    "decode",
-    "qr code reader",
-    "scanner"
-   ],
-   "params": [
-    {
-     "name": "input",
-     "label": "Image",
-     "type": "file",
-     "accept": [
-      "image/*",
-      ".png",
-      ".jpg",
-      ".jpeg",
-      ".webp",
-      ".gif",
-      ".bmp",
-      ".tif",
-      ".tiff",
-      ".ico",
-      ".tga",
-      ".qoi",
-      ".ppm",
-      ".pgm",
-      ".pbm",
-      ".pnm",
-      ".pam",
-      ".avif",
-      ".svg",
-      ".svgz",
-      ".jfif",
-      ".apng",
-      ".heic",
-      ".heif",
-      ".psd",
-      ".jxl",
-      ".jp2",
-      ".pcx",
-      ".xcf",
-      ".dds",
-      ".exr",
-      ".hdr",
-      ".dng",
-      ".cr2",
-      ".nef",
-      ".arw",
-      ".orf",
-      ".rw2"
-     ],
-     "multiple": false,
-     "required": true,
-     "advanced": false,
-     "primary": true
-    }
-   ],
-   "output": {
-    "kind": "text",
-    "text_mime": "text/plain"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
    "optional_requires": [
     "imagemagick"
    ],
@@ -23170,6 +22651,7 @@
    "reports_progress": false,
    "execution": "native",
    "version": "1.0.0",
+   "ui": "qr",
    "destructive": false,
    "source": "builtin"
   },
@@ -23347,11 +22829,13 @@
   },
   {
    "id": "dev.barcode_read",
-   "name": "Barcode Reader",
-   "description": "Read 1D and 2D barcodes (EAN, UPC, Code 128/39/93, ITF, Codabar, QR, Data Matrix, PDF417, Aztec) from an image",
+   "name": "QR & Barcode Reader",
+   "description": "Read QR codes and 1D/2D barcodes (EAN, UPC, Code 128/39/93, ITF, Codabar, Data Matrix, PDF417, Aztec) from an image or screenshot",
    "category": "dev",
    "pack": "dev",
    "keywords": [
+    "qr",
+    "qr code reader",
     "barcode",
     "scan",
     "read",
@@ -24772,177 +24256,6 @@
    "output": {
     "kind": "text",
     "text_mime": "text/plain"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [],
-   "timeout_secs": 120,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "live",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "dev.hash",
-   "name": "Hash Generator",
-   "description": "Compute MD5, SHA-1, SHA-2, SHA-3, Keccak, BLAKE2, BLAKE3 and CRC-32 digests of text or a file, optionally comparing with an expected hash",
-   "category": "dev",
-   "pack": "dev",
-   "keywords": [
-    "hash",
-    "md5",
-    "sha1",
-    "sha256",
-    "sha512",
-    "sha3",
-    "blake3",
-    "crc32",
-    "checksum",
-    "digest"
-   ],
-   "params": [
-    {
-     "name": "text",
-     "label": "Text",
-     "type": "text",
-     "multiline": true,
-     "required": false,
-     "advanced": false,
-     "primary": true
-    },
-    {
-     "name": "file",
-     "label": "Or a file",
-     "type": "file",
-     "accept": [],
-     "multiple": false,
-     "required": false,
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "algorithms",
-     "label": "Algorithms",
-     "type": "enum",
-     "options": [
-      {
-       "value": "md5",
-       "label": "MD5"
-      },
-      {
-       "value": "sha1",
-       "label": "SHA-1"
-      },
-      {
-       "value": "sha224",
-       "label": "SHA-224"
-      },
-      {
-       "value": "sha256",
-       "label": "SHA-256"
-      },
-      {
-       "value": "sha384",
-       "label": "SHA-384"
-      },
-      {
-       "value": "sha512",
-       "label": "SHA-512"
-      },
-      {
-       "value": "sha512_256",
-       "label": "SHA-512/256"
-      },
-      {
-       "value": "sha3_224",
-       "label": "SHA3-224"
-      },
-      {
-       "value": "sha3_256",
-       "label": "SHA3-256"
-      },
-      {
-       "value": "sha3_384",
-       "label": "SHA3-384"
-      },
-      {
-       "value": "sha3_512",
-       "label": "SHA3-512"
-      },
-      {
-       "value": "keccak256",
-       "label": "Keccak-256 (Ethereum)"
-      },
-      {
-       "value": "blake2b",
-       "label": "BLAKE2b-512"
-      },
-      {
-       "value": "blake2s",
-       "label": "BLAKE2s-256"
-      },
-      {
-       "value": "blake3",
-       "label": "BLAKE3"
-      },
-      {
-       "value": "crc32",
-       "label": "CRC-32"
-      }
-     ],
-     "multi": true,
-     "required": false,
-     "default": [
-      "md5",
-      "sha1",
-      "sha256",
-      "sha512"
-     ],
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "encoding",
-     "label": "Encoding",
-     "type": "enum",
-     "options": [
-      {
-       "value": "hex",
-       "label": "hex"
-      },
-      {
-       "value": "HEX",
-       "label": "HEX (uppercase)"
-      },
-      {
-       "value": "base64",
-       "label": "Base64"
-      }
-     ],
-     "multi": false,
-     "required": false,
-     "default": "hex",
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "compare",
-     "label": "Compare with expected hash",
-     "type": "text",
-     "multiline": false,
-     "required": false,
-     "advanced": true,
-     "primary": false
-    }
-   ],
-   "output": {
-    "kind": "data"
    },
    "platforms": [
     "linux",
@@ -26760,50 +26073,6 @@
     {
      "name": "text",
      "label": "User-Agent string(s)",
-     "type": "text",
-     "multiline": true,
-     "required": true,
-     "advanced": false,
-     "primary": true
-    }
-   ],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [],
-   "timeout_secs": 120,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "live",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "dev.string_inspect",
-   "name": "String Inspector",
-   "description": "Inspect a string: length in characters, graphemes, UTF-16 units and bytes, character classes, hidden/invisible characters, line endings and whitespace issues",
-   "category": "dev",
-   "pack": "dev",
-   "keywords": [
-    "string length",
-    "byte length",
-    "utf-16 length",
-    "inspect",
-    "invisible characters",
-    "whitespace",
-    "debug string"
-   ],
-   "params": [
-    {
-     "name": "text",
-     "label": "Text",
      "type": "text",
      "multiline": true,
      "required": true,
@@ -29622,7 +28891,7 @@
   {
    "id": "network.dns_lookup",
    "name": "DNS Lookup",
-   "description": "Query DNS records (A, AAAA, CNAME, MX, TXT, NS, SOA, CAA, SRV, PTR, HTTPS…) with TTLs via the system or a public resolver (optionally DNS-over-HTTPS)",
+   "description": "Query DNS records (A, AAAA, CNAME, MX, TXT, NS, SOA, CAA, SRV, PTR, HTTPS…) with TTLs via the system or a public resolver (optionally DNS-over-HTTPS); for IP addresses, look up their PTR host names and check forward-confirmation (FCrDNS)",
    "category": "network",
    "pack": "network",
    "keywords": [
@@ -29638,14 +28907,21 @@
     "caa",
     "records",
     "resolver",
-    "doh"
+    "doh",
+    "reverse dns",
+    "ptr",
+    "rdns",
+    "hostname",
+    "fcrdns",
+    "ip to hostname"
    ],
    "params": [
     {
      "name": "name",
-     "label": "Domain name or IP",
+     "label": "Domain name or IP addresses",
+     "description": "A domain, or up to 50 IP addresses (one per line) for reverse lookups",
      "type": "text",
-     "multiline": false,
+     "multiline": true,
      "placeholder": "example.com",
      "required": true,
      "advanced": false,
@@ -29771,90 +29047,15 @@
      "default": "system",
      "advanced": false,
      "primary": false
-    }
-   ],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [
-    "network"
-   ],
-   "timeout_secs": 60,
-   "reports_progress": false,
-   "execution": "network",
-   "version": "1.0.0",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "network.reverse_dns",
-   "name": "Reverse DNS",
-   "description": "Look up PTR host names for IP addresses and check forward-confirmation (FCrDNS)",
-   "category": "network",
-   "pack": "network",
-   "keywords": [
-    "reverse dns",
-    "ptr",
-    "rdns",
-    "hostname",
-    "fcrdns",
-    "ip to hostname"
-   ],
-   "params": [
-    {
-     "name": "ips",
-     "label": "IP addresses",
-     "description": "One per line (max 50)",
-     "type": "text",
-     "multiline": true,
-     "required": true,
-     "advanced": false,
-     "primary": true
     },
     {
-     "name": "resolver",
-     "label": "Resolver",
-     "type": "enum",
-     "options": [
-      {
-       "value": "system",
-       "label": "System resolver"
-      },
-      {
-       "value": "cloudflare",
-       "label": "Cloudflare 1.1.1.1"
-      },
-      {
-       "value": "google",
-       "label": "Google 8.8.8.8"
-      },
-      {
-       "value": "quad9",
-       "label": "Quad9 9.9.9.9"
-      },
-      {
-       "value": "cloudflare-doh",
-       "label": "Cloudflare (DNS-over-HTTPS)"
-      },
-      {
-       "value": "google-doh",
-       "label": "Google (DNS-over-HTTPS)"
-      },
-      {
-       "value": "quad9-doh",
-       "label": "Quad9 (DNS-over-HTTPS)"
-      }
-     ],
-     "multi": false,
+     "name": "reverse",
+     "label": "Reverse lookup report",
+     "description": "For IP addresses: host names plus forward-confirmation (FCrDNS) instead of the PTR records; always used for several addresses",
+     "type": "boolean",
      "required": false,
-     "default": "system",
-     "advanced": false,
+     "default": false,
+     "advanced": true,
      "primary": false
     }
    ],
@@ -30586,11 +29787,16 @@
   },
   {
    "id": "design.palette_extract",
-   "name": "Extract Palette from Image",
-   "description": "Extract a color palette from an image, with percentages, CSS variables and a swatch image",
+   "name": "Image Colors & Palette",
+   "description": "Find the dominant colors of an image with their share of the picture (median cut + k-means), as a palette with CSS variables and a swatch image",
    "category": "design",
    "pack": "design",
    "keywords": [
+    "dominant color",
+    "main colors",
+    "average color",
+    "color analysis",
+    "kmeans",
     "palette",
     "extract colors",
     "color picker",
@@ -30652,7 +29858,7 @@
      "name": "count",
      "label": "Count",
      "type": "integer",
-     "min": 2,
+     "min": 1,
      "max": 16,
      "required": false,
      "default": 6,
@@ -31538,588 +30744,134 @@
    "source": "builtin"
   },
   {
-   "id": "design.image_dimensions",
-   "name": "Bulk Image Dimensions",
-   "description": "List width, height, aspect ratio, megapixels, DPI and format of many images at once (reads headers only, fast)",
-   "category": "design",
-   "pack": "design",
-   "keywords": [
-    "dimensions",
-    "size",
-    "resolution",
-    "dpi",
-    "batch",
-    "list",
-    "inventory",
-    "audit"
-   ],
-   "params": [
-    {
-     "name": "input",
-     "label": "Images",
-     "type": "file",
-     "accept": [
-      "image/*",
-      ".png",
-      ".jpg",
-      ".jpeg",
-      ".webp",
-      ".gif",
-      ".bmp",
-      ".tif",
-      ".tiff",
-      ".ico",
-      ".tga",
-      ".qoi",
-      ".ppm",
-      ".pgm",
-      ".pbm",
-      ".pnm",
-      ".pam",
-      ".avif",
-      ".svg",
-      ".svgz",
-      ".jfif",
-      ".apng",
-      ".heic",
-      ".heif",
-      ".psd",
-      ".jxl",
-      ".jp2",
-      ".pcx",
-      ".xcf",
-      ".dds",
-      ".exr",
-      ".hdr",
-      ".dng",
-      ".cr2",
-      ".nef",
-      ".arw",
-      ".orf",
-      ".rw2"
-     ],
-     "multiple": true,
-     "required": true,
-     "advanced": false,
-     "primary": true
-    }
-   ],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [],
-   "timeout_secs": 120,
-   "reports_progress": true,
-   "execution": "native",
-   "version": "1.0.0",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "design.qr_style",
-   "name": "Styled QR Code",
-   "description": "Design branded QR codes: colors, rounded or dot modules, styled eyes and a center logo (uses high error correction)",
-   "category": "design",
-   "pack": "design",
-   "keywords": [
-    "qr",
-    "qr code",
-    "logo",
-    "branded",
-    "custom",
-    "styled",
-    "dots",
-    "rounded"
-   ],
-   "params": [
-    {
-     "name": "text",
-     "label": "Content",
-     "type": "text",
-     "multiline": true,
-     "max_len": 7089,
-     "placeholder": "https://example.com",
-     "required": true,
-     "advanced": false,
-     "primary": true
-    },
-    {
-     "name": "size",
-     "label": "Size",
-     "description": "Image size in pixels",
-     "type": "integer",
-     "min": 64,
-     "max": 4096,
-     "required": false,
-     "default": 512,
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "error_correction",
-     "label": "Error correction",
-     "type": "enum",
-     "options": [
-      {
-       "value": "L",
-       "label": "Low (7%)"
-      },
-      {
-       "value": "M",
-       "label": "Medium (15%)"
-      },
-      {
-       "value": "Q",
-       "label": "Quartile (25%)"
-      },
-      {
-       "value": "H",
-       "label": "High (30%)"
-      }
-     ],
-     "multi": false,
-     "required": false,
-     "default": "M",
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "margin",
-     "label": "Margin",
-     "description": "Quiet zone in modules (4 recommended)",
-     "type": "integer",
-     "min": 0,
-     "max": 20,
-     "required": false,
-     "default": 4,
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "foreground",
-     "label": "Foreground",
-     "type": "color",
-     "required": false,
-     "default": "#000000",
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "background",
-     "label": "Background",
-     "type": "color",
-     "required": false,
-     "default": "#ffffff",
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "module_style",
-     "label": "Module style",
-     "type": "enum",
-     "options": [
-      {
-       "value": "square",
-       "label": "Square"
-      },
-      {
-       "value": "rounded",
-       "label": "Rounded"
-      },
-      {
-       "value": "dots",
-       "label": "Dots"
-      }
-     ],
-     "multi": false,
-     "required": false,
-     "default": "rounded",
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "eye_style",
-     "label": "Eye style",
-     "type": "enum",
-     "options": [
-      {
-       "value": "square",
-       "label": "Square"
-      },
-      {
-       "value": "rounded",
-       "label": "Rounded"
-      },
-      {
-       "value": "dots",
-       "label": "Rounded with dot"
-      }
-     ],
-     "multi": false,
-     "required": false,
-     "default": "rounded",
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "logo",
-     "label": "Logo (optional)",
-     "type": "file",
-     "accept": [
-      "image/*",
-      ".png",
-      ".jpg",
-      ".jpeg",
-      ".webp",
-      ".gif",
-      ".bmp",
-      ".tif",
-      ".tiff",
-      ".ico",
-      ".tga",
-      ".qoi",
-      ".ppm",
-      ".pgm",
-      ".pbm",
-      ".pnm",
-      ".pam",
-      ".avif",
-      ".svg",
-      ".svgz",
-      ".jfif",
-      ".apng",
-      ".heic",
-      ".heif",
-      ".psd",
-      ".jxl",
-      ".jp2",
-      ".pcx",
-      ".xcf",
-      ".dds",
-      ".exr",
-      ".hdr",
-      ".dng",
-      ".cr2",
-      ".nef",
-      ".arw",
-      ".orf",
-      ".rw2"
-     ],
-     "multiple": false,
-     "required": false,
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "logo_size",
-     "label": "Logo size (% of width)",
-     "type": "number",
-     "min": 5,
-     "max": 30,
-     "required": false,
-     "default": 20,
-     "advanced": false,
-     "primary": false
-    },
-    {
-     "name": "format",
-     "label": "Format",
-     "type": "enum",
-     "options": [
-      {
-       "value": "both",
-       "label": "PNG + SVG"
-      },
-      {
-       "value": "png",
-       "label": "PNG"
-      },
-      {
-       "value": "svg",
-       "label": "SVG"
-      }
-     ],
-     "multi": false,
-     "required": false,
-     "default": "both",
-     "advanced": true,
-     "primary": false
-    },
-    {
-     "name": "file_name",
-     "label": "File name",
-     "type": "text",
-     "multiline": false,
-     "required": false,
-     "default": "qr-code",
-     "advanced": true,
-     "primary": false
-    }
-   ],
-   "output": {
-    "kind": "files"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "optional_requires": [
-    "imagemagick"
-   ],
-   "permissions": [],
-   "timeout_secs": 120,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "qr",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
    "id": "system.overview",
-   "name": "System Overview",
-   "description": "One-glance dashboard: OS, host, kernel, uptime, CPU usage, memory, swap, load average and disks",
+   "name": "System Info",
+   "description": "OS, host, kernel, uptime, CPU (per-core usage, frequencies, features), memory and swap, disks, hardware model and firmware, network interfaces, temperature sensors and battery health — one view at a time, or a one-glance overview",
    "category": "system",
    "pack": "system",
    "keywords": [
-    "system",
-    "overview",
-    "dashboard",
-    "cpu",
-    "memory",
-    "ram",
-    "uptime",
-    "disk",
-    "host"
-   ],
-   "params": [],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [
-    "system_info"
-   ],
-   "timeout_secs": 30,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "system",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "system.cpu",
-   "name": "CPU Info",
-   "description": "CPU brand, vendor, physical/logical cores, per-core usage (sampled ~300 ms), frequencies and instruction-set features",
-   "category": "system",
-   "pack": "system",
-   "keywords": [
-    "cpu",
-    "processor",
-    "cores",
-    "threads",
-    "usage",
-    "frequency",
+    "adapter",
     "avx",
-    "neon"
-   ],
-   "params": [],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [
-    "system_info"
-   ],
-   "timeout_secs": 30,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "system",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "system.memory",
-   "name": "Memory Usage",
-   "description": "RAM and swap: total, used, available, free and container (cgroup) limits",
-   "category": "system",
-   "pack": "system",
-   "keywords": [
-    "memory",
-    "ram",
-    "swap",
-    "usage",
-    "free",
-    "cgroup"
-   ],
-   "params": [],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [
-    "system_info"
-   ],
-   "timeout_secs": 30,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "system",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "system.disks",
-   "name": "Disks & Storage",
-   "description": "Mounted disks with file system, SSD/HDD kind, capacity, free space and usage",
-   "category": "system",
-   "pack": "system",
-   "keywords": [
+    "battery",
+    "bios",
+    "boot time",
+    "capacity",
+    "cgroup",
+    "charge",
+    "cores",
+    "cpu",
+    "cpu temp",
+    "cycles",
+    "dashboard",
+    "df",
     "disk",
-    "storage",
+    "distro",
     "drive",
+    "fan",
+    "free",
     "free space",
-    "ssd",
-    "hdd",
-    "mount",
-    "partition",
-    "df"
-   ],
-   "params": [],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [
-    "system_info"
-   ],
-   "timeout_secs": 30,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "system",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "system.hardware",
-   "name": "Hardware Info",
-   "description": "Computer model, vendor, motherboard, BIOS/firmware, CPU, memory and GPUs (serial numbers are omitted for privacy)",
-   "category": "system",
-   "pack": "system",
-   "keywords": [
+    "frequency",
+    "gpu",
     "hardware",
+    "hdd",
+    "health",
+    "host",
+    "hostname",
+    "ifconfig",
+    "interface",
+    "ip address",
+    "ipconfig",
+    "kernel",
+    "laptop",
+    "load average",
+    "locale",
+    "mac",
+    "manufacturer",
+    "memory",
     "model",
     "motherboard",
-    "bios",
-    "vendor",
-    "gpu",
-    "specs",
-    "manufacturer"
-   ],
-   "params": [],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [
-    "system_info"
-   ],
-   "timeout_secs": 30,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "system.os",
-   "name": "Operating System",
-   "description": "OS name, version, kernel, distribution, hostname, architecture, locale and time zone",
-   "category": "system",
-   "pack": "system",
-   "keywords": [
-    "os",
-    "operating system",
-    "version",
-    "kernel",
-    "distro",
-    "locale",
-    "timezone",
-    "hostname"
-   ],
-   "params": [],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [
-    "system_info"
-   ],
-   "timeout_secs": 30,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "system.network_interfaces",
-   "name": "Network Interfaces",
-   "description": "Network adapters with MAC address, IP addresses, MTU, state and traffic counters",
-   "category": "system",
-   "pack": "system",
-   "keywords": [
+    "mount",
+    "neon",
     "network",
-    "interface",
-    "adapter",
-    "mac",
-    "ip address",
-    "ifconfig",
-    "ipconfig",
-    "traffic"
+    "operating system",
+    "os",
+    "overheating",
+    "overview",
+    "partition",
+    "power",
+    "processor",
+    "ram",
+    "running since",
+    "sensors",
+    "specs",
+    "ssd",
+    "storage",
+    "swap",
+    "system",
+    "temperature",
+    "thermal",
+    "threads",
+    "timezone",
+    "traffic",
+    "uptime",
+    "usage",
+    "vendor",
+    "version",
+    "wear"
    ],
    "params": [
+    {
+     "name": "section",
+     "label": "Show",
+     "type": "enum",
+     "options": [
+      {
+       "value": "overview",
+       "label": "Overview"
+      },
+      {
+       "value": "cpu",
+       "label": "CPU"
+      },
+      {
+       "value": "memory",
+       "label": "Memory"
+      },
+      {
+       "value": "disks",
+       "label": "Disks & storage"
+      },
+      {
+       "value": "hardware",
+       "label": "Hardware"
+      },
+      {
+       "value": "os",
+       "label": "Operating system"
+      },
+      {
+       "value": "network_interfaces",
+       "label": "Network interfaces"
+      },
+      {
+       "value": "uptime",
+       "label": "Uptime"
+      },
+      {
+       "value": "temperatures",
+       "label": "Temperatures"
+      },
+      {
+       "value": "battery",
+       "label": "Battery"
+      }
+     ],
+     "multi": false,
+     "required": false,
+     "default": "overview",
+     "advanced": false,
+     "primary": true
+    },
     {
      "name": "include_loopback",
      "label": "Include loopback",
@@ -32127,7 +30879,13 @@
      "required": false,
      "default": false,
      "advanced": false,
-     "primary": false
+     "primary": false,
+     "show_if": {
+      "param": "section",
+      "values": [
+       "network_interfaces"
+      ]
+     }
     }
    ],
    "output": {
@@ -32146,6 +30904,7 @@
    "reports_progress": false,
    "execution": "native",
    "version": "1.0.0",
+   "ui": "system",
    "destructive": false,
    "source": "builtin"
   },
@@ -32249,74 +31008,6 @@
    "source": "builtin"
   },
   {
-   "id": "system.uptime",
-   "name": "Uptime",
-   "description": "How long the system has been running, boot time and load average",
-   "category": "system",
-   "pack": "system",
-   "keywords": [
-    "uptime",
-    "boot time",
-    "load average",
-    "running since"
-   ],
-   "params": [],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [
-    "system_info"
-   ],
-   "timeout_secs": 30,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "system",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "system.temperatures",
-   "name": "Temperature Sensors",
-   "description": "Hardware temperature sensors (CPU, GPU, drives…) with current, max and critical values",
-   "category": "system",
-   "pack": "system",
-   "keywords": [
-    "temperature",
-    "sensors",
-    "thermal",
-    "cpu temp",
-    "overheating",
-    "fan"
-   ],
-   "params": [],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [
-    "system_info"
-   ],
-   "timeout_secs": 30,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "system",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
    "id": "system.diagnostics",
    "name": "Environment Diagnostics",
    "description": "Check Dogubako's environment: external programs and versions, temp space, models folder, CPU features and GPU availability",
@@ -32349,43 +31040,6 @@
    "reports_progress": false,
    "execution": "native",
    "version": "1.0.0",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "system.battery",
-   "name": "Battery Health",
-   "description": "Battery charge, state, health (full vs design capacity), cycle count, energy, power draw, voltage, temperature and time remaining",
-   "category": "system",
-   "pack": "system",
-   "keywords": [
-    "battery",
-    "health",
-    "cycles",
-    "charge",
-    "capacity",
-    "wear",
-    "laptop",
-    "power"
-   ],
-   "params": [],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [],
-   "permissions": [
-    "system_info"
-   ],
-   "timeout_secs": 30,
-   "reports_progress": false,
-   "execution": "native",
-   "version": "1.0.0",
-   "ui": "system",
    "destructive": false,
    "source": "builtin"
   }

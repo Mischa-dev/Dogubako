@@ -128,12 +128,19 @@ impl Registry {
         out
     }
 
+    /// Look up by id; a retired id ([`crate::aliases`]) finds the tool
+    /// that replaced it.
     pub fn get(&self, id: &str) -> Option<&Arc<dyn Tool>> {
-        self.by_id.get(id).map(|i| &self.tools[*i])
+        self.by_id
+            .get(id)
+            .or_else(|| self.by_id.get(crate::aliases::resolve(id)))
+            .map(|i| &self.tools[*i])
     }
 
-    /// Look up by id or MCP-style name (`image_convert`).
+    /// Look up by id or MCP-style name (`image_convert`), retired ones
+    /// included.
     pub fn find(&self, name: &str) -> Option<&Arc<dyn Tool>> {
+        let name = crate::aliases::resolve(name);
         self.get(name)
             .or_else(|| self.tools.iter().find(|t| t.spec().mcp_name() == name))
     }

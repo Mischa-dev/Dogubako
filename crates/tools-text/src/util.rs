@@ -62,14 +62,33 @@ pub fn replace_budgeted(
     limit: usize,
     budget: &mut OutputBudget,
 ) -> ToolResult<String> {
+    replace_matching(re, text, rep, expand, limit, budget, |_| true).map(|(out, _)| out)
+}
+
+/// [`replace_budgeted`] for the matches `keep` accepts; also returns how
+/// many it replaced.
+pub fn replace_matching(
+    re: &regex::Regex,
+    text: &str,
+    rep: &str,
+    expand: bool,
+    limit: usize,
+    budget: &mut OutputBudget,
+    keep: impl Fn(regex::Match) -> bool,
+) -> ToolResult<(String, usize)> {
     let dollars = if expand { rep.matches('$').count() } else { 0 };
     let mut out = String::new();
     let mut last = 0;
-    for (n, c) in re.captures_iter(text).enumerate() {
+    let mut n = 0;
+    for c in re.captures_iter(text) {
         if limit > 0 && n >= limit {
             break;
         }
         let m = c.get(0).expect("group 0 always matches");
+        if !keep(m) {
+            continue;
+        }
+        n += 1;
         let widest = if expand {
             c.iter().flatten().map(|g| g.len()).max().unwrap_or(0)
         } else {
@@ -90,7 +109,7 @@ pub fn replace_budgeted(
     }
     budget.add(text.len() - last)?;
     out.push_str(&text[last..]);
-    Ok(out)
+    Ok((out, n))
 }
 
 /// Running total for output assembled piece by piece.
@@ -152,6 +171,15 @@ pub fn text_or_file(p: &Params, text: &str, file: &str) -> ToolResult<String> {
         text,
         format!("provide text or upload a file ('{file}')"),
     ))
+}
+
+/// The uploaded file's text if there is one, else the text param (possibly
+/// empty).
+pub fn text_or_file_opt(p: &Params, text: &str, file: &str) -> ToolResult<String> {
+    match p.opt_file(file) {
+        Some(f) => Ok(decode_bytes(&read_file(f)?).0),
+        None => Ok(p.text(text).to_string()),
+    }
 }
 
 /// Name of the uploaded file, if any, else a default.

@@ -55,6 +55,51 @@ fn runs_generated_command_with_stdin() {
 }
 
 #[test]
+fn retired_hash_command_still_hashes_text() {
+    let h = tempfile::tempdir().unwrap();
+    let sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n";
+    cmd(&h)
+        .args(["dev", "hash", "abc", "--algorithms", "sha256"])
+        .assert()
+        .success()
+        .stdout(sha);
+    cmd(&h)
+        .args(["dev", "hash", "--algorithms", "sha256"])
+        .write_stdin("abc")
+        .assert()
+        .success()
+        .stdout(sha);
+    // A file replaces the text: stdin is left alone, even if it is not UTF-8.
+    let f = h.path().join("abc.txt");
+    std::fs::write(&f, "abc").unwrap();
+    cmd(&h)
+        .args(["dev", "hash", "--file", f.to_str().unwrap()])
+        .args(["--algorithms", "sha256"])
+        .write_stdin(vec![0xff, 0xfe, 0x00])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains(sha.trim()));
+}
+
+#[test]
+fn retired_regex_command_still_reads_stdin() {
+    let h = tempfile::tempdir().unwrap();
+    cmd(&h)
+        .args([
+            "text",
+            "regex-replace",
+            "--pattern",
+            r"\d",
+            "--replacement",
+            "X",
+        ])
+        .write_stdin("a1b2")
+        .assert()
+        .success()
+        .stdout("aXbX\n");
+}
+
+#[test]
 fn json_mode_and_exit_codes() {
     let h = tempfile::tempdir().unwrap();
     let out = cmd(&h)

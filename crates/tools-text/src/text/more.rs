@@ -9,7 +9,6 @@ use unicode_segmentation::UnicodeSegmentation;
 pub fn tools() -> Vec<Arc<dyn Tool>> {
     vec![
         encoding(),
-        markdown_preview(),
         markdown_to_html(),
         html_to_text(),
         html_to_markdown(),
@@ -23,7 +22,6 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
         prefix_suffix(),
         filter_lines(),
         unicode_inspect(),
-        word_frequency(),
     ]
 }
 
@@ -243,31 +241,17 @@ pub(crate) fn sanitize_html(html: &str) -> String {
         .to_string()
 }
 
-fn markdown_preview() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("text.markdown_preview", "Markdown Preview", Category::Text)
-        .describe("Render Markdown (GitHub-flavored: tables, task lists, strikethrough, footnotes) as safe, sanitized HTML")
-        .keywords(&["markdown", "md", "preview", "render", "gfm", "readme"])
-        .param(ParamSpec::textarea("text").label("Markdown").required().primary().syntax("markdown"))
-        .text_output("text/html")
-        .ui("live");
-    sync_tool(spec, |_ctx, p| {
-        Ok(ToolOutput::text_as(
-            sanitize_html(&markdown_html(p.text("text"))),
-            "text/html",
-        ))
-    })
-}
-
 fn markdown_to_html() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("text.markdown_to_html", "Markdown to HTML", Category::Text)
-        .describe("Convert Markdown (GitHub-flavored) to HTML, optionally as a complete standalone HTML document")
-        .keywords(&["markdown", "html", "convert", "md to html", "gfm"])
+    let spec = ToolSpec::new("text.markdown_to_html", "Markdown Preview & HTML", Category::Text)
+        .describe("Preview Markdown (GitHub-flavored: tables, task lists, strikethrough, footnotes) as safe, sanitized HTML, or convert it to HTML or a complete standalone HTML document")
+        .keywords(&["markdown", "md", "preview", "render", "html", "convert", "md to html", "gfm", "readme"])
         .param(ParamSpec::textarea("text").label("Markdown").primary().syntax("markdown"))
         .param(ParamSpec::file("file").label("Or upload a .md file").accept(&[".md", ".markdown", ".txt", "text/*"]))
         .param(ParamSpec::boolean("sanitize").label("Sanitize HTML (strip scripts and unsafe markup)").default_bool(true))
         .param(ParamSpec::boolean("full_document").label("Wrap in a complete HTML document"))
         .param(ParamSpec::text("title").label("Document title").default_str("Document").show_if_bool("full_document", true))
-        .text_output("text/html");
+        .text_output("text/html")
+        .ui("live");
     sync_tool(spec, |_ctx, p| {
         let md = text_or_file(p, "text", "file")?;
         let mut html = markdown_html(&md);
@@ -1350,9 +1334,9 @@ pub(crate) fn char_name(c: char) -> String {
 }
 
 fn unicode_inspect() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("text.unicode_inspect", "Unicode Inspector", Category::Text)
-        .describe("Show every character's code point, official Unicode name, category and UTF-8/UTF-16 encoding — find hidden or look-alike characters")
-        .keywords(&["unicode", "code point", "character", "emoji", "utf-8 bytes", "hidden characters", "homoglyph", "char info"])
+    let spec = ToolSpec::new("text.unicode_inspect", "Inspect Characters", Category::Text)
+        .describe("Inspect a string: length in characters, graphemes, UTF-16 units and bytes, character classes, scripts, whitespace issues, and every character's code point, Unicode name, category and UTF-8/UTF-16 encoding — find hidden or look-alike characters")
+        .keywords(&["unicode", "code point", "character", "emoji", "utf-8 bytes", "hidden characters", "homoglyph", "char info", "string length", "byte length", "utf-16 length", "inspect", "invisible characters", "whitespace", "debug string", "string inspector"])
         .param(text_param())
         .param(ParamSpec::integer("limit").label("Max characters").default_int(2000).range(1.0, 20000.0).advanced())
         .output(OutputKind::Data)
@@ -1402,86 +1386,27 @@ fn unicode_inspect() -> Arc<dyn Tool> {
                 json!(c as u32),
             ]);
         }
-        let mut out = ToolOutput::data(json!({
-            "characters": total,
-            "graphemes": t.graphemes(true).count(),
-            "bytes_utf8": t.len(),
-            "utf16_units": t.encode_utf16().count(),
-            "non_ascii": non_ascii,
-            "invisible_or_control": invisible,
-            "table": table(&["char", "code_point", "name", "category", "utf8", "utf16", "decimal"], rows),
-        }));
+        let mut data = crate::dev::misc::string_summary(t);
+        data["characters"] = json!(total);
+        data["non_ascii"] = json!(non_ascii);
+        data["invisible_or_control"] = json!(invisible);
+        data["table"] = table(
+            &[
+                "char",
+                "code_point",
+                "name",
+                "category",
+                "utf8",
+                "utf16",
+                "decimal",
+            ],
+            rows,
+        );
+        let mut out = ToolOutput::data(data);
         if total > limit {
             out = out.warn(format!("Showing the first {limit} of {total} characters"));
         }
         Ok(out)
-    })
-}
-
-fn word_frequency() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("text.word_frequency", "Word Frequency", Category::Text)
-        .describe("Count how often each word appears and list the most frequent ones")
-        .keywords(&[
-            "word frequency",
-            "keyword density",
-            "top words",
-            "concordance",
-            "count words",
-        ])
-        .param(ParamSpec::textarea("text").label("Text").primary())
-        .param(ParamSpec::file("file").label("Or upload a text file"))
-        .param(
-            ParamSpec::integer("top")
-                .label("Show top N (0 = all)")
-                .default_int(50)
-                .min(0.0),
-        )
-        .param(
-            ParamSpec::integer("min_length")
-                .label("Minimum word length")
-                .default_int(1)
-                .range(1.0, 100.0),
-        )
-        .param(ParamSpec::boolean("ignore_stopwords").label("Ignore common English words"))
-        .output(OutputKind::Data)
-        .ui("live");
-    sync_tool(spec, |_ctx, p| {
-        let t = text_or_file(p, "text", "file")?;
-        let freq = super::word_frequencies(
-            &t,
-            p.int_or("min_length", 1) as usize,
-            p.bool("ignore_stopwords"),
-        );
-        let total: usize = freq.iter().map(|f| f.1).sum();
-        let distinct = freq.len();
-        let top = p.int_or("top", 50) as usize;
-        let take = if top == 0 {
-            distinct
-        } else {
-            top.min(distinct)
-        };
-        let rows: Vec<Vec<Value>> = freq
-            .iter()
-            .take(take)
-            .enumerate()
-            .map(|(i, (w, c))| {
-                vec![
-                    json!(i + 1),
-                    json!(w),
-                    json!(c),
-                    json!(format!("{:.2}%", *c as f64 * 100.0 / total.max(1) as f64)),
-                ]
-            })
-            .collect();
-        let csv: String = std::iter::once("word,count".to_string())
-            .chain(
-                freq.iter()
-                    .take(take)
-                    .map(|(w, c)| format!("{},{c}", crate::escape::csv_escape(w, ','))),
-            )
-            .collect::<Vec<_>>()
-            .join("\n");
-        Ok(ToolOutput::text_as(csv, "text/csv").with_data(json!({"total_words": total, "distinct_words": distinct, "table": table(&["rank", "word", "count", "share"], rows)})))
     })
 }
 
@@ -1739,7 +1664,16 @@ mod tests {
             )
             .await
             .unwrap();
+        // The retired id runs text.count: stopwords kept, ranked rows and
+        // the word list as CSV, as Word Frequency returned them.
+        assert_eq!(out.data["table"]["rows"][0][0], 1);
         assert_eq!(out.data["table"]["rows"][0][1], "the");
         assert_eq!(out.data["table"]["rows"][0][2], 3);
+        assert_eq!(out.data["distinct_words"], 5);
+        assert!(out
+            .text
+            .as_deref()
+            .unwrap()
+            .starts_with("word,count\nthe,3\n"));
     }
 }

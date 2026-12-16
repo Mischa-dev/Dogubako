@@ -118,14 +118,14 @@ describe.skipIf(!existsSync(asset))('image tools through the shipped Rust guest'
       const generated = await run('dev.' + type + '_generate', { text: 'DOGUBAKO42' });
       const png = generated.artifacts!.find((a) => a.name.endsWith('.png'))!;
       files.set('code', new File([png.blob], png.name));
-      expect((await run('dev.' + type + '_read', { input: 'code' })).text).toContain('DOGUBAKO42');
+      expect((await run('dev.barcode_read', { input: 'code' })).text).toContain('DOGUBAKO42');
     }
   });
   it('produces valid results for the remaining shared image and design tools', async () => {
     const shared = { input: ['png'] };
     const cases: Record<string, Record<string, unknown>> = {
       'image.resize': { ...shared, width: 48 },
-      'image.thumbnail': shared,
+      'image.resize#thumbnail': { ...shared, width: 32, height: 32, fit: 'cover' },
       'image.compress': shared,
       'image.crop': { ...shared, width: 16, height: 16 },
       'image.rotate_flip': shared,
@@ -143,7 +143,6 @@ describe.skipIf(!existsSync(asset))('image tools through the shipped Rust guest'
       'image.metadata': { input: 'png' },
       'image.strip_metadata': shared,
       'image.svg_optimize': { input: ['sample'] },
-      'image.dominant_colors': { input: 'png' },
       'design.palette': {},
       'design.palette_extract': { input: 'png' },
       'design.contrast': {},
@@ -151,11 +150,11 @@ describe.skipIf(!existsSync(asset))('image tools through the shipped Rust guest'
       'design.aspect_ratio': { width: 16, height: 9 },
       'design.canvas_resize': shared,
       'design.compose': { input: 'png', overlay: 'png' },
-      'design.image_dimensions': shared,
-      'design.qr_style': { text: 'DOGUBAKO42' },
+      'image.info#fast': { ...shared, fast: true },
+      'dev.qr_generate#styled': { text: 'DOGUBAKO42', module_style: 'rounded', eye_style: 'rounded' },
     };
     for (const [id, params] of Object.entries(cases)) {
-      await expect(Promise.resolve(run(id, params)), id).resolves.toHaveProperty('data');
+      await expect(Promise.resolve(run(id.split('#')[0], params)), id).resolves.toHaveProperty('data');
     }
     const gif = (await run('image.convert', { ...shared, format: 'gif' })).artifacts![0];
     files.set('gif', new File([gif.blob], gif.name));

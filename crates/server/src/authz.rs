@@ -63,18 +63,49 @@ pub struct Policy {
     pub mcp_discovery: Option<String>,
 }
 
+/// Whether an allow rule covers `spec`, under its own id or under one of
+/// the ids it replaced (`audio.*` granted `audio.extract_from_video`, now
+/// `video.extract_audio`; `dev.hash` grants `files.hash`).
 pub fn pattern_matches(pattern: &str, spec: &ToolSpec) -> bool {
+    identities(spec).any(|i| matches_as(pattern, spec, i))
+}
+
+/// The names a tool can be granted under: its own id, then each retired id
+/// it replaced that was not a narrower view of it (a grant for `system.cpu`
+/// must not open every System Info section).
+fn identities(spec: &ToolSpec) -> impl Iterator<Item = Option<&'static str>> + '_ {
+    std::iter::once(None).chain(
+        dogubako_core::aliases::retired_for(&spec.id)
+            .filter(|old| !dogubako_core::aliases::narrows(old))
+            .map(Some),
+    )
+}
+
+/// Whether `pattern` names `spec` as itself (`None`) or as retired id `old`.
+fn matches_as(pattern: &str, spec: &ToolSpec, ident: Option<&str>) -> bool {
     let p = pattern.trim();
     if p == "*" {
         return true;
     }
-    if let Some(cat) = p.strip_prefix("category:") {
-        return spec.category.id() == cat;
+    let (id, cat) = match ident {
+        None => (spec.id.as_str(), spec.category.id()),
+        Some(old) => (old, old.split('.').next().unwrap_or("")),
+    };
+    if let Some(c) = p.strip_prefix("category:") {
+        return cat == c;
     }
     if let Some(prefix) = p.strip_suffix(".*") {
-        return spec.id.starts_with(&format!("{prefix}.")) || spec.category.id() == prefix;
+        return id.starts_with(&format!("{prefix}.")) || cat == prefix;
     }
-    spec.id == p
+    id == p || ident.is_some_and(|old| dogubako_core::aliases::mcp_name(old) == p)
+}
+
+/// A deny rule that covers the tool under any id it ever had, narrower
+/// retired views included, always applies.
+fn deny_matches(pattern: &str, spec: &ToolSpec) -> bool {
+    matches_as(pattern, spec, None)
+        || dogubako_core::aliases::retired_for(&spec.id)
+            .any(|old| matches_as(pattern, spec, Some(old)))
 }
 
 impl Policy {
@@ -96,8 +127,13 @@ impl Policy {
     }
 
     pub fn allows_tool(&self, spec: &ToolSpec) -> bool {
-        self.allow.iter().any(|p| pattern_matches(p, spec))
-            && !self.deny.iter().any(|p| pattern_matches(p, spec))
+        identities(spec).any(|i| self.allows_as(spec, i))
+    }
+
+    /// `allows_tool` under one of the tool's names (see `identities`).
+    fn allows_as(&self, spec: &ToolSpec, ident: Option<&str>) -> bool {
+        self.allow.iter().any(|p| matches_as(p, spec, ident))
+            && !self.deny.iter().any(|p| deny_matches(p, spec))
     }
 
     pub fn validate(&self) -> Result<(), String> {
@@ -182,16 +218,39 @@ impl Principal {
         self.is_admin() && self.token_id.is_none() && matches!(self.via, "session" | "none")
     }
 
+    /// `can_use` for a call made by tool id `requested`: a grant for a
+    /// narrower retired id (`system.cpu`) admits a call by that id, which runs
+    /// only its own operation; deny rules for the new tool still apply.
+    pub fn can_use_via(&self, spec: &ToolSpec, requested: &str) -> bool {
+        if self.can_use(spec) {
+            return true;
+        }
+        let Some(old) = dogubako_core::aliases::narrow_grant(requested, &spec.id) else {
+            return false;
+        };
+        let mut narrow = spec.clone();
+        narrow.id = old.to_string();
+        let denied = |p: &Policy| p.deny.iter().any(|d| deny_matches(d, spec));
+        self.can_use(&narrow)
+            && !denied(&self.policy)
+            && !self.token_scope.as_ref().is_some_and(denied)
+    }
+
     pub fn can_use(&self, spec: &ToolSpec) -> bool {
         if spec.dev && !self.is_author(spec) {
             return false;
         }
-        self.policy.allows_tool(spec)
-            && self
-                .token_scope
-                .as_ref()
-                .map(|t| t.allows_tool(spec))
-                .unwrap_or(true)
+        // Account and token must grant the tool under the same name: an
+        // account allowed `audio.*` with a token scoped to `video.*` never
+        // had a retired tool both allowed. A token that names this tool by
+        // its exact id selected it, so any grant the account has will do.
+        let Some(t) = self.token_scope.as_ref() else {
+            return self.policy.allows_tool(spec);
+        };
+        let selected = t.allow.iter().any(|p| p.trim() == spec.id)
+            && !t.deny.iter().any(|p| deny_matches(p, spec));
+        (selected && self.policy.allows_tool(spec))
+            || identities(spec).any(|i| self.policy.allows_as(spec, i) && t.allows_as(spec, i))
     }
 
     /// Granted capabilities, intersected with the token scope and with what
@@ -274,6 +333,85 @@ mod tests {
         assert!(pattern_matches("image.convert", &s));
         assert!(!pattern_matches("image.conv", &s));
         assert!(!pattern_matches("video.*", &s));
+    }
+
+    #[test]
+    fn retired_ids_in_rules() {
+        let hash = spec("files.hash", Category::Files);
+        assert!(pattern_matches("dev.hash", &hash));
+        assert!(deny_matches("dev.hash", &hash));
+        // Wildcards and categories that covered a retired id still do.
+        assert!(pattern_matches("dev.*", &hash));
+        assert!(pattern_matches("category:dev", &hash));
+        assert!(deny_matches("dev.*", &hash));
+        assert!(deny_matches("dev_hash", &hash));
+        let video = spec("video.extract_audio", Category::Video);
+        assert!(pattern_matches("audio.*", &video));
+        assert!(!pattern_matches("text.*", &hash));
+        // A grant for one system view does not open every section.
+        let sys = spec("system.overview", Category::System);
+        assert!(!pattern_matches("system.cpu", &sys));
+        assert!(deny_matches("system.cpu", &sys));
+        let archive = spec("files.archive_extract", Category::Files);
+        assert!(!pattern_matches("files.archive_list", &archive));
+    }
+
+    #[test]
+    fn account_and_token_must_grant_the_same_name() {
+        let video = ToolSpec::new("video.extract_audio", "Extract Audio", Category::Video);
+        let mut p = Principal {
+            user_id: "a".into(),
+            username: "bot".into(),
+            role: Role::Agent,
+            policy: Policy {
+                allow: vec!["audio.*".into()],
+                ..Default::default()
+            },
+            token_scope: Some(Policy {
+                allow: vec!["video.*".into()],
+                ..Default::default()
+            }),
+            token_id: Some("t".into()),
+            via: "token",
+            csrf: None,
+        };
+        // Neither the old audio tool nor the video tool was allowed by both.
+        assert!(!p.can_use(&video));
+        // A token made for the tool by its current id works.
+        p.token_scope = Some(Policy {
+            allow: vec!["video.extract_audio".into()],
+            ..Default::default()
+        });
+        assert!(p.can_use(&video));
+        p.token_scope = Some(Policy {
+            allow: vec!["audio.extract_from_video".into()],
+            ..Default::default()
+        });
+        assert!(p.can_use(&video));
+    }
+
+    #[test]
+    fn narrow_retired_grants_admit_only_calls_by_that_id() {
+        let sys = ToolSpec::new("system.overview", "System Info", Category::System);
+        let mut agent = Principal {
+            user_id: "a".into(),
+            username: "cpubot".into(),
+            role: Role::Agent,
+            policy: Policy {
+                allow: vec!["system.cpu".into()],
+                ..Default::default()
+            },
+            token_scope: None,
+            token_id: None,
+            via: "token",
+            csrf: None,
+        };
+        assert!(!agent.can_use(&sys));
+        assert!(!agent.can_use_via(&sys, "system.overview"));
+        assert!(!agent.can_use_via(&sys, "system.network_interfaces"));
+        assert!(agent.can_use_via(&sys, "system.cpu"));
+        agent.policy.deny = vec!["system.overview".into()];
+        assert!(!agent.can_use_via(&sys, "system.cpu"));
     }
 
     #[test]

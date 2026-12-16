@@ -1,3 +1,4 @@
+import { migrateParams } from '../lib/toolAliases';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ToolInfo, JobView } from '../lib/types';
 import { useApp } from '../lib/app';
@@ -163,7 +164,7 @@ export function useToolForm(
         try { j = (await backend.listJobs()).find((x) => x.id === id); } catch { j = undefined; }
       }
       if (!alive || !j) return;
-      const { values: v, fileRefs } = fromRunParams(tool, (j.params as Record<string, unknown>) ?? {});
+      const { values: v, fileRefs } = fromRunParams(tool, migrateParams(j.tool_id, (j.params as Record<string, unknown>) ?? {}));
       for (const [name, refs] of Object.entries(fileRefs)) {
         const items: FileItem[] = [];
         for (const r of refs) {

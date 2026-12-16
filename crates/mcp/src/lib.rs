@@ -905,10 +905,12 @@ impl McpServer {
                     .and_then(|v| v.as_object())
                     .cloned()
                     .unwrap_or_default();
-                let info = self.find(&id)?;
+                let run_id = self.run_id(&id)?;
+                let mut tool_args = tool_args;
+                dogubako_core::aliases::apply(&id, &mut tool_args);
                 let job = self
                     .backend
-                    .run_tool(&info.spec.id, tool_args, progress, wait_arg(&args, 60))
+                    .run_tool(&run_id, tool_args, progress, wait_arg(&args, 60))
                     .await?;
                 Ok(job_result(&job))
             }
@@ -994,17 +996,34 @@ impl McpServer {
             other => {
                 // Direct invocation by MCP name. Works in compact mode too:
                 // listing is about context size, not authorization.
-                let info = self.find(other)?;
+                let run_id = self.run_id(other)?;
+                let mut args = args;
+                dogubako_core::aliases::apply(other, &mut args);
                 let job = self
                     .backend
-                    .run_tool(&info.spec.id, args, progress, self.backend.default_wait())
+                    .run_tool(&run_id, args, progress, self.backend.default_wait())
                     .await?;
                 Ok(job_result(&job))
             }
         }
     }
 
+    /// The tool id to run for a name a client called. A retired id travels
+    /// on, so the backend can honour a grant for it alone: a narrower retired
+    /// id (system.cpu) may be granted while its replacement is not listed.
+    fn run_id(&self, name: &str) -> Result<String, ToolError> {
+        let alias = dogubako_core::aliases::lookup(name);
+        match self.find(name) {
+            Ok(info) => Ok(alias.map_or(info.spec.id, |a| a.old.to_string())),
+            Err(e) => match alias {
+                Some(a) if dogubako_core::aliases::narrows(a.old) => Ok(a.old.to_string()),
+                _ => Err(e),
+            },
+        }
+    }
+
     fn find(&self, name: &str) -> Result<ToolInfo, ToolError> {
+        let name = dogubako_core::aliases::resolve(name);
         self.backend
             .tools()
             .into_iter()

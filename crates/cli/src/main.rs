@@ -89,7 +89,8 @@ fn cli(engine: &Engine) -> Command {
             .subcommand(Command::new("list").about("List tools").arg(Arg::new("category").long("category").short('c').help("Filter by category")).arg(Arg::new("available").long("available").action(ArgAction::SetTrue).help("Only tools usable on this machine")))
             .subcommand(Command::new("search").about("Search tools by keyword").arg(Arg::new("query").num_args(1..).required(true)))
             .subcommand(Command::new("info").about("Show a tool's parameters, dependencies and schema").arg(Arg::new("tool").required(true)))
-            .subcommand(Command::new("matrix").about("Print a Markdown capability matrix of all tools (platforms, dependencies, permissions)")),
+            .subcommand(Command::new("matrix").about("Print a Markdown capability matrix of all tools (platforms, dependencies, permissions)"))
+            .subcommand(Command::new("aliases").about("Print retired tool ids and the tools that replaced them, as JSON")),
     );
     cmd = cmd.subcommand(
         Command::new("run")
@@ -128,6 +129,15 @@ fn cli(engine: &Engine) -> Command {
             .subcommand_required(true);
         for spec in specs {
             c = c.subcommand(toolcmd::command_for(spec));
+        }
+        // Retired tools keep their commands (hidden), running the tool
+        // that replaced them.
+        for a in dogubako_core::aliases::ALIASES {
+            if a.old.split_once('.').map(|x| x.0) == Some(cat.id()) {
+                if let Some(t) = registry.get(a.new) {
+                    c = c.subcommand(toolcmd::alias_command(a, t.spec()));
+                }
+            }
         }
         cmd = cmd.subcommand(c);
     }

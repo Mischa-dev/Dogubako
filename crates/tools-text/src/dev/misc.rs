@@ -5,7 +5,7 @@ use dogubako_core::prelude::*;
 use unicode_segmentation::UnicodeSegmentation;
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![color(), http_request(), user_agent(), string_inspect()]
+    vec![color(), http_request(), user_agent()]
 }
 
 // ---------------------------------------------------------------------------
@@ -427,15 +427,10 @@ fn user_agent() -> Arc<dyn Tool> {
 // ---------------------------------------------------------------------------
 // dev.string_inspect
 
-fn string_inspect() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("dev.string_inspect", "String Inspector", Category::Dev)
-        .describe("Inspect a string: length in characters, graphemes, UTF-16 units and bytes, character classes, hidden/invisible characters, line endings and whitespace issues")
-        .keywords(&["string length", "byte length", "utf-16 length", "inspect", "invisible characters", "whitespace", "debug string"])
-        .param(ParamSpec::textarea("text").label("Text").required().primary())
-        .output(OutputKind::Data)
-        .ui("live");
-    sync_tool(spec, |_ctx, p| {
-        let t = p.text("text");
+/// Lengths, character classes, scripts, whitespace issues and hidden
+/// characters of a string (part of `text.unicode_inspect`).
+pub(crate) fn string_summary(t: &str) -> Value {
+    {
         let count = |f: &dyn Fn(char) -> bool| t.chars().filter(|c| f(*c)).count();
         let invisible: Vec<String> = t
             .chars()
@@ -466,7 +461,7 @@ fn string_inspect() -> Arc<dyn Tool> {
             })
             .collect();
         let lines = split_lines(t).0;
-        Ok(ToolOutput::data(json!({
+        json!({
             "characters": t.chars().count(),
             "graphemes": t.graphemes(true).count(),
             "utf16_units": t.encode_utf16().count(),
@@ -488,8 +483,8 @@ fn string_inspect() -> Arc<dyn Tool> {
             "line_endings": {"crlf": t.matches("\r\n").count(), "lf": t.matches('\n').count() - t.matches("\r\n").count(), "cr": t.matches('\r').count() - t.matches("\r\n").count()},
             "invisible_characters": invisible,
             "is_ascii": t.is_ascii(),
-        })))
-    })
+        })
+    }
 }
 
 #[cfg(test)]

@@ -6,13 +6,7 @@ use image::{DynamicImage, Rgba, RgbaImage};
 use rxing::{BarcodeFormat, EncodeHints, Writer};
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![
-        qr_generate(),
-        qr_style(),
-        qr_read(),
-        barcode_generate(),
-        barcode_read(),
-    ]
+    vec![qr_generate(), barcode_generate(), barcode_read()]
 }
 
 /// A square boolean module matrix (true = dark).
@@ -482,35 +476,21 @@ fn render_qr_outputs(
 
 fn qr_generate() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("dev.qr_generate", "QR Code Generator", Category::Dev)
-        .describe("Generate QR codes from text or URLs as PNG and SVG with size, error correction, margin and colors")
-        .keywords(&["qr", "qr code", "generate", "barcode", "url", "wifi", "2d code"])
-        .params(qr_common_params())
-        .param(ParamSpec::choice("format", &[("both", "PNG + SVG"), ("png", "PNG"), ("svg", "SVG")]).default_str("both").advanced())
-        .param(ParamSpec::text("file_name").default_str("qr-code").advanced())
-        .output(OutputKind::Files)
-        .ui("qr");
-    sync_tool(spec, |ctx, p| {
-        render_qr_outputs(ctx, p, ModuleStyle::Square, ModuleStyle::Square, None)
-    })
-}
-
-fn qr_style() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("design.qr_style", "Styled QR Code", Category::Design)
         .optional_requires(&["imagemagick"])
-        .describe("Design branded QR codes: colors, rounded or dot modules, styled eyes and a center logo (uses high error correction)")
-        .keywords(&["qr", "qr code", "logo", "branded", "custom", "styled", "dots", "rounded"])
+        .describe("Generate QR codes from text or URLs as PNG and SVG: size, error correction, colors, and optionally rounded or dot modules, styled eyes and a center logo")
+        .keywords(&["qr", "qr code", "generate", "barcode", "url", "wifi", "2d code", "logo", "branded", "custom", "styled", "dots", "rounded"])
         .params(qr_common_params())
-        .param(ParamSpec::choice("module_style", &[("square", "Square"), ("rounded", "Rounded"), ("dots", "Dots")]).default_str("rounded"))
-        .param(ParamSpec::choice("eye_style", &[("square", "Square"), ("rounded", "Rounded"), ("dots", "Rounded with dot")]).default_str("rounded"))
-        .param(ParamSpec::file("logo").label("Logo (optional)").accept(IMAGE_ACCEPT))
+        .param(ParamSpec::choice("module_style", &[("square", "Square"), ("rounded", "Rounded"), ("dots", "Dots")]).default_str("square"))
+        .param(ParamSpec::choice("eye_style", &[("square", "Square"), ("rounded", "Rounded"), ("dots", "Rounded with dot")]).default_str("square"))
+        .param(ParamSpec::file("logo").label("Logo (optional)").describe("Placed in the center; turns on High error correction").accept(IMAGE_ACCEPT))
         .param(ParamSpec::number("logo_size").label("Logo size (% of width)").range(5.0, 30.0).default_num(20.0))
         .param(ParamSpec::choice("format", &[("both", "PNG + SVG"), ("png", "PNG"), ("svg", "SVG")]).default_str("both").advanced())
         .param(ParamSpec::text("file_name").default_str("qr-code").advanced())
         .output(OutputKind::Files)
         .ui("qr");
     sync_tool(spec, |ctx, p| {
-        let style = ModuleStyle::parse(p.str_or("module_style", "rounded"));
-        let eye = ModuleStyle::parse(p.str_or("eye_style", "rounded"));
+        let style = ModuleStyle::parse(p.str_or("module_style", "square"));
+        let eye = ModuleStyle::parse(p.str_or("eye_style", "square"));
         render_qr_outputs(ctx, p, style, eye, p.opt_file("logo"))
     })
 }
@@ -607,26 +587,19 @@ fn decoded_output(codes: &[Decoded], what: &str) -> ToolResult<ToolOutput> {
         .with_data(json!({"found": codes.len(), "codes": list, "regions": regions})))
 }
 
-fn qr_read() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("dev.qr_read", "QR Code Reader", Category::Dev)
-        .optional_requires(&["imagemagick"])
-        .describe("Decode one or more QR codes from an image or screenshot")
-        .keywords(&["qr", "scan", "read", "decode", "qr code reader", "scanner"])
-        .param(image_param())
-        .text_output("text/plain");
-    sync_tool(spec, |ctx, p| {
-        let img = load_image(ctx, p.file("input")?)?;
-        let mut codes = decode_qr(&img);
-        if codes.is_empty() && (img.width() > 1600 || img.height() > 1600) {
-            let small = img.resize(1600, 1600, image::imageops::FilterType::Triangle);
-            let k = img.width() as f64 / small.width() as f64;
-            codes = decode_qr(&small);
-            for c in &mut codes {
-                c.points.iter_mut().for_each(|p| *p = (p.0 * k, p.1 * k));
-            }
+/// QR codes in an image, retrying a large image at a smaller size (the
+/// detector misses codes that are huge in pixels).
+fn read_qr(img: &DynamicImage) -> Vec<Decoded> {
+    let mut codes = decode_qr(img);
+    if codes.is_empty() && (img.width() > 1600 || img.height() > 1600) {
+        let small = img.resize(1600, 1600, image::imageops::FilterType::Triangle);
+        let k = img.width() as f64 / small.width() as f64;
+        codes = decode_qr(&small);
+        for c in &mut codes {
+            c.points.iter_mut().for_each(|p| *p = (p.0 * k, p.1 * k));
         }
-        decoded_output(&codes, "QR code")
-    })
+    }
+    codes
 }
 
 const BARCODE_FORMATS: &[(&str, &str)] = &[
@@ -783,10 +756,10 @@ fn barcode_generate() -> Arc<dyn Tool> {
 }
 
 fn barcode_read() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("dev.barcode_read", "Barcode Reader", Category::Dev)
+    let spec = ToolSpec::new("dev.barcode_read", "QR & Barcode Reader", Category::Dev)
         .optional_requires(&["imagemagick"])
-        .describe("Read 1D and 2D barcodes (EAN, UPC, Code 128/39/93, ITF, Codabar, QR, Data Matrix, PDF417, Aztec) from an image")
-        .keywords(&["barcode", "scan", "read", "decode", "ean", "upc", "datamatrix", "pdf417", "scanner"])
+        .describe("Read QR codes and 1D/2D barcodes (EAN, UPC, Code 128/39/93, ITF, Codabar, Data Matrix, PDF417, Aztec) from an image or screenshot")
+        .keywords(&["qr", "qr code reader", "barcode", "scan", "read", "decode", "ean", "upc", "datamatrix", "pdf417", "scanner"])
         .param(image_param())
         .text_output("text/plain");
     sync_tool(spec, |ctx, p| {
@@ -804,7 +777,7 @@ fn barcode_read() -> Arc<dyn Tool> {
             }
         }
         if codes.is_empty() {
-            codes = decode_qr(&img);
+            codes = read_qr(&img);
         }
         // De-duplicate identical results.
         let mut seen = std::collections::HashSet::new();

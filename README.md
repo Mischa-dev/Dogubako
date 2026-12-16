@@ -3,7 +3,7 @@
 <h1 align="center">Dogubako</h1>
 
 <p align="center"><b>道具箱 — a local-first, open-source utility toolbox.</b><br>
-250 tools for images, video, audio, speech, PDFs, files, text, developers, data, networks, design and system info —<br>
+225 tools for images, video, audio, speech, PDFs, files, text, developers, data, networks, design and system info —<br>
 as a desktop app, a self-hosted web service, a CLI, an HTTP API and an MCP server. A standalone browser edition runs compatible tools locally.</p>
 
 ---
@@ -40,18 +40,18 @@ More in [docs/screenshots](docs/screenshots).
 
 | Category | Tools | Highlights |
 |---|---:|---|
-| Images | 30 | convert (HEIC/AVIF/WebP/…), batch resize/compress, crop, watermark, metadata inspect/strip, compare (SSIM/PSNR), contact & sprite sheets, SVG → PNG, SVG optimize, icons & favicon packs, face detect/blur with manual correction, redact regions, OCR, background removal, upscaling |
+| Images | 28 | convert (HEIC/AVIF/WebP/…), batch resize/compress, crop, watermark, metadata inspect/strip, compare (SSIM/PSNR), contact & sprite sheets, SVG → PNG, SVG optimize, icons & favicon packs, face detect/blur with manual correction, redact regions, OCR, background removal, upscaling |
 | Video | 27 | convert/compress (incl. target size, hardware encoders), trim/cut/merge, crop/rotate, GIF ⇄ video, speed, stabilize, frames & thumbnails, previews, subtitles add/burn/extract, inspect |
-| Audio | 21 | convert, EBU R128 normalize, trim/split/merge, silence detect/remove, waveform & spectrogram, tags & cover art, denoise, EQ, speed, fades |
+| Audio | 20 | convert, EBU R128 normalize, trim/split/merge, silence detect/remove, waveform & spectrogram, tags & cover art, denoise, EQ, speed, fades |
 | Speech | 10 | offline transcription (whisper.cpp) to TXT/SRT/VTT/JSON/MD, language detection, speaker turns, VAD segmentation, TTS (Piper), subtitle convert/shift |
 | PDF & documents | 27 | merge/split/reorder/rotate, compress, OCR to searchable PDF, text & image extraction, PDF ⇄ images, watermark, page numbers, metadata, encrypt/decrypt, forms, Office/Markdown conversion |
-| Files | 23 | hashes & checksum verify, archives (zip/tar/7z/… with bomb & traversal protection), duplicates, large files, folder compare, batch rename with preview, type detection, binary inspection |
-| Text | 27 | case, counts, sort/dedupe, diff, regex replace, encodings, escaping, Markdown → HTML, HTML → text/Markdown, extraction from Office/EPUB/PDF |
-| Developer | 34 | JSON/YAML/TOML/XML format & convert, Base64/URL/hex, UUID, secure random & passphrases, hashes & HMAC, timestamps & time zones, regex tester, JSONPath & jq, JWT decode/verify, SQL format, cron, QR & barcodes |
+| Files | 19 | hashes & checksum verify, archives (zip/tar/7z/… with bomb & traversal protection), duplicates, large files, folder compare, batch rename with preview, type detection, binary inspection |
+| Text | 24 | case, counts, sort/dedupe, diff, regex replace, encodings, escaping, Markdown → HTML, HTML → text/Markdown, extraction from Office/EPUB/PDF |
+| Developer | 31 | JSON/YAML/TOML/XML format & convert, Base64/URL/hex, UUID, secure random & passphrases, hashes & HMAC, timestamps & time zones, regex tester, JSONPath & jq, JWT decode/verify, SQL format, cron, QR & barcodes |
 | Data | 12 | CSV view/filter/sort/stats/dedupe/clean, spreadsheets (XLSX/ODS), JSON ⇄ CSV, schema validation, export to XLSX/SQL/Markdown |
-| Network | 18 | DNS, RDAP/WHOIS, HTTP header & security audit, TLS certificate inspection, cert/key decode, URL tools, CIDR & subnet planning, favicon fetch, connectivity |
-| Design | 9 | palettes, palette extraction, WCAG contrast, gradients, canvas resize, compose, QR styling |
-| System | 12 | overview dashboard, CPU, memory, disks, battery health & cycles, hardware, OS, processes, temperatures, diagnostics |
+| Network | 17 | DNS, RDAP/WHOIS, HTTP header & security audit, TLS certificate inspection, cert/key decode, URL tools, CIDR & subnet planning, favicon fetch, connectivity |
+| Design | 7 | palettes, palette extraction, WCAG contrast, gradients, canvas resize, compose, QR styling |
+| System | 3 | overview dashboard, CPU, memory, disks, battery health & cycles, hardware, OS, processes, temperatures, diagnostics |
 
 The full, generated list with dependencies and platforms is in
 [docs/CAPABILITIES.md](docs/CAPABILITIES.md) (`dogubako tools matrix`).
@@ -98,7 +98,7 @@ See [docs/CLI.md](docs/CLI.md).
 
 ### Standalone browser edition
 
-Run up to 216 of the built-in tools in a browser tab, including video conversion, searchable PDF OCR,
+Run up to 201 of the built-in tools in a browser tab, including video conversion, searchable PDF OCR,
 encrypted archives, image editing and spreadsheets. Download the **dogubako-browser**
 artifact from a successful CI run and serve the extracted folder on a static host.
 **Settings → General → Offline access** can save the whole edition for disconnected use.

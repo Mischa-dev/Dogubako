@@ -1,6 +1,6 @@
 # Standalone browser edition
 
-With individual files or pasted input, the browser edition can run 208 of the built-in tools. Browsers with a read-only directory picker can run eight more, for 216 of the 250 built-ins. Files, history and outputs belong to the current tab. Use **Save** or **Download all (.zip)** before reloading. The **Files** page lets you reuse an output as the input to another tool and remove files to free space.
+With individual files or pasted input, the browser edition can run 193 of the built-in tools. Browsers with a read-only directory picker can run eight more, for 201 of the 225 built-ins. Files, history and outputs belong to the current tab. Use **Save** or **Download all (.zip)** before reloading. The **Files** page lets you reuse an output as the input to another tool and remove files to free space.
 
 ## Open a build
 

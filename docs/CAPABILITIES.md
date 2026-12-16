@@ -1,23 +1,23 @@
 # Capability matrix
 
-Generated from the tool registry by `dogubako tools matrix` (Dogubako 0.1.0-alpha.3). 250 tools.
+Generated from the tool registry by `dogubako tools matrix` (Dogubako 0.1.0-alpha.3). 225 tools.
 
 Legend — Engine: **native** = built into Dogubako (no external programs), **external** = invokes the listed program(s), **model** = needs a downloadable local model, **network** = makes outbound requests. Platforms: L = Linux, M = macOS, W = Windows.
 
 | Category | Tools | Native | External | Model | Network |
 |---|---:|---:|---:|---:|---:|
-| Images | 30 | 24 | 4 | 2 | 0 |
+| Images | 28 | 22 | 4 | 2 | 0 |
 | Video | 27 | 0 | 27 | 0 | 0 |
-| Audio | 21 | 0 | 21 | 0 | 0 |
+| Audio | 20 | 0 | 20 | 0 | 0 |
 | Speech & Voice | 10 | 2 | 3 | 4 | 1 |
 | PDF & Documents | 27 | 5 | 22 | 0 | 0 |
-| Files | 23 | 23 | 0 | 0 | 0 |
-| Text | 27 | 27 | 0 | 0 | 0 |
-| Developer | 34 | 34 | 0 | 0 | 0 |
+| Files | 19 | 19 | 0 | 0 | 0 |
+| Text | 24 | 24 | 0 | 0 | 0 |
+| Developer | 31 | 31 | 0 | 0 | 0 |
 | Data | 12 | 12 | 0 | 0 | 0 |
-| Network & Web | 18 | 8 | 0 | 0 | 10 |
-| Design | 9 | 9 | 0 | 0 | 0 |
-| System | 12 | 12 | 0 | 0 | 0 |
+| Network & Web | 17 | 8 | 0 | 0 | 9 |
+| Design | 7 | 7 | 0 | 0 | 0 |
+| System | 3 | 3 | 0 | 0 | 0 |
 
 ## Images
 
@@ -25,7 +25,6 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 |---|---|---|---|---|---|
 | Convert Images | `image.convert` | native | — | L M W | — |
 | Resize Images | `image.resize` | native | — | L M W | — |
-| Create Thumbnails | `image.thumbnail` | native | — | L M W | — |
 | Compress Images | `image.compress` | native | — | L M W | — |
 | Image Info | `image.info` | native | — | L M W | — |
 | Convert Color Space | `image.colorspace` | external | imagemagick | L M W | — |
@@ -52,7 +51,6 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Extract Text (OCR) | `image.ocr` | external | tesseract | L M W | — |
 | Remove Background | `image.remove_background` | external | rembg | L M W | — |
 | AI Upscale | `image.upscale` | external | realesrgan | L M W | — |
-| Dominant Colors | `image.dominant_colors` | native | — | L M W | — |
 
 ## Video
 
@@ -110,7 +108,6 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Equalizer | `audio.equalizer` | external | ffmpeg, ffprobe | L M W | — |
 | Fade In / Out | `audio.fade` | external | ffmpeg, ffprobe | L M W | — |
 | Reverse Audio | `audio.reverse` | external | ffmpeg, ffprobe | L M W | — |
-| Extract Audio from Video | `audio.extract_from_video` | external | ffmpeg, ffprobe | L M W | — |
 
 ## Speech & Voice
 
@@ -163,8 +160,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 
 | Tool | Id | Engine | Requires | Platforms | Permissions |
 |---|---|---|---|---|---|
-| File Hash | `files.hash` | native | — | L M W | — |
-| Verify Checksums | `files.checksum_verify` | native | — | L M W | — |
+| Hash & Verify | `files.hash` | native | — | L M W | — |
 | Checksum Manifest | `files.checksum_manifest` | native | — | L M W | host_fs_read |
 | Detect File Type | `files.type_detect` | native | — | L M W | — |
 | Executable Info | `files.binary_info` | native | — | L M W | — |
@@ -172,11 +168,8 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | MIME Type Lookup | `files.mime_types` | native | — | L M W | — |
 | Compare Files | `files.compare` | native | — | L M W | — |
 | Compare Folders | `files.compare_dirs` | native | — | L M W | host_fs_read |
-| List Archive Contents | `files.archive_list` | native | — | L M W | — |
 | Extract Archive | `files.archive_extract` | native | — | L M W | — |
-| Create Archive | `files.archive_create` | native | — | L M W | — |
-| Compress File | `files.compress` | native | — | L M W | — |
-| Decompress File | `files.decompress` | native | — | L M W | — |
+| Create Archive / Compress | `files.archive_create` | native | — | L M W | — |
 | Folder Size | `files.dir_size` | native | — | L M W | host_fs_read |
 | Find Large Files | `files.large_files` | native | — | L M W | host_fs_read |
 | Find Duplicate Files | `files.duplicates` | native | — | L M W | host_fs_read |
@@ -198,12 +191,10 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Trim & Remove Whitespace | `text.trim` | native | — | L M W | — |
 | Line Endings | `text.line_endings` | native | — | L M W | — |
 | Find & Replace | `text.replace` | native | — | L M W | — |
-| Regex Replace | `text.regex_replace` | native | — | L M W | — |
 | Compare Text (Diff) | `text.diff` | native | — | L M W | — |
 | Escape / Unescape | `text.escape` | native | — | L M W | — |
 | Convert Text Encoding | `text.encoding` | native | — | L M W | — |
-| Markdown Preview | `text.markdown_preview` | native | — | L M W | — |
-| Markdown to HTML | `text.markdown_to_html` | native | — | L M W | — |
+| Markdown Preview & HTML | `text.markdown_to_html` | native | — | L M W | — |
 | HTML to Plain Text | `text.html_to_text` | native | — | L M W | — |
 | HTML to Markdown | `text.html_to_markdown` | native | — | L M W | — |
 | Clean Up Text | `text.cleanup` | native | — | L M W | — |
@@ -215,8 +206,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Number Lines | `text.number_lines` | native | — | L M W | — |
 | Add Prefix / Suffix | `text.prefix_suffix` | native | — | L M W | — |
 | Filter Lines | `text.filter_lines` | native | — | L M W | — |
-| Unicode Inspector | `text.unicode_inspect` | native | — | L M W | — |
-| Word Frequency | `text.word_frequency` | native | — | L M W | — |
+| Inspect Characters | `text.unicode_inspect` | native | — | L M W | — |
 | Extract Text from Document | `text.extract` | native | — | L M W | — |
 
 ## Developer
@@ -224,9 +214,8 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Tool | Id | Engine | Requires | Platforms | Permissions |
 |---|---|---|---|---|---|
 | QR Code Generator | `dev.qr_generate` | native | — | L M W | — |
-| QR Code Reader | `dev.qr_read` | native | — | L M W | — |
 | Barcode Generator | `dev.barcode_generate` | native | — | L M W | — |
-| Barcode Reader | `dev.barcode_read` | native | — | L M W | — |
+| QR & Barcode Reader | `dev.barcode_read` | native | — | L M W | — |
 | JSON Formatter & Validator | `dev.json` | native | — | L M W | — |
 | YAML Formatter & Validator | `dev.yaml` | native | — | L M W | — |
 | TOML Formatter & Validator | `dev.toml` | native | — | L M W | — |
@@ -239,7 +228,6 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Hex Encode / Decode | `dev.hex` | native | — | L M W | — |
 | Number Base Converter | `dev.number_base` | native | — | L M W | — |
 | Text ↔ Binary | `dev.binary_text` | native | — | L M W | — |
-| Hash Generator | `dev.hash` | native | — | L M W | — |
 | HMAC Generator & Verifier | `dev.hmac` | native | — | L M W | — |
 | Password & Random Generator | `dev.random` | native | — | L M W | — |
 | UUID Generator & Decoder | `dev.uuid` | native | — | L M W | — |
@@ -256,7 +244,6 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Color Converter | `dev.color` | native | — | L M W | — |
 | HTTP Message Parser | `dev.http_request` | native | — | L M W | — |
 | User-Agent Parser | `dev.user_agent` | native | — | L M W | — |
-| String Inspector | `dev.string_inspect` | native | — | L M W | — |
 
 ## Data
 
@@ -288,7 +275,6 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Certificate Decoder | `network.cert_decode` | native | — | L M W | — |
 | Key Inspector | `network.key_inspect` | native | — | L M W | — |
 | DNS Lookup | `network.dns_lookup` | network | — | L M W | network |
-| Reverse DNS | `network.reverse_dns` | network | — | L M W | network |
 | TLS / SSL Inspector | `network.tls_inspect` | network | — | L M W | network |
 | HTTP Headers & Security Check | `network.http_headers` | network | — | L M W | network |
 | Favicon Fetcher | `network.favicon` | network | — | L M W | network |
@@ -303,28 +289,17 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Tool | Id | Engine | Requires | Platforms | Permissions |
 |---|---|---|---|---|---|
 | Color Palette Generator | `design.palette` | native | — | L M W | — |
-| Extract Palette from Image | `design.palette_extract` | native | — | L M W | — |
+| Image Colors & Palette | `design.palette_extract` | native | — | L M W | — |
 | Contrast Checker | `design.contrast` | native | — | L M W | — |
 | Gradient Generator | `design.gradient` | native | — | L M W | — |
 | Aspect Ratio Calculator | `design.aspect_ratio` | native | — | L M W | — |
 | Resize Canvas / Pad | `design.canvas_resize` | native | — | L M W | — |
 | Overlay Images | `design.compose` | native | — | L M W | — |
-| Bulk Image Dimensions | `design.image_dimensions` | native | — | L M W | — |
-| Styled QR Code | `design.qr_style` | native | — | L M W | — |
 
 ## System
 
 | Tool | Id | Engine | Requires | Platforms | Permissions |
 |---|---|---|---|---|---|
-| System Overview | `system.overview` | native | — | L M W | system_info |
-| CPU Info | `system.cpu` | native | — | L M W | system_info |
-| Memory Usage | `system.memory` | native | — | L M W | system_info |
-| Disks & Storage | `system.disks` | native | — | L M W | system_info |
-| Hardware Info | `system.hardware` | native | — | L M W | system_info |
-| Operating System | `system.os` | native | — | L M W | system_info |
-| Network Interfaces | `system.network_interfaces` | native | — | L M W | system_info |
+| System Info | `system.overview` | native | — | L M W | system_info |
 | Top Processes | `system.processes` | native | — | L M W | process_info |
-| Uptime | `system.uptime` | native | — | L M W | system_info |
-| Temperature Sensors | `system.temperatures` | native | — | L M W | system_info |
 | Environment Diagnostics | `system.diagnostics` | native | — | L M W | system_info |
-| Battery Health | `system.battery` | native | — | L M W | system_info |

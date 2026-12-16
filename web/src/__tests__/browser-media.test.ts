@@ -106,13 +106,13 @@ it.skipIf(!existsSync(rustAsset))('runs every registered audio, video and speech
     'audio.trim': { end: '0.7' }, 'audio.split': { chunk_seconds: 1 },
     'audio.merge': { input: ['audio', 'otherAudio'] }, 'audio.tags': { title: 'testing' },
     'audio.fade': { fade_in: 0.1, fade_out: 0.1 }, 'audio.waveform': { peaks: true, points: 100 },
-    'audio.normalize': { mode: 'peak' }, 'audio.extract_from_video': { input: ['video'] },
+    'audio.normalize': { mode: 'peak' },
     'audio.spectrogram': { legend: false },
     'speech.transcript_convert': { file: 'subtitle' }, 'speech.subtitle_shift': { file: 'subtitle', offset: 0.5 },
     'speech.vad': speech, 'speech.extract_segments': speech, 'speech.split_by_speech': speech,
   };
   const tools = catalog.tools.filter(t => ['audio', 'video', 'speech'].includes(t.category) && textHandlers[t.id]);
-  expect(tools.length).toBeGreaterThanOrEqual(52);
+  expect(tools.length).toBeGreaterThanOrEqual(51);
   for (const tool of tools) {
     const input = tool.params.find(p => p.name === 'input');
     const ref = tool.category === 'video' ? 'video' : 'audio';

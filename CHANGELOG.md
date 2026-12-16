@@ -8,6 +8,31 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Changed
 
+- **25 overlapping tools merged into the tools that already covered them
+  (250 → 225)**, with nothing lost. Old names keep working everywhere (app
+  links, favorites and recents, MCP, the HTTP API, the CLI, permission rules
+  and the browser edition): a retired id forwards to the tool that replaced it,
+  with its options translated. `dogubako tools aliases` prints the mapping.
+  - Hash & Verify (`files.hash`) now hashes pasted text too, has every
+    algorithm the old Hash Generator had (SHA-2/SHA-3, Keccak, BLAKE2/3, CRC32,
+    xxHash) plus base64 output, and verifies checksum lists. It replaces
+    `dev.hash` and `files.checksum_verify`.
+  - Find & Replace (`text.replace`) gained a regex switch, case, whole-word,
+    flags and a replacement limit; replaces `text.regex_replace`.
+  - Extract Archive (`files.archive_extract`) lists contents (`list_only`) and
+    unpacks single .gz/.zst/.xz/.bz2/.br files; Create Archive
+    (`files.archive_create`) also compresses single files. They replace
+    `files.archive_list`, `files.decompress` and `files.compress`.
+  - System Info (`system.overview`) has a section picker for CPU, memory,
+    disks, hardware, OS, network interfaces, uptime, temperatures and battery,
+    replacing the nine single-view system tools.
+  - Also merged: QR & Barcode Reader (`dev.qr_read`), QR Code Generator with
+    styles and a logo (`design.qr_style`), Markdown Preview & HTML,
+    Count text with word frequency, Inspect Characters (`dev.string_inspect`),
+    DNS Lookup with reverse lookups, Resize Images for thumbnails, Image Info
+    with a fast mode for bulk dimensions, Image Colors & Palette, and Extract
+    Audio (`audio.extract_from_video` → `video.extract_audio`).
+
 - **Batch image tools use every core**: resize, convert, compress, thumbnails,
   crop, rotate, adjust, watermark, denoise, extend, face blur and the SVG
   tools now work on several files at once (one per core, at most 12) instead

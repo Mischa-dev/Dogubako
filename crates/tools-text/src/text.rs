@@ -18,7 +18,6 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
         trim(),
         line_endings(),
         replace(),
-        regex_replace(),
         diff(),
         escape_tool(),
     ];
@@ -384,17 +383,21 @@ fn fmt_duration(minutes: f64) -> String {
 
 fn count() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("text.count", "Word & Character Count", Category::Text)
-        .describe("Count characters, words, lines, sentences, paragraphs and bytes; estimate reading and speaking time; list the most frequent words")
-        .keywords(&["word count", "character count", "letters", "reading time", "statistics", "length"])
-        .param(text_param())
+        .describe("Count characters, words, lines, sentences, paragraphs and bytes; estimate reading and speaking time; list how often each word appears")
+        .keywords(&["word count", "character count", "letters", "reading time", "statistics", "length", "word frequency", "keyword density", "top words", "concordance", "count words"])
+        .param(ParamSpec::textarea("text").label("Text").primary())
+        .param(ParamSpec::file("file").label("Or upload a text file"))
         .param(ParamSpec::integer("reading_wpm").label("Reading speed (words/min)").default_int(238).range(50.0, 1000.0).advanced())
         .param(ParamSpec::integer("speaking_wpm").label("Speaking speed (words/min)").default_int(150).range(50.0, 500.0).advanced())
-        .param(ParamSpec::integer("top").label("Top words").default_int(10).range(0.0, 100.0).advanced())
+        .param(ParamSpec::integer("top").label("Top words (0 = none)").default_int(10).min(0.0).advanced())
+        .param(ParamSpec::integer("min_length").label("Minimum word length (top words)").default_int(1).range(1.0, 100.0).advanced())
         .param(ParamSpec::boolean("ignore_stopwords").label("Ignore common English words in top words").default_bool(true).advanced())
+        .param(ParamSpec::choice("output", &[("report", "Counts"), ("csv", "Word list as CSV")]).label("Output").describe("Word list as CSV returns only the top words as word,count CSV").default_str("report").advanced())
         .output(OutputKind::Data)
         .ui("live");
     sync_tool(spec, |_ctx, p| {
-        let t = p.text("text");
+        let owned = crate::util::text_or_file_opt(p, "text", "file")?;
+        let t = owned.as_str();
         let words = t.unicode_words().count();
         let chars = t.chars().count();
         let graphemes = t.graphemes(true).count();
@@ -415,12 +418,48 @@ fn count() -> Arc<dyn Tool> {
             .count();
         let rw = p.int_or("reading_wpm", 238).max(1) as f64;
         let sw = p.int_or("speaking_wpm", 150).max(1) as f64;
-        let top = word_frequencies(t, 1, p.bool("ignore_stopwords"));
-        let top: Vec<Vec<Value>> = top
-            .into_iter()
-            .take(p.int_or("top", 10) as usize)
-            .map(|(w, c)| vec![json!(w), json!(c)])
+        let freq = word_frequencies(
+            t,
+            p.int_or("min_length", 1).max(1) as usize,
+            p.bool("ignore_stopwords"),
+        );
+        let total: usize = freq.iter().map(|f| f.1).sum();
+        let take = (p.int_or("top", 10).max(0) as usize).min(freq.len());
+        let rows: Vec<Vec<Value>> = freq
+            .iter()
+            .take(take)
+            .map(|(w, c)| {
+                vec![
+                    json!(w),
+                    json!(c),
+                    json!(format!("{:.2}%", *c as f64 * 100.0 / total.max(1) as f64)),
+                ]
+            })
             .collect();
+        let csv: String = std::iter::once("word,count".to_string())
+            .chain(
+                freq.iter()
+                    .take(take)
+                    .map(|(w, c)| format!("{},{c}", crate::escape::csv_escape(w, ','))),
+            )
+            .collect::<Vec<_>>()
+            .join("\n");
+        if p.str_or("output", "report") == "csv" {
+            let ranked: Vec<Vec<Value>> = rows
+                .iter()
+                .enumerate()
+                .map(|(i, r)| {
+                    std::iter::once(json!(i + 1))
+                        .chain(r.iter().cloned())
+                        .collect()
+                })
+                .collect();
+            return Ok(ToolOutput::text_as(csv, "text/csv").with_data(json!({
+                "total_words": total,
+                "distinct_words": freq.len(),
+                "table": table(&["rank", "word", "count", "share"], ranked),
+            })));
+        }
         let avg_word = if words > 0 {
             t.unicode_words().map(|w| w.chars().count()).sum::<usize>() as f64 / words as f64
         } else {
@@ -438,7 +477,10 @@ fn count() -> Arc<dyn Tool> {
             "average_word_length": (avg_word * 10.0).round() / 10.0,
             "reading_time": fmt_duration(words as f64 / rw),
             "speaking_time": fmt_duration(words as f64 / sw),
-            "table": table(&["word", "count"], top),
+            "total_words": total,
+            "distinct_words": freq.len(),
+            "table": table(&["word", "count", "share"], rows),
+            "csv": csv,
         })))
     })
 }
@@ -758,8 +800,8 @@ fn is_word_char(c: char) -> bool {
 
 fn replace() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("text.replace", "Find & Replace", Category::Text)
-        .describe("Find and replace plain text, optionally case-insensitive or whole words only")
-        .keywords(&["find", "replace", "substitute", "search"])
+        .describe("Find and replace text, optionally case-insensitive or whole words only, or with a regular expression ($1 or ${name} insert capture groups)")
+        .keywords(&["find", "replace", "substitute", "search", "regex", "regular expression", "sed", "capture groups"])
         .param(text_param())
         .param(ParamSpec::text("find").label("Find").required())
         .param(
@@ -767,12 +809,16 @@ fn replace() -> Arc<dyn Tool> {
                 .label("Replace with")
                 .default_str(""),
         )
+        .param(ParamSpec::boolean("regex").label("Regular expression"))
         .param(
             ParamSpec::boolean("case_sensitive")
                 .label("Case sensitive")
                 .default_bool(true),
         )
         .param(ParamSpec::boolean("whole_word").label("Whole words only"))
+        .param(flag_param().show_if_bool("regex", true))
+        .param(ParamSpec::integer("limit").label("Max replacements (0 = all)").default_int(0).min(0.0).advanced())
+        .param(ParamSpec::boolean("literal").label("Treat replacement literally (no $ expansion)").show_if_bool("regex", true).advanced())
         .text_output("text/plain")
         .ui("live");
     sync_tool(spec, |_ctx, p| {
@@ -781,37 +827,41 @@ fn replace() -> Arc<dyn Tool> {
         if find.is_empty() {
             return Err(ToolError::invalid("find", "search text must not be empty"));
         }
-        let re = regex::RegexBuilder::new(&regex::escape(find))
-            .case_insensitive(!p.bool("case_sensitive"))
-            .size_limit(64 << 20)
-            .build()
-            .ctx("building matcher")?;
-        let whole = p.bool("whole_word");
-        let rep = p.text("replace");
-        let mut out = String::with_capacity(text.len());
-        let mut last = 0;
-        let mut n = 0;
-        let mut budget = crate::util::OutputBudget::default();
-        for m in re.find_iter(text) {
-            if whole {
-                let before = text[..m.start()].chars().next_back();
-                let after = text[m.end()..].chars().next();
-                let first = m.as_str().chars().next().unwrap();
-                let lastc = m.as_str().chars().next_back().unwrap();
-                if (is_word_char(first) && before.is_some_and(is_word_char))
-                    || (is_word_char(lastc) && after.is_some_and(is_word_char))
-                {
-                    continue;
-                }
-            }
-            budget.add(m.start() - last + rep.len())?;
-            out.push_str(&text[last..m.start()]);
-            out.push_str(rep);
-            last = m.end();
-            n += 1;
+        let regex = p.bool("regex");
+        let mut flags = if regex { p.list("flags") } else { vec![] };
+        if !p.bool("case_sensitive") {
+            flags.push("i".into());
         }
-        out.push_str(&text[last..]);
-        Ok(ToolOutput::text(out).with_data(json!({"replacements": n})))
+        let pattern = if regex {
+            find.to_string()
+        } else {
+            regex::escape(find)
+        };
+        let re = build_regex(&pattern, &flags)
+            .map_err(|e| ToolError::invalid("find", e.to_string().replace("pattern: ", "")))?;
+        let whole = p.bool("whole_word");
+        let keep = |m: regex::Match| {
+            if !whole || m.as_str().is_empty() {
+                return !whole;
+            }
+            let before = text[..m.start()].chars().next_back();
+            let after = text[m.end()..].chars().next();
+            let first = m.as_str().chars().next().unwrap();
+            let lastc = m.as_str().chars().next_back().unwrap();
+            !((is_word_char(first) && before.is_some_and(is_word_char))
+                || (is_word_char(lastc) && after.is_some_and(is_word_char)))
+        };
+        let total = re.find_iter(text).filter(|m| keep(*m)).count();
+        let (out, n) = crate::util::replace_matching(
+            &re,
+            text,
+            p.text("replace"),
+            regex && !p.bool("literal"),
+            p.int_or("limit", 0).max(0) as usize,
+            &mut crate::util::OutputBudget::default(),
+            keep,
+        )?;
+        Ok(ToolOutput::text(out).with_data(json!({"matches": total, "replacements": n})))
     })
 }
 
@@ -843,37 +893,6 @@ pub(crate) fn flag_param() -> ParamSpec {
     )
     .label("Flags")
     .default_value(json!([]))
-}
-
-fn regex_replace() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("text.regex_replace", "Regex Replace", Category::Text)
-        .describe("Search and replace with a regular expression; use $1 or ${name} in the replacement to insert capture groups")
-        .keywords(&["regex", "regular expression", "replace", "substitute", "sed", "capture groups"])
-        .param(text_param())
-        .param(ParamSpec::text("pattern").label("Pattern").required().placeholder("(\\w+)@(\\w+)"))
-        .param(ParamSpec::text("replacement").label("Replacement").default_str("").placeholder("$2 at $1"))
-        .param(flag_param())
-        .param(ParamSpec::integer("limit").label("Max replacements (0 = all)").default_int(0).min(0.0).advanced())
-        .param(ParamSpec::boolean("literal").label("Treat replacement literally (no $ expansion)").advanced())
-        .text_output("text/plain")
-        .ui("live");
-    sync_tool(spec, |_ctx, p| {
-        let text = p.text("text");
-        let re = build_regex(p.text("pattern"), &p.list("flags"))?;
-        let limit = p.int_or("limit", 0).max(0) as usize;
-        let total = re.find_iter(text).count();
-        let rep = p.text("replacement");
-        let out = crate::util::replace_budgeted(
-            &re,
-            text,
-            rep,
-            !p.bool("literal"),
-            limit,
-            &mut crate::util::OutputBudget::default(),
-        )?;
-        let n = if limit == 0 { total } else { total.min(limit) };
-        Ok(ToolOutput::text(out).with_data(json!({"matches": total, "replacements": n})))
-    })
 }
 
 // ---------------------------------------------------------------------------

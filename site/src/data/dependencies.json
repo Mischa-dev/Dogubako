@@ -12,7 +12,7 @@
       "winget": "Gyan.FFmpeg",
       "url": "https://ffmpeg.org/download.html"
     },
-    "tools": 54
+    "tools": 53
   },
   {
     "id": "ffprobe",
@@ -27,7 +27,7 @@
       "winget": "Gyan.FFmpeg",
       "url": "https://ffmpeg.org/download.html"
     },
-    "tools": 53
+    "tools": 52
   },
   {
     "id": "imagemagick",

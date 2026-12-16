@@ -850,7 +850,9 @@ impl Engine {
         }
 
         let fs = req.fs.clone().unwrap_or_else(|| self.config.fs.clone());
-        let params = validate(&spec, &req.params, req.resolver, &fs)?;
+        let mut raw = req.params.clone();
+        crate::aliases::apply(req.tool_id, &mut raw);
+        let params = validate(&spec, &raw, req.resolver, &fs)?;
         self.check_requirements(&spec, &params)?;
         Ok((tool, params, fs))
     }

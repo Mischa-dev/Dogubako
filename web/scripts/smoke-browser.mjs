@@ -73,8 +73,8 @@ try {
   // Reopen a generated artifact in another local tool without downloading and re-uploading.
   await page.goto(url + '#/files');
   await page.getByRole('button', { name: 'Use qr-code.png in a tool' }).first().click();
-  await page.getByRole('textbox', { name: 'Search compatible tools' }).fill('QR Code Reader');
-  await page.getByRole('button', { name: /QR Code Reader/i }).click();
+  await page.getByRole('textbox', { name: 'Search compatible tools' }).fill('QR & Barcode Reader');
+  await page.getByRole('button', { name: /QR & Barcode Reader/i }).click();
   await run();
   await page.getByText('Dogubako local QR', { exact: true }).first().waitFor();
 

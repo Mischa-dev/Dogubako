@@ -132,7 +132,9 @@ impl JobManager {
         let _permits = self.permits(p, &cancel).await;
         let resolver = self.storage.resolver(&p.user_id);
         let principal = p.clone();
-        let authorize = move |s: &dogubako_core::spec::ToolSpec| principal.can_use(s);
+        let requested = tool_id.to_string();
+        let authorize =
+            move |s: &dogubako_core::spec::ToolSpec| principal.can_use_via(s, &requested);
         let fs = if self.host_fs_enabled {
             None
         } else {
@@ -162,6 +164,8 @@ impl JobManager {
         via: &str,
         quota_default_mb: u64,
     ) -> ApiResult<JobView> {
+        let mut params = params;
+        dogubako_core::aliases::apply(tool_id, &mut params);
         let tools = self.engine.snapshot();
         let spec = tools
             .catalog
@@ -169,7 +173,7 @@ impl JobManager {
             .ok_or_else(|| ApiError::not_found(format!("unknown tool '{tool_id}'")))?
             .spec()
             .clone();
-        if !principal.can_use(&spec) {
+        if !principal.can_use_via(&spec, tool_id) {
             self.db.audit(
                 &principal.username,
                 "tool.denied",
@@ -229,8 +233,11 @@ impl JobManager {
         let job_id = view.id.clone();
         let via = via.to_string();
         let quota = principal.quota_bytes(quota_default_mb);
+        // The id the caller named: a grant for a narrower retired id
+        // (system.cpu) is checked again at run time.
+        let requested = tool_id.to_string();
         tokio::spawn(async move {
-            me.execute(tool, job_id, p, params, tx, cancel, via, quota)
+            me.execute(tool, job_id, p, params, tx, cancel, via, quota, requested)
                 .await;
         });
         Ok(view)
@@ -247,6 +254,7 @@ impl JobManager {
         cancel: CancellationToken,
         via: String,
         quota: u64,
+        requested: String,
     ) {
         let permits = self.permits(&p, &cancel).await;
         let mut view = tx.borrow().clone();
@@ -282,7 +290,8 @@ impl JobManager {
         });
         let resolver = self.storage.resolver(&p.user_id);
         let principal = p.clone();
-        let authorize = move |s: &dogubako_core::spec::ToolSpec| principal.can_use(s);
+        let authorize =
+            move |s: &dogubako_core::spec::ToolSpec| principal.can_use_via(s, &requested);
         let fs = if self.host_fs_enabled {
             None
         } else {

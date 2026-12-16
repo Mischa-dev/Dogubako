@@ -9,8 +9,8 @@ use starship_battery::units::ratio::percent;
 use starship_battery::units::thermodynamic_temperature::degree_celsius;
 use starship_battery::units::time::second;
 
-pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![battery()]
+pub fn section() -> (&'static str, &'static str, Arc<dyn Tool>) {
+    ("battery", "Battery", battery())
 }
 
 fn finite(v: f32) -> Option<f64> {

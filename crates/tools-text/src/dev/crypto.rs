@@ -4,13 +4,12 @@
 //! (https://www.eff.org/dice), © Electronic Frontier Foundation, licensed
 //! under CC BY 3.0 US (https://creativecommons.org/licenses/by/3.0/us/).
 
-use crate::util::*;
 use base64::Engine;
 use dogubako_core::prelude::*;
 use rand::prelude::*;
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![hash(), hmac_tool(), random(), uuid_tool(), jwt()]
+    vec![hmac_tool(), random(), uuid_tool(), jwt()]
 }
 
 const EFF_WORDS: &str = include_str!("../../data/eff_large_wordlist.txt");
@@ -23,112 +22,6 @@ fn encode_digest(bytes: &[u8], enc: &str) -> String {
         "HEX" => hex::encode_upper(bytes),
         _ => hex::encode(bytes),
     }
-}
-
-// ---------------------------------------------------------------------------
-// dev.hash
-
-const HASHES: &[(&str, &str)] = &[
-    ("md5", "MD5"),
-    ("sha1", "SHA-1"),
-    ("sha224", "SHA-224"),
-    ("sha256", "SHA-256"),
-    ("sha384", "SHA-384"),
-    ("sha512", "SHA-512"),
-    ("sha512_256", "SHA-512/256"),
-    ("sha3_224", "SHA3-224"),
-    ("sha3_256", "SHA3-256"),
-    ("sha3_384", "SHA3-384"),
-    ("sha3_512", "SHA3-512"),
-    ("keccak256", "Keccak-256 (Ethereum)"),
-    ("blake2b", "BLAKE2b-512"),
-    ("blake2s", "BLAKE2s-256"),
-    ("blake3", "BLAKE3"),
-    ("crc32", "CRC-32"),
-];
-
-pub(crate) fn digest(alg: &str, data: &[u8]) -> ToolResult<Vec<u8>> {
-    use sha2::Digest;
-    Ok(match alg {
-        "md5" => md5::Md5::digest(data).to_vec(),
-        "sha1" => sha1::Sha1::digest(data).to_vec(),
-        "sha224" => sha2::Sha224::digest(data).to_vec(),
-        "sha256" => sha2::Sha256::digest(data).to_vec(),
-        "sha384" => sha2::Sha384::digest(data).to_vec(),
-        "sha512" => sha2::Sha512::digest(data).to_vec(),
-        "sha512_256" => sha2::Sha512_256::digest(data).to_vec(),
-        "sha3_224" => sha3::Sha3_224::digest(data).to_vec(),
-        "sha3_256" => sha3::Sha3_256::digest(data).to_vec(),
-        "sha3_384" => sha3::Sha3_384::digest(data).to_vec(),
-        "sha3_512" => sha3::Sha3_512::digest(data).to_vec(),
-        "keccak256" => sha3::Keccak256::digest(data).to_vec(),
-        "blake2b" => blake2::Blake2b512::digest(data).to_vec(),
-        "blake2s" => blake2::Blake2s256::digest(data).to_vec(),
-        "blake3" => blake3::hash(data).as_bytes().to_vec(),
-        "crc32" => crc32fast::hash(data).to_be_bytes().to_vec(),
-        other => {
-            return Err(ToolError::invalid(
-                "algorithms",
-                format!("unknown algorithm {other}"),
-            ))
-        }
-    })
-}
-
-fn hash() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("dev.hash", "Hash Generator", Category::Dev)
-        .describe("Compute MD5, SHA-1, SHA-2, SHA-3, Keccak, BLAKE2, BLAKE3 and CRC-32 digests of text or a file, optionally comparing with an expected hash")
-        .keywords(&["hash", "md5", "sha1", "sha256", "sha512", "sha3", "blake3", "crc32", "checksum", "digest"])
-        .param(ParamSpec::textarea("text").label("Text").primary())
-        .param(ParamSpec::file("file").label("Or a file"))
-        .param(ParamSpec::multi_choice("algorithms", HASHES).label("Algorithms").default_value(json!(["md5", "sha1", "sha256", "sha512"])))
-        .param(ParamSpec::choice("encoding", &[("hex", "hex"), ("HEX", "HEX (uppercase)"), ("base64", "Base64")]).default_str("hex"))
-        .param(ParamSpec::text("compare").label("Compare with expected hash").advanced())
-        .output(OutputKind::Data)
-        .ui("live");
-    sync_tool(spec, |_ctx, p| {
-        let bytes = match p.opt_file("file") {
-            Some(f) => read_file(f)?,
-            None => p.text("text").as_bytes().to_vec(),
-        };
-        let algs = p.list("algorithms");
-        if algs.is_empty() {
-            return Err(ToolError::invalid(
-                "algorithms",
-                "choose at least one algorithm",
-            ));
-        }
-        let enc = p.str_or("encoding", "hex");
-        let cmp = p.opt_str("compare").map(|c| c.trim().to_string());
-        let mut rows = vec![];
-        let mut matched: Option<String> = None;
-        for a in &algs {
-            let d = digest(a, &bytes)?;
-            let s = encode_digest(&d, enc);
-            if let Some(c) = &cmp {
-                // Hex is case-insensitive; Base64 is not (case changes the bytes).
-                if c.eq_ignore_ascii_case(&hex::encode(&d))
-                    || *c == base64::engine::general_purpose::STANDARD.encode(&d)
-                    || *c == s
-                {
-                    matched = Some(a.clone());
-                }
-            }
-            let label = HASHES.iter().find(|h| h.0 == a).map(|h| h.1).unwrap_or(a);
-            rows.push(vec![json!(label), json!(s)]);
-        }
-        let mut data =
-            json!({"bytes": bytes.len(), "table": table(&["algorithm", "digest"], rows.clone())});
-        if cmp.is_some() {
-            data["match"] = json!(matched.is_some());
-            data["matched_algorithm"] = json!(matched);
-        }
-        let mut out = ToolOutput::data(data);
-        if rows.len() == 1 {
-            out = out.with_text(rows[0][1].as_str().unwrap_or("").to_string(), "text/plain");
-        }
-        Ok(out)
-    })
 }
 
 // ---------------------------------------------------------------------------
@@ -724,61 +617,6 @@ mod tests {
     #[tokio::test]
     async fn hashes() {
         let h = TestHarness::new(crate::tools());
-        let out = h.run("dev.hash", json!({"text": "abc", "algorithms": ["md5", "sha256", "crc32", "blake3", "sha3_256"]})).await.unwrap();
-        let rows = out.data["table"]["rows"].as_array().unwrap();
-        assert_eq!(rows[0][1], "900150983cd24fb0d6963f7d28e17f72");
-        assert_eq!(
-            rows[1][1],
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-        assert_eq!(rows[2][1], "352441c2");
-        assert_eq!(
-            rows[3][1],
-            "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"
-        );
-        assert_eq!(
-            rows[4][1],
-            "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"
-        );
-        let out = h.run("dev.hash", json!({"text": "abc", "algorithms": ["md5"], "compare": "900150983CD24FB0D6963F7D28E17F72"})).await.unwrap();
-        assert_eq!(out.data["match"], true);
-        // The uppercase option must not be folded into the lowercase one.
-        let out = h
-            .run(
-                "dev.hash",
-                json!({"text": "abc", "algorithms": ["md5"], "encoding": "HEX"}),
-            )
-            .await
-            .unwrap();
-        assert_eq!(
-            out.data["table"]["rows"][0][1],
-            "900150983CD24FB0D6963F7D28E17F72"
-        );
-        // Base64 is case-sensitive: a case-changed digest must not match.
-        let b64 = |c: &str| json!({"text": "abc", "algorithms": ["sha256"], "encoding": "base64", "compare": c});
-        let out = h
-            .run(
-                "dev.hash",
-                b64("ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0="),
-            )
-            .await
-            .unwrap();
-        assert_eq!(out.data["match"], true);
-        let out = h
-            .run(
-                "dev.hash",
-                b64("UNGwV48bZ+PbqudExA4Ii7adyAowf3QCTbd/yFiafA0="),
-            )
-            .await
-            .unwrap();
-        assert_eq!(out.data["match"], false);
-        assert_eq!(
-            h.run("dev.hash", json!({"text": "x", "algorithms": []}))
-                .await
-                .unwrap_err()
-                .code(),
-            "invalid_input"
-        );
         // RFC 4231 test case 2
         let out = h
             .run(
