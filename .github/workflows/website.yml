@@ -56,9 +56,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.sha }}
+      # A ref picked for a redeploy or rollback can predate the search test (or the website).
       - uses: actions/setup-node@v4
+        if: hashFiles('website/scripts/test-tools-search.mjs') != ''
         with: { node-version: 22 }
       - name: Test catalog search in Chromium
+        if: hashFiles('website/scripts/test-tools-search.mjs') != ''
         run: |
           npm install --prefix "$RUNNER_TEMP/website-tests" --no-package-lock --no-save playwright@1.62.1
           node "$RUNNER_TEMP/website-tests/node_modules/playwright/cli.js" install --with-deps chromium
