@@ -31,6 +31,8 @@ export function migrateParams(id: string, params: Record<string, unknown>): Reco
   if (!r) return params;
   const out: Record<string, unknown> = { ...r.preset };
   for (const [k, v] of Object.entries(params)) out[r.rename[k] ?? k] = v;
+  // Word Frequency's 0 meant every word; Count's 0 means none.
+  if (id === 'text.word_frequency' && Number(params.top) === 0) out.top = 1_000_000;
   // Thumbnail's one size became a box and its square switch a fit.
   if (id === 'image.thumbnail') {
     if ('size' in params) { out.width = params.size; out.height = params.size; delete out.size; }

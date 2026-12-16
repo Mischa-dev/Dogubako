@@ -345,6 +345,31 @@ pub fn retired_for(id: &str) -> impl Iterator<Item = &'static str> + '_ {
 
 /// Retired id → replacing id, for interfaces that only need the mapping
 /// (the web app migrates favorites and old links with it).
+/// The new name of a retired tool's option, where the rewrite only renames
+/// it (found by passing a marker through): `pattern` -> `find`. A value spread
+/// over several options, like a thumbnail's size, has none.
+pub fn renamed_to(old: &str, name: &str) -> Option<String> {
+    let a = lookup(old)?;
+    let marker = Value::String(format!("\u{0}{name}"));
+    let mut p = Map::new();
+    p.insert(name.to_string(), marker.clone());
+    (a.rewrite)(&mut p);
+    let to: Vec<&String> = p
+        .iter()
+        .filter(|(k, v)| {
+            *k != name
+                && (**v == marker
+                    || v.as_array()
+                        .is_some_and(|a| a == std::slice::from_ref(&marker)))
+        })
+        .map(|(k, _)| k)
+        .collect();
+    match to[..] {
+        [to] => Some(to.clone()),
+        _ => None,
+    }
+}
+
 /// What a blank checksum list for the retired verifier becomes: a comment
 /// line, which Hash & Verify rejects as "no checksums recognized".
 const NO_CHECKSUMS: &str = "# no checksums given";
@@ -363,28 +388,10 @@ pub fn mapping() -> Map<String, Value> {
             // Old option names the new tool calls differently, found by
             // passing a marker through the rewrite (saved runs reopen with
             // their values).
-            let mut rename = Map::new();
-            for name in old_params(a.old) {
-                let marker = Value::String(format!("\u{0}{name}"));
-                let mut p = Map::new();
-                p.insert(name.to_string(), marker.clone());
-                (a.rewrite)(&mut p);
-                // Only a one-to-one rename (a value spread over several options, like
-                // a thumbnail's size, is left to the preset).
-                let to: Vec<&String> = p
-                    .iter()
-                    .filter(|(k, v)| {
-                        *k != name
-                            && (**v == marker
-                                || v.as_array()
-                                    .is_some_and(|a| a == std::slice::from_ref(&marker)))
-                    })
-                    .map(|(k, _)| k)
-                    .collect();
-                if let [to] = to[..] {
-                    rename.insert(name.to_string(), Value::String(to.clone()));
-                }
-            }
+            let rename: Map<String, Value> = old_params(a.old)
+                .iter()
+                .filter_map(|n| renamed_to(a.old, n).map(|to| (n.to_string(), Value::String(to))))
+                .collect();
             (
                 a.old.to_string(),
                 serde_json::json!({"id": a.new, "preset": preset, "rename": rename}),

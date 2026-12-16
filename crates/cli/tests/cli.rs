@@ -72,6 +72,24 @@ fn retired_hash_command_still_hashes_text() {
 }
 
 #[test]
+fn retired_regex_command_still_reads_stdin() {
+    let h = tempfile::tempdir().unwrap();
+    cmd(&h)
+        .args([
+            "text",
+            "regex-replace",
+            "--pattern",
+            r"\d",
+            "--replacement",
+            "X",
+        ])
+        .write_stdin("a1b2")
+        .assert()
+        .success()
+        .stdout("aXbX\n");
+}
+
+#[test]
 fn json_mode_and_exit_codes() {
     let h = tempfile::tempdir().unwrap();
     let out = cmd(&h)

@@ -243,10 +243,16 @@ pub async fn run_generated(engine: Engine, id: &str, m: &ArgMatches, out: &Out) 
     };
     // A retired option given by name (`reverse-dns --ips 8.8.8.8`) is the
     // input: stdin must not fill the new primary parameter in its place.
+    let primary = cli_spec
+        .params
+        .iter()
+        .find(|p| p.primary && matches!(p.kind, ParamKind::Text { .. }))
+        .map(|p| p.name.as_str());
     let old_given = alias
-        && dogubako_core::aliases::old_params(id)
-            .iter()
-            .any(|n| m.get_one::<String>(n).is_some());
+        && dogubako_core::aliases::old_params(id).iter().any(|n| {
+            m.get_one::<String>(n).is_some()
+                && dogubako_core::aliases::renamed_to(id, n).as_deref() == primary
+        });
     let mut params = match collect_params(&cli_spec, m, !old_given) {
         Ok(p) => p,
         Err(e) => return out.tool_error(&e),
