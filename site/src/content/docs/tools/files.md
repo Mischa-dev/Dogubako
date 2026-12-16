@@ -214,6 +214,7 @@ Also found by: unzip, extract, untar, decompress, unpack, 7z, rar, tar.gz, tgz, 
 |---|---|---|---|---|
 | `input` *(required)* | positional | files |  | One archive, or several compressed files (.gz, .zst, .xz, .bz2, .br). Accepts .zip .tar .tgz .gz .tbz .tbz2 .bz2 .txz .xz .zst +17 more. |
 | `list_only` | `--list-only` | boolean | `false` | Only list the contents. |
+| `decompress_only` | `--decompress-only` | boolean | `false` | Remove just the compression layer: a .tar.gz becomes a .tar. *Advanced.* |
 | `output` | `--output` | choice | `auto` | Automatic returns individual files for up to 50 files, otherwise a single zip. One of: `auto` (Automatic), `files` (Individual files), `zip` (One zip (keeps folders)). |
 | `password` | `--password` | secret |  | For encrypted zip / 7z / rar archives. *Advanced.* |
 | `max_size_mb` | `--max-size-mb` | integer ≥ 1 |  | Stop if the archive expands beyond this (capped by the instance limit). *Advanced.* |

@@ -1356,6 +1356,15 @@ async fn dev_hash_alias_keeps_working() {
         rows[4][2],
         "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"
     );
+    // The empty string is a valid input, as it was for dev.hash.
+    let out = h
+        .run("dev.hash", json!({"text": "", "algorithms": "sha256"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        out.data["table"]["rows"][0][2],
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
     let out = h.run("dev.hash", json!({"text": "abc", "algorithms": ["md5"], "compare": "900150983CD24FB0D6963F7D28E17F72"})).await.unwrap();
     assert_eq!(out.data["match"], true);
     let out = h

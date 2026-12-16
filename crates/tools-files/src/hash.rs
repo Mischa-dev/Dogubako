@@ -36,7 +36,10 @@ fn hash() -> Arc<dyn Tool> {
         }
         let files = p.files("input");
         let text = p.text("text");
-        if files.is_empty() && text.is_empty() {
+        // Text given as "" with no files is the empty input (a valid digest),
+        // as the retired dev.hash treated it.
+        let empty_text = files.is_empty() && !p.has("input") && p.get("text").is_some();
+        if files.is_empty() && text.is_empty() && !empty_text {
             return Err(ToolError::invalid("input", "provide files or text to hash"));
         }
         let base64 = p.str_or("encoding", "hex") == "base64";
@@ -71,7 +74,7 @@ fn hash() -> Arc<dyn Tool> {
         let mut rows = vec![];
         let mut results = vec![];
         let mut lines = vec![];
-        if !text.is_empty() {
+        if !text.is_empty() || empty_text {
             let h = digest_reader(ctx, text.as_bytes(), &algos, |_| {})?;
             let mut m = serde_json::Map::new();
             for (a, d) in algos.iter().zip(h) {

@@ -18608,6 +18608,16 @@
      "primary": false
     },
     {
+     "name": "decompress_only",
+     "label": "Only decompress",
+     "description": "Remove just the compression layer: a .tar.gz becomes a .tar",
+     "type": "boolean",
+     "required": false,
+     "default": false,
+     "advanced": true,
+     "primary": false
+    },
+    {
      "name": "output",
      "label": "Output",
      "description": "Automatic returns individual files for up to 50 files, otherwise a single zip",

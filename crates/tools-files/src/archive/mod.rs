@@ -155,6 +155,7 @@ fn archive_extract() -> Arc<dyn Tool> {
                 .primary(),
         )
         .param(ParamSpec::boolean("list_only").label("Only list the contents"))
+        .param(ParamSpec::boolean("decompress_only").label("Only decompress").describe("Remove just the compression layer: a .tar.gz becomes a .tar").advanced())
         .param(
             ParamSpec::choice("output", &[("auto", "Automatic"), ("files", "Individual files"), ("zip", "One zip (keeps folders)")])
                 .describe("Automatic returns individual files for up to 50 files, otherwise a single zip")
@@ -174,6 +175,10 @@ fn archive_extract() -> Arc<dyn Tool> {
                 && formats::comp_from_magic(&read_prefix(&f.path, 16)?).is_none()
                 || matches!(formats::detect(&f.path), Ok(Format::Single(_))))
         };
+        if p.bool("decompress_only") && !p.bool("list_only") {
+            let c = ctx.clone();
+            return ctx.blocking(move || decompress_files(&c, &p)).await;
+        }
         if inputs.len() > 1 || (inputs.len() == 1 && f_is_br(&inputs[0])?) {
             if p.bool("list_only")
                 || !inputs

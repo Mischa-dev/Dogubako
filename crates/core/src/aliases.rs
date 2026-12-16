@@ -141,7 +141,8 @@ pub static ALIASES: &[Alias] = &[
     Alias {
         old: "files.decompress",
         new: "files.archive_extract",
-        rewrite: keep,
+        // Decompress removed only the compression layer (.tar.gz -> .tar).
+        rewrite: |p| preset(p, "decompress_only", true.into()),
     },
     Alias {
         old: "files.compress",
@@ -206,13 +207,25 @@ fn dev_hash(p: &mut Map<String, Value>) {
         };
         p.entry("input".to_string()).or_insert(files);
     }
+    let sha3 = |s: &str| {
+        let s = s.trim();
+        if s.starts_with("sha3_") {
+            s.replace('_', "-")
+        } else {
+            s.to_string()
+        }
+    };
     match p.get_mut("algorithms") {
         Some(Value::Array(a)) => {
             for v in a.iter_mut() {
-                if let Some(s) = v.as_str().filter(|s| s.starts_with("sha3_")) {
-                    *v = s.replace('_', "-").into();
+                if let Some(s) = v.as_str() {
+                    *v = sha3(s).into();
                 }
             }
+        }
+        // A comma-separated string ("sha256,sha3_256").
+        Some(Value::String(s)) => {
+            *s = s.split(',').map(sha3).collect::<Vec<_>>().join(",");
         }
         _ => preset(
             p,
@@ -306,6 +319,25 @@ mod tests {
             );
             assert_ne!(a.old, a.new);
         }
+    }
+
+    #[test]
+    fn dev_hash_normalizes_sha3_names_in_lists_and_strings() {
+        let mut p = Map::new();
+        p.insert("algorithms".into(), json!("sha256, sha3_256"));
+        apply("dev.hash", &mut p);
+        assert_eq!(p["algorithms"], json!("sha256,sha3-256"));
+        let mut p = Map::new();
+        p.insert("algorithms".into(), json!(["sha3_512"]));
+        apply("dev.hash", &mut p);
+        assert_eq!(p["algorithms"], json!(["sha3-512"]));
+    }
+
+    #[test]
+    fn decompress_only_removes_the_compression_layer() {
+        let mut p = Map::new();
+        apply("files.decompress", &mut p);
+        assert_eq!(p["decompress_only"], json!(true));
     }
 
     #[test]
