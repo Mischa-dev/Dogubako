@@ -26,6 +26,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -34,6 +36,12 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCK = ROOT / "packaging" / "engines" / "engines.lock.json"
 COPYLEFT = ("GPL", "LGPL", "AGPL", "MPL")
 INPUTS = ROOT / "packaging" / "engines" / "source-inputs.json"
+# Where else the same upstream tarballs live, by URL prefix. A mirror only ever
+# stands in for the pinned URL: what it serves must match the pinned SHA-256.
+# SourceForge drops older ExifTool releases; CPAN keeps every one, byte-identical.
+MIRRORS = {
+    "https://downloads.sourceforge.net/project/exiftool/": ["https://cpan.metacpan.org/authors/id/E/EX/EXIFTOOL/"],
+}
 
 
 def validate_source(src: dict) -> None:
@@ -72,10 +80,40 @@ def fetch_recipe(name: str, bottle: dict, review: dict, stage: Path) -> None:
     (recipes / f"{name}.rb").write_bytes(data)
 
 
-def get(url: str, timeout: int = 60) -> bytes:
+def get(url: str, timeout: int = 60, tries: int = 3) -> bytes:
+    """Download a URL, retrying dropped connections (not HTTP errors such as 404)."""
     req = urllib.request.Request(url, headers={"User-Agent": "dogubako-release"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, OSError):
+            if attempt == tries - 1:
+                raise
+            time.sleep(5 * (attempt + 1))
+    raise AssertionError("unreachable")
+
+
+def mirrors_of(url: str) -> list[str]:
+    return [m + url[len(prefix):] for prefix, ms in MIRRORS.items() if url.startswith(prefix) for m in ms]
+
+
+def get_pinned(url: str, sha256: str) -> bytes:
+    """The pinned file from its URL or, if that fails, a known mirror; always hash-checked."""
+    errors = []
+    for candidate in [url, *mirrors_of(url)]:
+        try:
+            data = get(candidate, timeout=300)
+        except Exception as exc:  # try the next mirror; report every failure if none works
+            errors.append(f"{candidate}: {exc}")
+            continue
+        digest = hashlib.sha256(data).hexdigest()
+        if digest != sha256:
+            raise RuntimeError(f"checksum mismatch for {candidate}: got {digest}, lock has {sha256}")
+        return data
+    raise RuntimeError("; ".join(errors))
 
 
 def fetch_source(name: str, version: str, src: dict, stage: Path) -> tuple[str, str, str]:
@@ -83,10 +121,8 @@ def fetch_source(name: str, version: str, src: dict, stage: Path) -> tuple[str, 
     validate_source(src)
     if src.get("url"):
         url = src["url"]
-        data = get(url, timeout=300)
-        digest = hashlib.sha256(data).hexdigest()
-        if digest != src["sha256"]:
-            raise RuntimeError(f"checksum mismatch for {url}: got {digest}, lock has {src['sha256']}")
+        data = get_pinned(url, src["sha256"])
+        digest = src["sha256"]
         fname = f"{name}-{version}-" + Path(urlsplit(url).path).name
         (stage / fname).write_bytes(data)
         return fname, digest, ""
@@ -181,7 +217,7 @@ def main() -> int:
         if not fname:
             missing.append(f)
         index.append(f"| {f} | {b['version']} | {b['license']} | {', '.join(b['engines'])} | {fname} | {digest} | {note} |")
-        print(f"{'ok  ' if fname else 'MISS'} {f} {b['version']}")
+        print(f"{'ok  ' if fname else 'MISS'} {f} {b['version']}" + ("" if fname else f": {note}"))
 
     # whisper.cpp is MIT, Real-ESRGAN BSD: no source obligation, listed for completeness.
     for eid in ("whisper", "realesrgan"):

@@ -115,6 +115,12 @@ pub fn detect(path: &Path) -> ToolResult<Format> {
         return Ok(Format::External("7z"));
     }
     if head.starts_with(b"Rar!\x1a\x07") {
+        #[cfg(target_os = "wasi")]
+        return Err(ToolError::invalid(
+            "input",
+            "RAR archives require the desktop app or a server",
+        ));
+        #[cfg(not(target_os = "wasi"))]
         return Ok(Format::External("rar"));
     }
     if let Some(c) = comp_from_magic(&head) {

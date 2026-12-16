@@ -32,6 +32,7 @@ impl WalkOpts {
 pub struct WalkStats {
     pub entries: u64,
     pub errors: u64,
+    #[cfg(not(target_os = "wasi"))]
     pub skipped_links: u64,
     pub truncated: bool,
 }
@@ -87,6 +88,13 @@ pub fn walk(
     opts: &WalkOpts,
     mut f: impl FnMut(&walkdir::DirEntry) -> ToolResult<()>,
 ) -> ToolResult<WalkStats> {
+    #[cfg(target_os = "wasi")]
+    if opts.follow_symlinks {
+        return Err(ToolError::invalid(
+            "follow_symlinks",
+            "The browser folder picker does not expose symbolic links",
+        ));
+    }
     let mut stats = WalkStats::default();
     let mut it = walkdir::WalkDir::new(root)
         .follow_links(opts.follow_symlinks)
@@ -109,6 +117,7 @@ pub fn walk(
             }
             continue;
         }
+        #[cfg(not(target_os = "wasi"))]
         if opts.follow_symlinks
             && entry.path_is_symlink()
             && ctx.fs_policy().check("path", entry.path()).is_err()

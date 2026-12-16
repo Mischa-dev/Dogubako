@@ -6,9 +6,13 @@
 use dogubako_core::prelude::*;
 
 pub mod audio;
+#[cfg(target_os = "wasi")]
+mod browser_ffmpeg;
 pub mod ffmpeg;
+#[cfg(not(target_os = "wasi"))]
 pub mod speech;
 pub mod subtitles;
+#[cfg(not(target_os = "wasi"))]
 pub mod url_transcript;
 pub mod vad;
 pub mod video;
@@ -19,8 +23,10 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
     v.extend(video::tools());
     v.extend(audio::tools());
     v.extend(subtitles::tools());
+    #[cfg(not(target_os = "wasi"))]
     v.extend(speech::tools());
     v.extend(vad::tools());
+    #[cfg(not(target_os = "wasi"))]
     v.extend(url_transcript::tools());
     v
 }

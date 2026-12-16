@@ -18,6 +18,7 @@ pub struct Face {
     pub score: f64,
 }
 
+#[cfg(not(target_os = "wasi"))]
 fn model_path(ctx: &ToolContext) -> ToolResult<std::path::PathBuf> {
     if let Some(p) = ctx.models().path("seeta-face") {
         return Ok(p);
@@ -47,7 +48,10 @@ pub fn detect_faces(
             format!("must be at least {MIN_THRESHOLD}"),
         ));
     }
+    #[cfg(not(target_os = "wasi"))]
     let path = model_path(ctx)?;
+    #[cfg(target_os = "wasi")]
+    let path = std::path::Path::new("/job/seeta-face.bin");
     let mut det = rustface::create_detector(&path.to_string_lossy())
         .map_err(|e| ToolError::failed(format!("could not load face model: {e}")))?;
     // Work on at most ~1600px for speed; scale boxes back.

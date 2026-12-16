@@ -21,22 +21,6 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
     ]
 }
 
-pub fn pdf_input() -> ParamSpec {
-    ParamSpec::file("input")
-        .label("PDF")
-        .accept(PDF_ACCEPT)
-        .required()
-        .primary()
-}
-
-pub fn pdf_inputs() -> ParamSpec {
-    ParamSpec::files("input")
-        .label("PDF files")
-        .accept(PDF_ACCEPT)
-        .required()
-        .primary()
-}
-
 fn pdf_name(f: &InputFile, suffix: &str) -> String {
     suffixed(&f.name, suffix, Some("pdf"))
 }

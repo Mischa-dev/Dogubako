@@ -14,3 +14,9 @@ apps/desktop/src-tauri/gen/
 # Local compose settings (may hold API keys)
 .env
 __pycache__/
+
+# Generated Rust browser engine (web/scripts/build-wasm.sh)
+/web/src/lib/browser/assets/dogubako.wasm
+web/dist-browser/
+/web/src/lib/browser/assets/seeta-face.bin
+/web/src/lib/browser/assets/rust-licenses.txt

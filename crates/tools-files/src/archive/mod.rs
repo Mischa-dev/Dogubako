@@ -2,7 +2,10 @@
 
 pub mod formats;
 pub mod safe;
+#[cfg_attr(target_os = "wasi", path = "sevenzip_wasi.rs")]
 pub mod sevenzip;
+#[cfg(target_os = "wasi")]
+use sevenzip::create as create_7z;
 
 use crate::util::*;
 use dogubako_core::prelude::*;
@@ -421,26 +424,7 @@ fn archive_create() -> Arc<dyn Tool> {
         let count = names.len();
         let total: u64 = files.iter().map(|f| f.size()).sum::<u64>().max(1);
         if format == "7z" {
-            let stage = ctx.temp_dir("7z-stage")?;
-            for (f, n) in files.iter().zip(&names) {
-                let dst = stage.join(n);
-                if std::fs::hard_link(&f.path, &dst).is_err() {
-                    std::fs::copy(&f.path, &dst)?;
-                }
-            }
-            let mx = level.unwrap_or(5);
-            let mut cmd = ctx
-                .command("7zip")?
-                .args(["a", "-t7z", "-bd", "-y", &format!("-mx={mx}")])
-                .current_dir(&stage);
-            if let Some(pw) = &password {
-                if pw.contains(['\n', '\r', '\0']) {
-                    return Err(ToolError::invalid("password", "invalid password"));
-                }
-                cmd = cmd.arg(format!("-p{pw}")).arg("-mhe=on");
-            }
-            ctx.progress(0.1, "Compressing with 7-Zip");
-            cmd.arg("--").arg(&out).args(&names).run().await?;
+            create_7z(&ctx, &files, &names, &out, level, password.as_deref()).await?;
         } else {
             let c = ctx.clone();
             let o2 = out.clone();
@@ -719,4 +703,36 @@ fn decompress() -> Arc<dyn Tool> {
         }
         Ok(ToolOutput::files(arts))
     })
+}
+
+#[cfg(not(target_os = "wasi"))]
+async fn create_7z(
+    ctx: &ToolContext,
+    files: &[InputFile],
+    names: &[String],
+    out: &Path,
+    level: Option<u32>,
+    password: Option<&str>,
+) -> ToolResult<()> {
+    let stage = ctx.temp_dir("7z-stage")?;
+    for (f, n) in files.iter().zip(names) {
+        let dst = stage.join(n);
+        if std::fs::hard_link(&f.path, &dst).is_err() {
+            std::fs::copy(&f.path, &dst)?;
+        }
+    }
+    let mx = level.unwrap_or(5);
+    let mut cmd = ctx
+        .command("7zip")?
+        .args(["a", "-t7z", "-bd", "-y", &format!("-mx={mx}")])
+        .current_dir(&stage);
+    if let Some(pw) = password {
+        if pw.contains(['\n', '\r', '\0']) {
+            return Err(ToolError::invalid("password", "invalid password"));
+        }
+        cmd = cmd.arg(format!("-p{pw}")).arg("-mhe=on");
+    }
+    ctx.progress(0.1, "Compressing with 7-Zip");
+    cmd.arg("--").arg(out).args(names).run().await?;
+    Ok(())
 }

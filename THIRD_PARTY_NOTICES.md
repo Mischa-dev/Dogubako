@@ -1082,16 +1082,25 @@ Fonts: Instrument Sans and DM Mono (SIL Open Font License 1.1, via Fontsource).
 
 | Package | Version | License |
 |---|---|---|
+| @ai-ecoverse/wasm-poppler | 26.11.0-1 | GPL-2.0-only OR GPL-3.0-only |
+| @bjorn3/browser_wasi_shim | 0.4.2 | MIT OR Apache-2.0 |
+| @ffmpeg/core | 0.12.10 | GPL-2.0-or-later |
 | @fontsource-variable/instrument-sans | 5.3.0 | OFL-1.1 |
 | @fontsource/dm-mono | 5.3.0 | OFL-1.1 |
+| @imagemagick/magick-wasm | 0.0.46 | Apache-2.0 |
+| @mssio/qpdf-wasm | 1.1.0 | Apache-2.0 |
 | @tauri-apps/api | 2.12.4 | Apache-2.0 OR MIT |
 | @tauri-apps/plugin-dialog | 2.8.4 | MIT OR Apache-2.0 |
 | @tauri-apps/plugin-opener | 2.7.2 | MIT OR Apache-2.0 |
+| @tesseract.js-data/eng | 1.0.0 | MIT |
+| fflate | 0.8.3 | MIT |
 | js-tokens | 4.0.0 | MIT |
 | loose-envify | 1.4.0 | MIT |
 | lucide-react | 0.577.0 | ISC |
 | pako | 1.0.11 | (MIT AND Zlib) |
+| pandoc-wasm | 1.1.0 | GPL-2.0-or-later |
 | react | 18.3.1 | MIT |
 | react-dom | 18.3.1 | MIT |
 | scheduler | 0.23.2 | MIT |
+| tesseract.js-core | 6.1.2 | Apache-2.0 |
 | utif | 3.1.0 | MIT |

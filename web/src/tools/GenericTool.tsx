@@ -63,14 +63,15 @@ export function hasUserInput(form: ToolForm): boolean {
 
 export function useLiveRun(form: ToolForm, enabled: boolean, delay = 250) {
   const first = useRef(true);
+  const submitting = form.job.running && !form.job.live;
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || submitting) return;
     if (!form.valid || !hasUserInput(form)) return;
-    const t = window.setTimeout(() => { void form.run({ silent: true, live: true }); }, first.current ? 50 : delay);
+    const t = window.setTimeout(() => { void form.run({ silent: true, live: 'preview' }); }, first.current ? 50 : delay);
     first.current = false;
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.values, enabled, form.valid]);
+  }, [form.values, enabled, form.valid, submitting]);
 }
 
 const scrollBehavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');

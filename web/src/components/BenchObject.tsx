@@ -69,7 +69,7 @@ export const BenchObject = memo(function BenchObject({ item }: { item: BenchItem
       onClick={(e) => {
         if (!ref || e.metaKey || e.ctrlKey || e.shiftKey) return;
         e.preventDefault();
-        setDropped([{ ref, name: item.name, size: item.size, mime: item.mime }]);
+        setDropped([{ ref, name: item.name, size: item.size, mime: item.mime }], backend.mode !== 'browser');
         navigate(href.open);
       }}
     >

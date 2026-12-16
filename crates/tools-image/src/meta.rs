@@ -63,11 +63,19 @@ fn metadata() -> Arc<dyn Tool> {
     async_tool(spec, |ctx, p| async move {
         let f = p.file("input")?.clone();
         let engine = p.str_or("engine", "auto").to_string();
+        #[cfg(not(target_os = "wasi"))]
         let use_exiftool = match engine.as_str() {
             "exiftool" => true,
             "native" => false,
             _ => ctx.deps().path("exiftool").is_some(),
         };
+        #[cfg(target_os = "wasi")]
+        if engine == "exiftool" {
+            return Err(ToolError::invalid(
+                "engine",
+                "ExifTool requires desktop or server mode",
+            ));
+        }
         let path = f.path.clone();
         let native = ctx
             .blocking(move || {
@@ -100,7 +108,15 @@ fn metadata() -> Arc<dyn Tool> {
             "gps": gps.map(|(lat, lon)| json!({"latitude": lat, "longitude": lon, "map": format!("https://www.openstreetmap.org/?mlat={lat:.6}&mlon={lon:.6}#map=16/{lat:.6}/{lon:.6}")})),
             "exif": obj,
         });
+        #[cfg(not(target_os = "wasi"))]
         let mut out_rows = rows;
+        #[cfg(target_os = "wasi")]
+        let out_rows = rows;
+        data["engine"] = json!("native");
+        if out_rows.is_empty() {
+            data["note"] = json!("no EXIF metadata found");
+        }
+        #[cfg(not(target_os = "wasi"))]
         if use_exiftool {
             let out = ctx
                 .command("exiftool")?
@@ -133,11 +149,7 @@ fn metadata() -> Arc<dyn Tool> {
             }
             data["exiftool"] = first;
             data["engine"] = json!("exiftool");
-        } else {
-            data["engine"] = json!("native");
-            if out_rows.is_empty() {
-                data["note"] = json!("no EXIF metadata found");
-            }
+            data.as_object_mut().unwrap().remove("note");
         }
         data["table"] = json!({"columns": ["Group", "Tag", "Value"], "rows": out_rows});
         Ok(ToolOutput::data(data))
@@ -327,6 +339,14 @@ fn strip_metadata() -> Arc<dyn Tool> {
                     std::fs::write(&out, bytes)?;
                     "native"
                 }
+                #[cfg(target_os = "wasi")]
+                None => {
+                    return Err(ToolError::invalid(
+                        "input",
+                        "Lossless metadata removal in browser mode supports JPEG, PNG and WebP.",
+                    ))
+                }
+                #[cfg(not(target_os = "wasi"))]
                 None => {
                     if ctx.deps().path("exiftool").is_none() {
                         return Err(ToolError::MissingDependency {

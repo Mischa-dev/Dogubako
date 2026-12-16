@@ -74,12 +74,16 @@ export function CommandPalette({ open, onClose, initialQuery = '' }: { open: boo
       { key: 'a:theme', kind: 'action', label: dark ? 'Switch to light theme' : 'Switch to dark theme', icon: dark ? Sun : Moon, run: cycleTheme },
       { key: 'a:history', kind: 'action', label: 'Open run history', icon: History, run: () => navigate(href.history) },
       { key: 'a:settings', kind: 'action', label: 'Open settings', icon: Settings, run: () => navigate(href.settings()) },
-      { key: 'a:deps', kind: 'action', label: 'Dependencies', sub: 'Settings', icon: Package, run: () => navigate(href.settings('dependencies')) },
       { key: 'a:favs', kind: 'action', label: 'Pinned tools', icon: Pin, run: () => navigate(href.favorites) },
       { key: 'a:recent', kind: 'action', label: 'Recently used', icon: Clock, run: () => navigate(href.recent) },
     ];
-    if (isServer) {
+    if (backend.mode !== 'browser') {
+      a.push({ key: 'a:deps', kind: 'action', label: 'Dependencies', sub: 'Settings', icon: Package, run: () => navigate(href.settings('dependencies')) });
+    }
+    if (backend.listFiles) {
       a.push({ key: 'a:files', kind: 'action', label: 'My files', icon: Folder, run: () => navigate(href.files) });
+    }
+    if (isServer) {
       a.push({ key: 'a:tokens', kind: 'action', label: 'API tokens', icon: KeyRound, run: () => navigate(`${href.account}?tab=tokens`) });
     }
     if (isServer && isAdmin) {
@@ -88,7 +92,7 @@ export function CommandPalette({ open, onClose, initialQuery = '' }: { open: boo
     }
     return a.map((x) => ({ ...x, ranges: [], section: 'Actions' }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isServer, isAdmin, open]);
+  }, [backend.mode, isServer, isAdmin, open]);
 
   const items = useMemo<Item[]>(() => {
     const toolItem = (t: ToolInfo, ranges: [number, number][], section: string): Item => ({
@@ -151,7 +155,7 @@ export function CommandPalette({ open, onClose, initialQuery = '' }: { open: boo
         sub: assistant.missing ? `${assistant.missing} first` : `With ${assistant.label}`, hint: `${modKey} ↵`,
         section: 'In plain words', run: () => navigate(href.do(query)),
       }]
-      : sentence && !tools.length
+      : backend.mode !== 'browser' && sentence && !tools.length
         ? [{
           key: 'a:do-setup', kind: 'action', label: 'Do this in plain words…', ranges: [], icon: Sparkles,
           sub: 'Set up a model to run requests like this for you', section: 'In plain words', run: () => navigate(href.do(query)),
@@ -160,7 +164,7 @@ export function CommandPalette({ open, onClose, initialQuery = '' }: { open: boo
     return sentence || !tools.length
       ? [...doIt, ...tools, ...meant, ...missing, ...cats, ...acts]
       : [...tools, ...doIt, ...meant, ...missing, ...cats, ...acts];
-  }, [q, docs, availableDocs, recs, favs, toolMap, actions, categories, categoryLabel, assistant.on, assistant.missing, assistant.label]);
+  }, [q, docs, availableDocs, recs, favs, toolMap, actions, categories, categoryLabel, backend.mode, assistant.on, assistant.missing, assistant.label]);
 
   useEffect(() => { setActive(0); }, [q]);
   useEffect(() => {

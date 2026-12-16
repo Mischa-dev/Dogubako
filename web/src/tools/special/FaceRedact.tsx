@@ -30,9 +30,9 @@ export default function FaceRedact({ tool, jobId, head, meta }: SpecialProps) {
   const canDetect = !!detect && detect.availability.available && detect.permitted !== false;
   // The final step always uses image.redact (single image, explicit regions).
   const target = redact && redact.permitted !== false ? redact : tool;
-  const form = useToolForm(target, { jobId, provided: REGION_PARAMS });
-  useToolShortcuts(form, false);
   const detectJob = useJob(backend);
+  const form = useToolForm(target, { jobId, provided: REGION_PARAMS, modeBusy: detectJob.running, modeSingleFile: true });
+  useToolShortcuts(form, false);
   const [boxes, setBoxes] = useState<Region[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);

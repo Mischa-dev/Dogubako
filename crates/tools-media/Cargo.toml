@@ -8,9 +8,14 @@ license.workspace = true
 dogubako-core = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["full"] }
 webrtc-vad = "0.4.0"
+
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+tokio = { version = "1", features = ["full"] }
 zip = "9.2.1"
+
+[target.'cfg(target_os = "wasi")'.dependencies]
+zip = { version = "9.2.1", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full", "test-util"] }

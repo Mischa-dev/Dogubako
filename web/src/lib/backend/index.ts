@@ -11,6 +11,10 @@ export async function createBackend(): Promise<Backend> {
     await b.init();
     return b;
   }
+  if (import.meta.env.MODE === 'browser' && new URLSearchParams(location.search).get('mode') !== 'server') {
+    const { BrowserBackend } = await import('./browser');
+    return BrowserBackend.open();
+  }
   return new HttpBackend();
 }
 

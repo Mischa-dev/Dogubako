@@ -9,12 +9,17 @@
 use dogubako_core::prelude::*;
 
 mod certs;
+#[cfg(not(target_os = "wasi"))]
 mod dns;
+#[cfg(not(target_os = "wasi"))]
 mod domain;
+#[cfg(not(target_os = "wasi"))]
 mod http;
 mod ip;
 mod keys;
+#[cfg(not(target_os = "wasi"))]
 mod registry;
+#[cfg(not(target_os = "wasi"))]
 mod tls;
 mod urls;
 pub mod util;
@@ -26,10 +31,13 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
     v.extend(ip::tools());
     v.extend(certs::tools());
     v.extend(keys::tools());
-    v.extend(dns::tools());
-    v.extend(tls::tools());
-    v.extend(http::tools());
-    v.extend(registry::tools());
-    v.extend(domain::tools());
+    #[cfg(not(target_os = "wasi"))]
+    {
+        v.extend(dns::tools());
+        v.extend(tls::tools());
+        v.extend(http::tools());
+        v.extend(registry::tools());
+        v.extend(domain::tools());
+    }
     v
 }

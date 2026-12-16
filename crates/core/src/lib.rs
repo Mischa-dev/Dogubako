@@ -8,28 +8,46 @@
 //! through [`engine::Engine::run`], so validation and authorization are
 //! enforced in exactly one place.
 
+#[cfg(not(target_os = "wasi"))]
 pub mod deps;
+#[cfg(not(target_os = "wasi"))]
 pub mod engine;
+#[cfg(not(target_os = "wasi"))]
 pub mod engines;
 pub mod error;
+#[cfg(not(target_os = "wasi"))]
 pub mod extensions;
+#[cfg(not(target_os = "wasi"))]
 pub mod llm;
+#[cfg(not(target_os = "wasi"))]
 pub mod manifest;
+#[cfg(not(target_os = "wasi"))]
 mod manifest_http;
+#[cfg(not(target_os = "wasi"))]
 pub mod models;
+#[cfg(not(target_os = "wasi"))]
 pub mod net;
+#[cfg(not(target_os = "wasi"))]
 pub mod packs;
 pub mod params;
+#[cfg(not(target_os = "wasi"))]
 pub mod paths;
 pub mod policy;
+#[cfg(not(target_os = "wasi"))]
 pub mod process;
+#[cfg(not(target_os = "wasi"))]
 pub mod registry;
+#[cfg(not(target_os = "wasi"))]
 pub mod schema;
 pub mod spec;
+#[cfg(not(target_os = "wasi"))]
 pub mod store;
+#[cfg(not(target_os = "wasi"))]
 pub mod testing;
 pub mod tool;
 pub mod util;
+#[cfg(target_os = "wasi")]
+pub mod wasm_poppler;
 
 /// Everything a tool implementation usually needs.
 pub mod prelude {

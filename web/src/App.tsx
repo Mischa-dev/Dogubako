@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { createBackend, asServer, type Backend } from './lib/backend';
+import { createBackend, asServer, isTauri, type Backend } from './lib/backend';
 import { AppProvider, normalizeTool } from './lib/app';
 import type { Category, Me, Status, ToolInfo } from './lib/types';
 import { Shell } from './Shell';
@@ -73,6 +73,7 @@ export function App() {
             <h1>Can't reach Dogubako</h1>
             <p>{phase.message}</p>
             <Button icon={RefreshCw} onClick={() => { setPhase({ k: 'loading' }); void boot(); }}>Try again</Button>
+            {import.meta.env.MODE === 'browser' && !isTauri() && backend?.mode !== 'browser' && <a className="btn btn-secondary" href="?mode=browser#/">Use browser tools</a>}
           </div>
         </div>
       );

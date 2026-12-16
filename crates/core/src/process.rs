@@ -528,19 +528,4 @@ fn kill_tree(pid: Option<u32>) {
     let _ = pid;
 }
 
-/// Parse FFmpeg-style `HH:MM:SS.ms` or seconds into seconds.
-pub fn parse_timestamp(s: &str) -> Option<f64> {
-    let s = s.trim();
-    if s.is_empty() {
-        return None;
-    }
-    if let Ok(v) = s.parse::<f64>() {
-        return Some(v);
-    }
-    let parts: Vec<&str> = s.split(':').collect();
-    let mut total = 0.0;
-    for p in &parts {
-        total = total * 60.0 + p.parse::<f64>().ok()?;
-    }
-    Some(total)
-}
+pub use crate::util::parse_timestamp;

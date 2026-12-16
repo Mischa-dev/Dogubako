@@ -29,7 +29,7 @@ export const ArtifactList = memo(function ArtifactList({ artifacts, jobId, input
   const autoOpen = !collapsed && artifacts.length <= 4;
   const [saving, setSaving] = useState(false);
   const hasFolders = artifacts.some((a) => a.rel_path?.includes('/'));
-  const canZip = !!server && !!jobId && artifacts.length > 1;
+  const canZip = (!!backend.downloadArtifacts || (!!server && !!jobId)) && artifacts.length > 1;
   const canSaveAll = artifacts.length > 1 && !server && !!backend.saveArtifacts && artifacts.some((a) => a.path);
   const saveAll = async () => {
     setSaving(true);
@@ -50,6 +50,14 @@ export const ArtifactList = memo(function ArtifactList({ artifacts, jobId, input
           <a className="btn btn-secondary btn-sm" href={server.zipUrl(jobId)} download title={hasFolders ? 'The zip keeps the folders shown on each file' : undefined}>
             <Archive size={14} aria-hidden /><span>Download all (.zip)</span>
           </a>
+        )}
+        {canZip && backend.downloadArtifacts && (
+          <Button size="sm" icon={Archive} loading={saving} onClick={async () => {
+            setSaving(true);
+            try { await backend.downloadArtifacts!(artifacts); }
+            catch (e) { toast.error(e instanceof Error ? e.message : 'Download failed'); }
+            finally { setSaving(false); }
+          }}>Download all (.zip)</Button>
         )}
         {canSaveAll && (
           <Button size="sm" icon={FolderDown} loading={saving} onClick={() => void saveAll()} title={hasFolders ? 'Saves every file into a folder you pick, keeping the folders shown on each file' : 'Saves every file into a folder you pick'}>Save all…</Button>

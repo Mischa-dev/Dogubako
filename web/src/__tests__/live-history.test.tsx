@@ -31,6 +31,7 @@ const toolMap = new Map<string, ToolInfo>();
 vi.mock('../lib/app', () => ({ useApp: () => ({ backend, toolMap, tools: [...toolMap.values()], visibleTools: [...toolMap.values()], categories: [], categoryLabel: (id: string) => id, docs: [], me: null, status: {}, isServer: true, isAdmin: false }) }));
 
 const { default: Regex } = await import('../tools/special/Regex');
+const { default: Qr } = await import('../tools/special/Qr');
 const { default: ColorTool } = await import('../tools/special/ColorTool');
 const { default: SystemDash } = await import('../tools/special/SystemDash');
 const { default: ToolPage } = await import('../tools/ToolPage');
@@ -65,6 +66,38 @@ const contrastTool = tool({
 const cpuTool = tool({ id: 'system.cpu', name: 'CPU Info', category: 'system', ui: 'system' });
 
 describe('live tools and History', () => {
+  it('protects an immediate QR submission from queued previews and resumes previewing later edits', async () => {
+    vi.useFakeTimers();
+    const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const qr = tool({
+      id: 'dev.qr_generate', name: 'QR Code Generator', category: 'dev', ui: 'qr',
+      params: [{ name: 'text', label: 'Text', type: 'text', multiline: true, required: true }],
+    });
+    render(<Qr tool={qr} />);
+    const edit = (value: string) => fireEvent.change(screen.getByLabelText(/Text/), { target: { value } });
+    let release!: () => void;
+    hold = new Promise<void>((r) => { release = r; });
+    edit('first code');
+    fireEvent.click(screen.getByRole('button', { name: 'Run now' }));
+    await tick(1000);
+    expect(cancelled).toEqual([]);
+    expect(runs.map((r) => r.recorded)).toEqual([true]);
+    await act(async () => release());
+    await tick(1000);
+    expect(runs.map((r) => r.recorded)).toEqual([true]);
+
+    hold = new Promise<void>((r) => { release = r; });
+    edit('second code');
+    fireEvent.click(screen.getByRole('button', { name: 'Run now' }));
+    edit('third code');
+    await tick(1000);
+    expect(runs.map((r) => r.recorded)).toEqual([true, true]);
+    await act(async () => release());
+    await tick(1000);
+    expect(runs.map((r) => r.recorded)).toEqual([true, true, false]);
+    expect(cancelled).toEqual([]);
+  });
+
   it('Regex Tester auto-runs without recording and Run now records', async () => {
     render(<Regex tool={regexTool} />);
     expect(screen.getByText(/aren't saved to History/)).toBeTruthy();
