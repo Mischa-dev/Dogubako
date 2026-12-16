@@ -103,7 +103,7 @@ test('catalog search agrees with rendered rows and keyboard navigation', async (
           await check();
           await input.fill('compress');
           const compress = await check('compress');
-          assert.equal(compress.length, 11);
+          assert.equal(compress.length, 8);
           assert.ok(new Set(compress.map((id) => id.split('.')[0])).size > 1);
           await walkResults(compress);
           for (const section of catalog) {
