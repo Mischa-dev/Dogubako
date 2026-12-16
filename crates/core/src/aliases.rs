@@ -93,7 +93,12 @@ pub static ALIASES: &[Alias] = &[
         new: "text.count",
         rewrite: |p| {
             // Word frequency listed every word for 0 and up to 50 by default.
-            match p.get("top").and_then(Value::as_i64) {
+            // The CLI passes numbers as strings ("0").
+            let top = p.get("top").and_then(|v| {
+                v.as_i64()
+                    .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+            });
+            match top {
                 Some(0) => {
                     p.insert("top".into(), 1_000_000.into());
                 }
@@ -233,6 +238,16 @@ pub fn old_params(old: &str) -> &'static [&'static str] {
     }
 }
 
+/// The parameter a retired tool took as its positional argument (and from
+/// stdin) on the command line, where the new tool's primary one differs:
+/// `dogubako dev hash abc` hashes the text "abc", not a file named abc.
+pub fn old_primary(old: &str) -> Option<&'static str> {
+    match old {
+        "dev.hash" => Some("text"),
+        _ => None,
+    }
+}
+
 fn mcp_name(id: &str) -> String {
     id.replace(['.', '-'], "_")
 }
@@ -290,6 +305,16 @@ mod tests {
                 a.new
             );
             assert_ne!(a.old, a.new);
+        }
+    }
+
+    #[test]
+    fn word_frequency_top_zero_lists_every_word_as_number_or_string() {
+        for top in [json!(0), json!("0")] {
+            let mut p = Map::new();
+            p.insert("top".into(), top);
+            apply("text.word_frequency", &mut p);
+            assert_eq!(p["top"], json!(1_000_000));
         }
     }
 

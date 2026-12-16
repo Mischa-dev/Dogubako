@@ -75,6 +75,7 @@ pub fn command_for(spec: &ToolSpec) -> Command {
 /// tool's options plus the retired tool's own option names, with choices
 /// left unchecked so the retired values still reach the alias rewrite.
 pub fn alias_command(alias: &dogubako_core::aliases::Alias, spec: &ToolSpec) -> Command {
+    let spec = &alias_spec(alias.old, spec);
     let mut c = command_named(spec, command_name(alias.old), false)
         .hide(true)
         .about(format!("Retired: runs {}", spec.id));
@@ -88,6 +89,18 @@ pub fn alias_command(alias: &dogubako_core::aliases::Alias, spec: &ToolSpec) -> 
         );
     }
     c
+}
+
+/// The new tool's spec as the retired command sees it: where the retired tool
+/// took a different parameter positionally (and from stdin), that one is primary.
+fn alias_spec(old: &str, spec: &ToolSpec) -> ToolSpec {
+    let mut spec = spec.clone();
+    if let Some(name) = dogubako_core::aliases::old_primary(old) {
+        for p in &mut spec.params {
+            p.primary = p.name == name;
+        }
+    }
+    spec
 }
 
 fn command_named(spec: &ToolSpec, name: String, strict: bool) -> Command {
@@ -218,11 +231,17 @@ pub async fn run_generated(engine: Engine, id: &str, m: &ArgMatches, out: &Out) 
         return out.error(&format!("unknown tool {id}"), 2);
     };
     let spec = tool.spec().clone();
-    let mut params = match collect_params(&spec, m) {
+    let alias = dogubako_core::aliases::lookup(id).is_some();
+    let cli_spec = if alias {
+        alias_spec(id, &spec)
+    } else {
+        spec.clone()
+    };
+    let mut params = match collect_params(&cli_spec, m) {
         Ok(p) => p,
         Err(e) => return out.tool_error(&e),
     };
-    if dogubako_core::aliases::lookup(id).is_some() {
+    if alias {
         for name in dogubako_core::aliases::old_params(id) {
             if let Some(v) = m.get_one::<String>(name) {
                 params.insert(name.to_string(), Value::String(v.clone()));

@@ -55,6 +55,23 @@ fn runs_generated_command_with_stdin() {
 }
 
 #[test]
+fn retired_hash_command_still_hashes_text() {
+    let h = tempfile::tempdir().unwrap();
+    let sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n";
+    cmd(&h)
+        .args(["dev", "hash", "abc", "--algorithms", "sha256"])
+        .assert()
+        .success()
+        .stdout(sha);
+    cmd(&h)
+        .args(["dev", "hash", "--algorithms", "sha256"])
+        .write_stdin("abc")
+        .assert()
+        .success()
+        .stdout(sha);
+}
+
+#[test]
 fn json_mode_and_exit_codes() {
     let h = tempfile::tempdir().unwrap();
     let out = cmd(&h)
