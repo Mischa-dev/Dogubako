@@ -267,9 +267,9 @@ html:not(.js) .nav-search { display: none; }
 /* the logo as a box whose lid opens backwards: hinged along the back edge, so from the front the
  * lid lifts, leans away and gets a little smaller. Body and lid are separate SVGs so the lid can
  * turn in 3D (transforms inside one SVG are flat). Sized in em: set font-size to the mark's width. */
-.boxmark { position: relative; display: block; flex: none; perspective: 1.2em; perspective-origin: 50% 20%; --box-open: translate3d(0, -0.13em, -0.18em) rotateX(34deg); }
+.boxmark { position: relative; display: block; flex: none; --box-open: rotate(-15deg); }
 .boxmark svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.box-lid { transform-origin: 50% 46%; transition: transform 800ms var(--ease-out); will-change: transform; }
+.box-lid { transform-origin: 8% 46%; transition: transform 800ms var(--ease-out); will-change: transform; }
 .boxmark.is-open .box-lid { transform: var(--box-open); }
 
 /* the download card: the logo's lid opens */
