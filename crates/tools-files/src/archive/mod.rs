@@ -717,6 +717,11 @@ fn decompress_files(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
         w.flush()?;
         drop(w);
         used += r.read;
+        // The allocated path's name: output_path made it unique.
+        let name = out
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or(name);
         outs.push((out, name));
     }
     if p.str_or("output", "auto") == "zip" {

@@ -151,7 +151,7 @@ pub static ALIASES: &[Alias] = &[
     Alias {
         old: "files.archive_list",
         new: "files.archive_extract",
-        rewrite: |p| preset(p, "list_only", true.into()),
+        rewrite: |p| force(p, "list_only", true),
     },
     Alias {
         old: "files.decompress",
@@ -167,47 +167,47 @@ pub static ALIASES: &[Alias] = &[
     Alias {
         old: "system.cpu",
         new: "system.overview",
-        rewrite: |p| preset(p, "section", "cpu".into()),
+        rewrite: |p| force(p, "section", "cpu"),
     },
     Alias {
         old: "system.memory",
         new: "system.overview",
-        rewrite: |p| preset(p, "section", "memory".into()),
+        rewrite: |p| force(p, "section", "memory"),
     },
     Alias {
         old: "system.disks",
         new: "system.overview",
-        rewrite: |p| preset(p, "section", "disks".into()),
+        rewrite: |p| force(p, "section", "disks"),
     },
     Alias {
         old: "system.hardware",
         new: "system.overview",
-        rewrite: |p| preset(p, "section", "hardware".into()),
+        rewrite: |p| force(p, "section", "hardware"),
     },
     Alias {
         old: "system.os",
         new: "system.overview",
-        rewrite: |p| preset(p, "section", "os".into()),
+        rewrite: |p| force(p, "section", "os"),
     },
     Alias {
         old: "system.network_interfaces",
         new: "system.overview",
-        rewrite: |p| preset(p, "section", "network_interfaces".into()),
+        rewrite: |p| force(p, "section", "network_interfaces"),
     },
     Alias {
         old: "system.uptime",
         new: "system.overview",
-        rewrite: |p| preset(p, "section", "uptime".into()),
+        rewrite: |p| force(p, "section", "uptime"),
     },
     Alias {
         old: "system.temperatures",
         new: "system.overview",
-        rewrite: |p| preset(p, "section", "temperatures".into()),
+        rewrite: |p| force(p, "section", "temperatures"),
     },
     Alias {
         old: "system.battery",
         new: "system.overview",
-        rewrite: |p| preset(p, "section", "battery".into()),
+        rewrite: |p| force(p, "section", "battery"),
     },
 ];
 
@@ -279,6 +279,22 @@ pub fn old_primary(old: &str) -> Option<&'static str> {
         "dev.hash" => Some("text"),
         _ => None,
     }
+}
+
+/// Set an option whatever the caller sent: a narrower retired id (one
+/// system view, archive listing) always runs only that operation, so a grant
+/// for it can be honoured without opening the whole new tool.
+fn force(p: &mut Map<String, Value>, key: &str, value: impl Into<Value>) {
+    p.insert(key.into(), value.into());
+}
+
+/// The retired id when `requested` names a narrower view of `new_id`: a
+/// permission rule may grant that id alone, and the call then runs only the
+/// forced operation.
+pub fn narrow_grant(requested: &str, new_id: &str) -> Option<&'static str> {
+    lookup(requested)
+        .filter(|a| a.new == new_id && narrows(a.old))
+        .map(|a| a.old)
 }
 
 /// Whether a retired id named a narrower view of its replacement, so an

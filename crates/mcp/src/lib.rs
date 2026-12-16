@@ -905,12 +905,21 @@ impl McpServer {
                     .and_then(|v| v.as_object())
                     .cloned()
                     .unwrap_or_default();
-                let info = self.find(&id)?;
+                // A narrower retired id (system.cpu) may be granted on its own
+                // while its replacement is not listed: the backend decides.
+                let alias = dogubako_core::aliases::lookup(&id);
+                let run_id = match self.find(&id) {
+                    Ok(info) => alias.map_or(info.spec.id, |a| a.old.to_string()),
+                    Err(_) if alias.is_some_and(|a| dogubako_core::aliases::narrows(a.old)) => {
+                        alias.unwrap().old.to_string()
+                    }
+                    Err(e) => return Err(e),
+                };
                 let mut tool_args = tool_args;
                 dogubako_core::aliases::apply(&id, &mut tool_args);
                 let job = self
                     .backend
-                    .run_tool(&info.spec.id, tool_args, progress, wait_arg(&args, 60))
+                    .run_tool(&run_id, tool_args, progress, wait_arg(&args, 60))
                     .await?;
                 Ok(job_result(&job))
             }

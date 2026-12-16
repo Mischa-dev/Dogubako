@@ -190,6 +190,24 @@ impl Principal {
         self.is_admin() && self.token_id.is_none() && matches!(self.via, "session" | "none")
     }
 
+    /// `can_use` for a call made by tool id `requested`: a grant for a
+    /// narrower retired id (`system.cpu`) admits a call by that id, which runs
+    /// only its own operation; deny rules for the new tool still apply.
+    pub fn can_use_via(&self, spec: &ToolSpec, requested: &str) -> bool {
+        if self.can_use(spec) {
+            return true;
+        }
+        let Some(old) = dogubako_core::aliases::narrow_grant(requested, &spec.id) else {
+            return false;
+        };
+        let mut narrow = spec.clone();
+        narrow.id = old.to_string();
+        let denied = |p: &Policy| p.deny.iter().any(|d| deny_matches(d, spec));
+        self.can_use(&narrow)
+            && !denied(&self.policy)
+            && !self.token_scope.as_ref().is_some_and(denied)
+    }
+
     pub fn can_use(&self, spec: &ToolSpec) -> bool {
         if spec.dev && !self.is_author(spec) {
             return false;
@@ -293,6 +311,30 @@ mod tests {
         let sys = spec("system.overview", Category::System);
         assert!(!pattern_matches("system.cpu", &sys));
         assert!(deny_matches("system.cpu", &sys));
+    }
+
+    #[test]
+    fn narrow_retired_grants_admit_only_calls_by_that_id() {
+        let sys = ToolSpec::new("system.overview", "System Info", Category::System);
+        let mut agent = Principal {
+            user_id: "a".into(),
+            username: "cpubot".into(),
+            role: Role::Agent,
+            policy: Policy {
+                allow: vec!["system.cpu".into()],
+                ..Default::default()
+            },
+            token_scope: None,
+            token_id: None,
+            via: "token",
+            csrf: None,
+        };
+        assert!(!agent.can_use(&sys));
+        assert!(!agent.can_use_via(&sys, "system.overview"));
+        assert!(!agent.can_use_via(&sys, "system.network_interfaces"));
+        assert!(agent.can_use_via(&sys, "system.cpu"));
+        agent.policy.deny = vec!["system.overview".into()];
+        assert!(!agent.can_use_via(&sys, "system.cpu"));
     }
 
     #[test]

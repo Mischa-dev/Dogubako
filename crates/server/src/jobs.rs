@@ -171,7 +171,7 @@ impl JobManager {
             .ok_or_else(|| ApiError::not_found(format!("unknown tool '{tool_id}'")))?
             .spec()
             .clone();
-        if !principal.can_use(&spec) {
+        if !principal.can_use_via(&spec, tool_id) {
             self.db.audit(
                 &principal.username,
                 "tool.denied",

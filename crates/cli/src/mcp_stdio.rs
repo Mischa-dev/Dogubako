@@ -72,8 +72,21 @@ impl LocalBackend {
         })
     }
     fn permitted(&self, spec: &ToolSpec) -> bool {
+        self.permitted_via(spec, &spec.id)
+    }
+
+    /// A grant for a narrower retired id admits calls by that id, which run
+    /// only its own operation (see `aliases::narrow_grant`).
+    fn permitted_via(&self, spec: &ToolSpec, requested: &str) -> bool {
+        let granted = |s: &ToolSpec| self.allow.iter().any(|p| matches(p, s, false));
+        let allowed = granted(spec)
+            || dogubako_core::aliases::narrow_grant(requested, &spec.id).is_some_and(|old| {
+                let mut narrow = spec.clone();
+                narrow.id = old.to_string();
+                granted(&narrow)
+            });
         (self.dev || self.can_author() || !spec.dev)
-            && self.allow.iter().any(|p| matches(p, spec, false))
+            && allowed
             && !self.deny.iter().any(|p| matches(p, spec, true))
             && self.permissions.missing(&spec.permissions).is_empty()
     }
@@ -202,7 +215,7 @@ impl McpBackend for LocalBackend {
     ) -> Result<JobView, ToolError> {
         let tool = self.engine.find(tool_id)?;
         let spec = tool.spec().clone();
-        if !self.permitted(&spec) {
+        if !self.permitted_via(&spec, tool_id) {
             return Err(ToolError::denied(format!(
                 "'{}' is not permitted for this MCP server",
                 spec.id
