@@ -18826,7 +18826,14 @@
      "type": "secret",
      "required": false,
      "advanced": true,
-     "primary": false
+     "primary": false,
+     "show_if": {
+      "param": "format",
+      "values": [
+       "zip",
+       "7z"
+      ]
+     }
     },
     {
      "name": "name",
@@ -20017,6 +20024,27 @@
      "type": "boolean",
      "required": false,
      "default": true,
+     "advanced": true,
+     "primary": false
+    },
+    {
+     "name": "output",
+     "label": "Output",
+     "description": "Word list as CSV returns only the top words as word,count CSV",
+     "type": "enum",
+     "options": [
+      {
+       "value": "report",
+       "label": "Counts"
+      },
+      {
+       "value": "csv",
+       "label": "Word list as CSV"
+      }
+     ],
+     "multi": false,
+     "required": false,
+     "default": "report",
      "advanced": true,
      "primary": false
     }
@@ -29018,6 +29046,16 @@
      "required": false,
      "default": "system",
      "advanced": false,
+     "primary": false
+    },
+    {
+     "name": "reverse",
+     "label": "Reverse lookup report",
+     "description": "For IP addresses: host names plus forward-confirmation (FCrDNS) instead of the PTR records; always used for several addresses",
+     "type": "boolean",
+     "required": false,
+     "default": false,
+     "advanced": true,
      "primary": false
     }
    ],

@@ -173,6 +173,7 @@ fn dns_lookup() -> Arc<dyn Tool> {
                 .default_value(json!(["A", "AAAA", "CNAME", "MX", "TXT", "NS", "SOA", "CAA"])),
         )
         .param(resolver_param())
+        .param(ParamSpec::boolean("reverse").label("Reverse lookup report").describe("For IP addresses: host names plus forward-confirmation (FCrDNS) instead of the PTR records; always used for several addresses").advanced())
         .permission(Permission::Network)
         .timeout(90);
     async_tool(spec, |ctx, p| async move {
@@ -181,7 +182,11 @@ fn dns_lookup() -> Arc<dyn Tool> {
             .split(|c: char| c == '\n' || c == ',' || c.is_whitespace())
             .filter(|l| !l.is_empty())
             .collect();
-        if parts.len() > 1 || parts.first().is_some_and(|x| x.parse::<IpAddr>().is_ok()) {
+        // One IP gives its PTR records (with TTLs), like any other name; the
+        // reverse report (FCrDNS) is for several addresses or when asked.
+        if parts.len() > 1
+            || (p.bool("reverse") && parts.first().is_some_and(|x| x.parse::<IpAddr>().is_ok()))
+        {
             let resolver = p.str_or("resolver", "system").to_string();
             return reverse_lookup(ctx, raw, resolver).await;
         }

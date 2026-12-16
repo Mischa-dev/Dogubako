@@ -392,6 +392,7 @@ fn count() -> Arc<dyn Tool> {
         .param(ParamSpec::integer("top").label("Top words (0 = none)").default_int(10).min(0.0).advanced())
         .param(ParamSpec::integer("min_length").label("Minimum word length (top words)").default_int(1).range(1.0, 100.0).advanced())
         .param(ParamSpec::boolean("ignore_stopwords").label("Ignore common English words in top words").default_bool(true).advanced())
+        .param(ParamSpec::choice("output", &[("report", "Counts"), ("csv", "Word list as CSV")]).label("Output").describe("Word list as CSV returns only the top words as word,count CSV").default_str("report").advanced())
         .output(OutputKind::Data)
         .ui("live");
     sync_tool(spec, |_ctx, p| {
@@ -443,6 +444,22 @@ fn count() -> Arc<dyn Tool> {
             )
             .collect::<Vec<_>>()
             .join("\n");
+        if p.str_or("output", "report") == "csv" {
+            let ranked: Vec<Vec<Value>> = rows
+                .iter()
+                .enumerate()
+                .map(|(i, r)| {
+                    std::iter::once(json!(i + 1))
+                        .chain(r.iter().cloned())
+                        .collect()
+                })
+                .collect();
+            return Ok(ToolOutput::text_as(csv, "text/csv").with_data(json!({
+                "total_words": total,
+                "distinct_words": freq.len(),
+                "table": table(&["rank", "word", "count", "share"], ranked),
+            })));
+        }
         let avg_word = if words > 0 {
             t.unicode_words().map(|w| w.chars().count()).sum::<usize>() as f64 / words as f64
         } else {

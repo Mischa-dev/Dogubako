@@ -1419,3 +1419,70 @@ async fn dev_hash_alias_keeps_working() {
         "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45"
     );
 }
+
+/// Retired ids keep their old contracts where the merged tool would differ.
+#[tokio::test]
+async fn retired_file_tools_keep_their_contracts() {
+    let h = harness();
+    let f = h.write("abd.txt", b"abd");
+    // checksum_verify still requires a checksum list.
+    for checksums in [json!(null), json!(""), json!("  ")] {
+        let mut p = json!({"input": [s(&f)]});
+        if !checksums.is_null() {
+            p["checksums"] = checksums;
+        }
+        let err = h.run("files.checksum_verify", p).await.unwrap_err();
+        assert_eq!(err.code(), "invalid_input", "{err}");
+    }
+    // dev.hash used the file in preference to the text.
+    let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    let out = h
+        .run(
+            "dev.hash",
+            json!({"file": s(&f), "text": "abc", "algorithms": ["sha256"], "compare": abc}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out.data["match"], false);
+    // Per-file compression cannot encrypt: say so instead of ignoring it.
+    let err = h
+        .run(
+            "files.compress",
+            json!({"input": [s(&f)], "password": "secret"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "invalid_input");
+    // decompress keeps a .tar.gz as .tar, for several inputs, and honours
+    // the one-zip output.
+    let tar = h.path("t.tar.gz");
+    {
+        let gz = flate2::write::GzEncoder::new(
+            std::fs::File::create(&tar).unwrap(),
+            flate2::Compression::fast(),
+        );
+        let mut b = tar::Builder::new(gz);
+        let mut hd = tar::Header::new_gnu();
+        hd.set_size(3);
+        hd.set_cksum();
+        b.append_data(&mut hd, "x.txt", &b"abc"[..]).unwrap();
+        b.into_inner().unwrap().finish().unwrap();
+    }
+    let tar2 = h.path("u.tar.gz");
+    std::fs::copy(&tar, &tar2).unwrap();
+    let out = h
+        .run("files.decompress", json!({"input": [s(&tar), s(&tar2)]}))
+        .await
+        .unwrap();
+    let names: Vec<_> = out.artifacts.iter().map(|a| a.name.clone()).collect();
+    assert_eq!(names, ["t.tar", "u.tar"]);
+    let out = h
+        .run(
+            "files.decompress",
+            json!({"input": [s(&tar), s(&tar2)], "output": "zip"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out.artifacts.len(), 1);
+    assert!(out.artifacts[0].name.ends_with(".zip"));
+}

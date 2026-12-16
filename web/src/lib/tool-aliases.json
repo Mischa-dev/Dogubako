@@ -1,27 +1,156 @@
 {
-  "audio.extract_from_video": "video.extract_audio",
-  "dev.qr_read": "dev.barcode_read",
-  "design.qr_style": "dev.qr_generate",
-  "text.markdown_preview": "text.markdown_to_html",
-  "text.regex_replace": "text.replace",
-  "image.dominant_colors": "design.palette_extract",
-  "design.image_dimensions": "image.info",
-  "dev.hash": "files.hash",
-  "files.checksum_verify": "files.hash",
-  "text.word_frequency": "text.count",
-  "dev.string_inspect": "text.unicode_inspect",
-  "network.reverse_dns": "network.dns_lookup",
-  "image.thumbnail": "image.resize",
-  "files.archive_list": "files.archive_extract",
-  "files.decompress": "files.archive_extract",
-  "files.compress": "files.archive_create",
-  "system.cpu": "system.overview",
-  "system.memory": "system.overview",
-  "system.disks": "system.overview",
-  "system.hardware": "system.overview",
-  "system.os": "system.overview",
-  "system.network_interfaces": "system.overview",
-  "system.uptime": "system.overview",
-  "system.temperatures": "system.overview",
-  "system.battery": "system.overview"
+  "audio.extract_from_video": {
+    "id": "video.extract_audio",
+    "preset": {}
+  },
+  "dev.qr_read": {
+    "id": "dev.barcode_read",
+    "preset": {}
+  },
+  "design.qr_style": {
+    "id": "dev.qr_generate",
+    "preset": {
+      "module_style": "rounded",
+      "eye_style": "rounded"
+    }
+  },
+  "text.markdown_preview": {
+    "id": "text.markdown_to_html",
+    "preset": {}
+  },
+  "text.regex_replace": {
+    "id": "text.replace",
+    "preset": {
+      "regex": true
+    }
+  },
+  "image.dominant_colors": {
+    "id": "design.palette_extract",
+    "preset": {
+      "count": 5
+    }
+  },
+  "design.image_dimensions": {
+    "id": "image.info",
+    "preset": {
+      "fast": true
+    }
+  },
+  "dev.hash": {
+    "id": "files.hash",
+    "preset": {
+      "algorithms": [
+        "md5",
+        "sha1",
+        "sha256",
+        "sha512"
+      ]
+    }
+  },
+  "files.checksum_verify": {
+    "id": "files.hash",
+    "preset": {}
+  },
+  "text.word_frequency": {
+    "id": "text.count",
+    "preset": {
+      "top": 50,
+      "ignore_stopwords": false,
+      "output": "csv"
+    }
+  },
+  "dev.string_inspect": {
+    "id": "text.unicode_inspect",
+    "preset": {}
+  },
+  "network.reverse_dns": {
+    "id": "network.dns_lookup",
+    "preset": {
+      "reverse": true
+    }
+  },
+  "image.thumbnail": {
+    "id": "image.resize",
+    "preset": {
+      "width": 256,
+      "height": 256,
+      "fit": "contain",
+      "no_upscale": true,
+      "filter": "bilinear",
+      "format": "jpg",
+      "quality": 80
+    }
+  },
+  "files.archive_list": {
+    "id": "files.archive_extract",
+    "preset": {
+      "list_only": true
+    }
+  },
+  "files.decompress": {
+    "id": "files.archive_extract",
+    "preset": {
+      "decompress_only": true
+    }
+  },
+  "files.compress": {
+    "id": "files.archive_create",
+    "preset": {
+      "format": "gzip"
+    }
+  },
+  "system.cpu": {
+    "id": "system.overview",
+    "preset": {
+      "section": "cpu"
+    }
+  },
+  "system.memory": {
+    "id": "system.overview",
+    "preset": {
+      "section": "memory"
+    }
+  },
+  "system.disks": {
+    "id": "system.overview",
+    "preset": {
+      "section": "disks"
+    }
+  },
+  "system.hardware": {
+    "id": "system.overview",
+    "preset": {
+      "section": "hardware"
+    }
+  },
+  "system.os": {
+    "id": "system.overview",
+    "preset": {
+      "section": "os"
+    }
+  },
+  "system.network_interfaces": {
+    "id": "system.overview",
+    "preset": {
+      "section": "network_interfaces"
+    }
+  },
+  "system.uptime": {
+    "id": "system.overview",
+    "preset": {
+      "section": "uptime"
+    }
+  },
+  "system.temperatures": {
+    "id": "system.overview",
+    "preset": {
+      "section": "temperatures"
+    }
+  },
+  "system.battery": {
+    "id": "system.overview",
+    "preset": {
+      "section": "battery"
+    }
+  }
 }

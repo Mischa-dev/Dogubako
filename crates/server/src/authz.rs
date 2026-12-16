@@ -74,8 +74,15 @@ pub fn pattern_matches(pattern: &str, spec: &ToolSpec) -> bool {
     if let Some(prefix) = p.strip_suffix(".*") {
         return spec.id.starts_with(&format!("{prefix}.")) || spec.category.id() == prefix;
     }
-    // A rule naming a retired id keeps covering the tool that replaced it.
-    spec.id == p || dogubako_core::aliases::lookup(p).is_some_and(|a| a.new == spec.id)
+    // An allow rule naming a retired id keeps covering the tool that
+    // replaced it, unless the retired tool was a narrower view of it.
+    spec.id == p || dogubako_core::aliases::rule_covers(p, &spec.id, false)
+}
+
+/// A deny rule naming a retired id always covers the tool that replaced it.
+fn deny_matches(pattern: &str, spec: &ToolSpec) -> bool {
+    pattern_matches(pattern, spec)
+        || dogubako_core::aliases::rule_covers(pattern.trim(), &spec.id, true)
 }
 
 impl Policy {
@@ -98,7 +105,7 @@ impl Policy {
 
     pub fn allows_tool(&self, spec: &ToolSpec) -> bool {
         self.allow.iter().any(|p| pattern_matches(p, spec))
-            && !self.deny.iter().any(|p| pattern_matches(p, spec))
+            && !self.deny.iter().any(|p| deny_matches(p, spec))
     }
 
     pub fn validate(&self) -> Result<(), String> {
@@ -275,6 +282,17 @@ mod tests {
         assert!(pattern_matches("image.convert", &s));
         assert!(!pattern_matches("image.conv", &s));
         assert!(!pattern_matches("video.*", &s));
+    }
+
+    #[test]
+    fn retired_ids_in_rules() {
+        let hash = spec("files.hash", Category::Files);
+        assert!(pattern_matches("dev.hash", &hash));
+        assert!(deny_matches("dev.hash", &hash));
+        // A grant for one system view does not open every section.
+        let sys = spec("system.overview", Category::System);
+        assert!(!pattern_matches("system.cpu", &sys));
+        assert!(deny_matches("system.cpu", &sys));
     }
 
     #[test]

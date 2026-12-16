@@ -79,6 +79,7 @@ Also found by: word count, character count, letters, reading time, statistics, l
 | `top` | `--top` | integer ≥ 0 | `10` | Top words (0 = none). *Advanced.* |
 | `min_length` | `--min-length` | integer 1–100 | `1` | Minimum word length (top words). *Advanced.* |
 | `ignore_stopwords` | `--ignore-stopwords` | boolean | `true` | Ignore common English words in top words. *Advanced.* |
+| `output` | `--output` | choice | `report` | Word list as CSV returns only the top words as word,count CSV. One of: `report` (Counts), `csv` (Word list as CSV). *Advanced.* |
 
 ## Sort Lines
 

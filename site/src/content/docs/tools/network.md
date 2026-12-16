@@ -208,6 +208,7 @@ Also found by: dns, dig, nslookup, mx, txt, spf, dmarc, ns, soa, caa, records, r
 | `name` *(required)* | positional | text (multi-line) |  | A domain, or up to 50 IP addresses (one per line) for reverse lookups. |
 | `types` | `--types` | list of choices | `A,AAAA,CNAME,MX,TXT,NS,SOA,CAA` | Record types. Any of: `A`, `AAAA`, `CNAME`, `MX`, `TXT`, `NS`, `SOA`, `CAA`, `SRV`, `PTR`, `HTTPS`, `DS`, `DNSKEY`, `TLSA`, `NAPTR`. |
 | `resolver` | `--resolver` | choice | `system` | One of: `system` (System resolver), `cloudflare` (Cloudflare 1.1.1.1), `google` (Google 8.8.8.8), `quad9` (Quad9 9.9.9.9), `cloudflare-doh` (Cloudflare (DNS-over-HTTPS)), `google-doh` (Google (DNS-over-HTTPS)), `quad9-doh` (Quad9 (DNS-over-HTTPS)). |
+| `reverse` | `--reverse` | boolean | `false` | For IP addresses: host names plus forward-confirmation (FCrDNS) instead of the PTR records; always used for several addresses. *Advanced.* |
 
 ## TLS / SSL Inspector
 

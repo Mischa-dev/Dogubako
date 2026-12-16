@@ -1664,9 +1664,16 @@ mod tests {
             )
             .await
             .unwrap();
-        // The retired id runs text.count: every word, stopwords kept.
-        assert_eq!(out.data["table"]["rows"][0][0], "the");
-        assert_eq!(out.data["table"]["rows"][0][1], 3);
+        // The retired id runs text.count: stopwords kept, ranked rows and
+        // the word list as CSV, as Word Frequency returned them.
+        assert_eq!(out.data["table"]["rows"][0][0], 1);
+        assert_eq!(out.data["table"]["rows"][0][1], "the");
+        assert_eq!(out.data["table"]["rows"][0][2], 3);
         assert_eq!(out.data["distinct_words"], 5);
+        assert!(out
+            .text
+            .as_deref()
+            .unwrap()
+            .starts_with("word,count\nthe,3\n"));
     }
 }

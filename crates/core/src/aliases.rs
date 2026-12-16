@@ -86,7 +86,17 @@ pub static ALIASES: &[Alias] = &[
     Alias {
         old: "files.checksum_verify",
         new: "files.hash",
-        rewrite: keep,
+        // Verify required a list: a blank one must still fail ("no
+        // checksums recognized") rather than fall back to plain hashing.
+        rewrite: |p| {
+            let blank = p
+                .get("checksums")
+                .and_then(Value::as_str)
+                .is_none_or(|s| s.trim().is_empty());
+            if blank {
+                p.insert("checksums".into(), NO_CHECKSUMS.into());
+            }
+        },
     },
     Alias {
         old: "text.word_frequency",
@@ -106,6 +116,8 @@ pub static ALIASES: &[Alias] = &[
                 _ => {}
             }
             preset(p, "ignore_stopwords", false.into());
+            // Word Frequency returned the list as CSV.
+            preset(p, "output", "csv".into());
         },
     },
     Alias {
@@ -116,7 +128,10 @@ pub static ALIASES: &[Alias] = &[
     Alias {
         old: "network.reverse_dns",
         new: "network.dns_lookup",
-        rewrite: |p| rename(p, "ips", "name"),
+        rewrite: |p| {
+            rename(p, "ips", "name");
+            preset(p, "reverse", true.into());
+        },
     },
     Alias {
         old: "image.thumbnail",
@@ -199,7 +214,12 @@ pub static ALIASES: &[Alias] = &[
 /// `dev.hash`: one `file`, `sha3_256`-style names, `HEX` encoding, and four
 /// algorithms by default.
 fn dev_hash(p: &mut Map<String, Value>) {
-    if let Some(f) = p.remove("file") {
+    if let Some(f) = p
+        .remove("file")
+        .filter(|f| !f.is_null() && f != "" && f != &Value::Array(vec![]))
+    {
+        // dev.hash used the file in preference to the text.
+        p.remove("text");
         let files = if f.is_array() {
             f
         } else {
@@ -261,6 +281,21 @@ pub fn old_primary(old: &str) -> Option<&'static str> {
     }
 }
 
+/// Whether a retired id named a narrower view of its replacement, so an
+/// allow rule for it must not grant the whole new tool: a grant for
+/// `system.cpu` does not open System Info's network interfaces, and one for
+/// `files.archive_list` does not open extraction.
+pub fn narrows(old: &str) -> bool {
+    old.starts_with("system.") || old == "files.archive_list"
+}
+
+/// Whether a permission rule naming `pattern` covers tool `id` through an
+/// alias. Deny rules always follow the alias; allow rules only where the
+/// retired tool was not a narrower view of the new one.
+pub fn rule_covers(pattern: &str, id: &str, deny: bool) -> bool {
+    lookup(pattern).is_some_and(|a| a.new == id && (deny || !narrows(a.old)))
+}
+
 fn mcp_name(id: &str) -> String {
     id.replace(['.', '-'], "_")
 }
@@ -294,10 +329,26 @@ pub fn retired_for(id: &str) -> impl Iterator<Item = &'static str> + '_ {
 
 /// Retired id → replacing id, for interfaces that only need the mapping
 /// (the web app migrates favorites and old links with it).
+/// What a blank checksum list for the retired verifier becomes: a comment
+/// line, which Hash & Verify rejects as "no checksums recognized".
+const NO_CHECKSUMS: &str = "# no checksums given";
+
+/// Every retired id with its new id and the settings it stands for (the
+/// rewrite applied to no parameters), as the web app's copy holds them: an
+/// old link to `system.cpu` opens System Info on its CPU section.
 pub fn mapping() -> Map<String, Value> {
     ALIASES
         .iter()
-        .map(|a| (a.old.to_string(), Value::String(a.new.to_string())))
+        .map(|a| {
+            let mut preset = Map::new();
+            (a.rewrite)(&mut preset);
+            // Not a setting: an empty form must stay empty.
+            preset.retain(|_, v| v != NO_CHECKSUMS);
+            (
+                a.old.to_string(),
+                serde_json::json!({"id": a.new, "preset": preset}),
+            )
+        })
         .collect()
 }
 

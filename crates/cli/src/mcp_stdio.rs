@@ -44,13 +44,13 @@ struct LocalBackend {
     files: Arc<Mutex<HashMap<String, (FileView, PathBuf)>>>,
 }
 
-fn matches(p: &str, spec: &ToolSpec) -> bool {
+fn matches(p: &str, spec: &ToolSpec, deny: bool) -> bool {
     p == "*"
         || p.strip_suffix(".*")
             .map(|pre| spec.id.starts_with(&format!("{pre}.")))
             .unwrap_or(false)
         || p == spec.id
-        || dogubako_core::aliases::lookup(p).is_some_and(|a| a.new == spec.id)
+        || dogubako_core::aliases::rule_covers(p, &spec.id, deny)
 }
 
 impl LocalBackend {
@@ -73,8 +73,8 @@ impl LocalBackend {
     }
     fn permitted(&self, spec: &ToolSpec) -> bool {
         (self.dev || self.can_author() || !spec.dev)
-            && self.allow.iter().any(|p| matches(p, spec))
-            && !self.deny.iter().any(|p| matches(p, spec))
+            && self.allow.iter().any(|p| matches(p, spec, false))
+            && !self.deny.iter().any(|p| matches(p, spec, true))
             && self.permissions.missing(&spec.permissions).is_empty()
     }
 }
@@ -257,7 +257,8 @@ impl McpBackend for LocalBackend {
                 files: files.clone(),
             };
             let authorize = move |s: &ToolSpec| {
-                allow.iter().any(|p| matches(p, s)) && !deny.iter().any(|p| matches(p, s))
+                allow.iter().any(|p| matches(p, s, false))
+                    && !deny.iter().any(|p| matches(p, s, true))
             };
             let res = engine
                 .run_tool(
