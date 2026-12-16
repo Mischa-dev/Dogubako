@@ -140,7 +140,11 @@ pub static ALIASES: &[Alias] = &[
             let size = p.remove("size").unwrap_or_else(|| 256.into());
             preset(p, "width", size.clone());
             preset(p, "height", size);
-            let square = p.remove("square").is_some_and(|v| v == true || v == "true");
+            // Read as any boolean option was (`1`, `"yes"`, `"on"`).
+            let square = p
+                .remove("square")
+                .and_then(|v| crate::params::coerce_bool(&v))
+                .unwrap_or(false);
             preset(p, "fit", if square { "cover" } else { "contain" }.into());
             preset(p, "no_upscale", true.into());
             preset(p, "filter", "bilinear".into());
@@ -404,6 +408,20 @@ pub fn mapping() -> Map<String, Value> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn thumbnail_square_reads_any_boolean() {
+        for (v, fit) in [
+            (json!(1), "cover"),
+            (json!("yes"), "cover"),
+            (json!("off"), "contain"),
+        ] {
+            let mut p = Map::new();
+            p.insert("square".into(), v);
+            apply("image.thumbnail", &mut p);
+            assert_eq!(p["fit"], fit);
+        }
+    }
 
     #[test]
     fn aliases_are_unique_and_never_chain() {

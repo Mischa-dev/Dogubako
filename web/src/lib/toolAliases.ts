@@ -24,6 +24,13 @@ export function migrateToolIds(ids: string[]): string[] {
   return [...new Set(ids.map(currentToolId))];
 }
 
+/** A boolean option as the engine reads it (`1`, `"yes"`, `"on"`). */
+function isTrue(v: unknown): boolean {
+  if (typeof v === 'string') return ['true', '1', 'yes', 'on'].includes(v.toLowerCase());
+  if (typeof v === 'number') return Number.isInteger(v) && v !== 0;
+  return v === true;
+}
+
 /** A saved run's parameters for a retired id, as the replacement names them:
  *  the old tool's settings first, then the run's own values, renamed. */
 export function migrateParams(id: string, params: Record<string, unknown>): Record<string, unknown> {
@@ -36,7 +43,7 @@ export function migrateParams(id: string, params: Record<string, unknown>): Reco
   // Thumbnail's one size became a box and its square switch a fit.
   if (id === 'image.thumbnail') {
     if ('size' in params) { out.width = params.size; out.height = params.size; delete out.size; }
-    if ('square' in params) { out.fit = params.square ? 'cover' : 'contain'; delete out.square; }
+    if ('square' in params) { out.fit = isTrue(params.square) ? 'cover' : 'contain'; delete out.square; }
   }
   // Hash: one file won over the text, sha3_256 became sha3-256, HEX upper hex.
   if (id === 'dev.hash') {
