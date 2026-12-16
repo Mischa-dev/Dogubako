@@ -1329,3 +1329,84 @@ async fn host_paths_respect_roots_and_permissions() {
         .unwrap_err();
     assert_eq!(err.code(), "permission_denied");
 }
+
+/// The retired `dev.hash` id runs `files.hash` with its old options.
+#[tokio::test]
+async fn dev_hash_alias_keeps_working() {
+    let h = TestHarness::new(crate::tools());
+    let out = h
+        .run(
+            "dev.hash",
+            json!({"text": "abc", "algorithms": ["md5", "sha256", "crc32", "blake3", "sha3_256"]}),
+        )
+        .await
+        .unwrap();
+    let rows = out.data["table"]["rows"].as_array().unwrap();
+    assert_eq!(rows[0][2], "900150983cd24fb0d6963f7d28e17f72");
+    assert_eq!(
+        rows[1][2],
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    assert_eq!(rows[2][2], "352441c2");
+    assert_eq!(
+        rows[3][2],
+        "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"
+    );
+    assert_eq!(
+        rows[4][2],
+        "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"
+    );
+    let out = h.run("dev.hash", json!({"text": "abc", "algorithms": ["md5"], "compare": "900150983CD24FB0D6963F7D28E17F72"})).await.unwrap();
+    assert_eq!(out.data["match"], true);
+    let out = h
+        .run(
+            "dev.hash",
+            json!({"text": "abc", "algorithms": ["md5"], "encoding": "HEX"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        out.data["table"]["rows"][0][2],
+        "900150983CD24FB0D6963F7D28E17F72"
+    );
+    // Base64 is case-sensitive: a case-changed digest must not match.
+    let b64 = |c: &str| json!({"text": "abc", "algorithms": ["sha256"], "encoding": "base64", "compare": c});
+    let out = h
+        .run(
+            "dev.hash",
+            b64("ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0="),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out.data["match"], true);
+    let out = h
+        .run(
+            "dev.hash",
+            b64("UNGwV48bZ+PbqudExA4Ii7adyAowf3QCTbd/yFiafA0="),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out.data["match"], false);
+    assert_eq!(
+        h.run("dev.hash", json!({"text": "x", "algorithms": []}))
+            .await
+            .unwrap_err()
+            .code(),
+        "invalid_input"
+    );
+    // Its old default: four algorithms.
+    let out = h.run("dev.hash", json!({"text": "abc"})).await.unwrap();
+    assert_eq!(out.data["table"]["rows"].as_array().unwrap().len(), 4);
+    // New algorithms stream from files too.
+    let out = h
+        .run(
+            "files.hash",
+            json!({"text": "abc", "algorithms": ["keccak256", "blake2s", "sha512_256"]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        out.data["table"]["rows"][0][2],
+        "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45"
+    );
+}

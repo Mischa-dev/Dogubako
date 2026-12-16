@@ -72,7 +72,10 @@ fn execute() -> ToolResult<Value> {
             .map(|tool| tool.spec())
             .collect::<Vec<_>>()));
     }
-    let request: Request = serde_json::from_slice(&std::fs::read("/job/request.json")?)?;
+    let mut request: Request = serde_json::from_slice(&std::fs::read("/job/request.json")?)?;
+    if let Some(id) = dogubako_core::aliases::apply(&request.id, &mut request.params) {
+        request.id = id.to_string();
+    }
     let tool = tools
         .iter()
         .find(|t| t.spec().id == request.id)

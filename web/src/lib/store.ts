@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { readJson, removeKey, writeJson } from './storage';
+import { currentToolId, migrateToolIds } from './toolAliases';
 
 /** Minimal observable store persisted to localStorage. */
 export class Store<T> {
@@ -41,6 +42,12 @@ export const prefs = new Store<Prefs>('dgb.prefs', { theme: 'system', density: '
   (v): v is Prefs => !!v && typeof v === 'object' && 'theme' in v);
 export const favorites = new Store<string[]>('dgb.favorites', [], Array.isArray as any);
 export const recents = new Store<{ id: string; at: number }[]>('dgb.recents', [], Array.isArray as any);
+// Merged tools: keep pins and recents of retired ids, under the new id.
+if (favorites.get().some((id) => currentToolId(id) !== id)) favorites.set(migrateToolIds(favorites.get()));
+if (recents.get().some((r) => currentToolId(r.id) !== r.id)) {
+  const seen = new Set<string>();
+  recents.set(recents.get().map((r) => ({ ...r, id: currentToolId(r.id) })).filter((r) => !seen.has(r.id) && !!seen.add(r.id)));
+}
 export const sidebarCollapsed = new Store<boolean>('dgb.sidebar.collapsed', false);
 
 export const RECENTS_MAX = 20;

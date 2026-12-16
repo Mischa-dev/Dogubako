@@ -50,6 +50,7 @@ fn matches(p: &str, spec: &ToolSpec) -> bool {
             .map(|pre| spec.id.starts_with(&format!("{pre}.")))
             .unwrap_or(false)
         || p == spec.id
+        || dogubako_core::aliases::lookup(p).is_some_and(|a| a.new == spec.id)
 }
 
 impl LocalBackend {

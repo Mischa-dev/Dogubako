@@ -74,7 +74,8 @@ pub fn pattern_matches(pattern: &str, spec: &ToolSpec) -> bool {
     if let Some(prefix) = p.strip_suffix(".*") {
         return spec.id.starts_with(&format!("{prefix}.")) || spec.category.id() == prefix;
     }
-    spec.id == p
+    // A rule naming a retired id keeps covering the tool that replaced it.
+    spec.id == p || dogubako_core::aliases::lookup(p).is_some_and(|a| a.new == spec.id)
 }
 
 impl Policy {

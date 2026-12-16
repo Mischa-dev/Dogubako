@@ -35,7 +35,6 @@ describe.skipIf(!existsSync(asset))('the shipped Rust WebAssembly module', () =>
     const cases: Record<string, Record<string, unknown>> = {
       'text.diff': { original: 'A', changed: 'B' },
       'text.replace': { text, find: 'World' },
-      'text.regex_replace': { text, pattern: 'o' },
       'text.filter_lines': { text, pattern: 'World' },
       'text.extract': { file: 'text' },
       'text.encoding': { file: 'text' },
@@ -65,7 +64,7 @@ describe.skipIf(!existsSync(asset))('the shipped Rust WebAssembly module', () =>
     };
     // The QR and barcode tools live in the image crate and need image fixtures.
     const ids = Object.keys(textHandlers).filter(id => /^(text|data|dev)\./.test(id) && !/^dev\.(qr_|barcode_)/.test(id));
-    expect(ids.length).toBeGreaterThanOrEqual(69);
+    expect(ids.length).toBeGreaterThanOrEqual(64);
     for (const id of ids) {
       const params = cases[id] ?? { text: id.startsWith('data.') ? csv : text };
       await expect(Promise.resolve(textHandlers[id](params, ctx)), id).resolves.toHaveProperty('data');

@@ -268,7 +268,7 @@ dogubako video extract-audio <files…> [options]
 
 Id `video.extract_audio` · MCP `video_extract_audio` · Output: files · Timeout 180 min
 
-Also found by: extract audio from video, rip audio, soundtrack, video to mp3, mp4 to mp3, demux, audio track
+Also found by: extract audio from video, audio from video, rip audio, soundtrack, video to mp3, mp4 to mp3, demux, audio track
 
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|

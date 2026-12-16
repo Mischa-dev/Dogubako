@@ -906,6 +906,8 @@ impl McpServer {
                     .cloned()
                     .unwrap_or_default();
                 let info = self.find(&id)?;
+                let mut tool_args = tool_args;
+                dogubako_core::aliases::apply(&id, &mut tool_args);
                 let job = self
                     .backend
                     .run_tool(&info.spec.id, tool_args, progress, wait_arg(&args, 60))
@@ -995,6 +997,8 @@ impl McpServer {
                 // Direct invocation by MCP name. Works in compact mode too:
                 // listing is about context size, not authorization.
                 let info = self.find(other)?;
+                let mut args = args;
+                dogubako_core::aliases::apply(other, &mut args);
                 let job = self
                     .backend
                     .run_tool(&info.spec.id, args, progress, self.backend.default_wait())
@@ -1005,6 +1009,7 @@ impl McpServer {
     }
 
     fn find(&self, name: &str) -> Result<ToolInfo, ToolError> {
+        let name = dogubako_core::aliases::resolve(name);
         self.backend
             .tools()
             .into_iter()

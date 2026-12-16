@@ -14,8 +14,8 @@ const PRIMARY: Record<BenchKind, string[]> = {
   audio: ['audio.convert', 'speech.transcribe', 'audio.trim', 'audio.normalize', 'audio.compress', 'audio.remove_silence', 'audio.denoise', 'audio.waveform'],
   sheet: ['data.csv_view', 'data.clean', 'data.csv_filter_sort', 'data.stats', 'data.convert', 'data.csv_to_json', 'data.duplicates'],
   text: ['dev.json', 'text.extract', 'text.count', 'text.case', 'text.diff', 'dev.convert', 'text.cleanup'],
-  archive: ['files.archive_list', 'files.archive_extract', 'files.hash', 'files.decompress'],
-  file: ['files.type_detect', 'files.hash', 'files.binary_info', 'files.compress'],
+  archive: ['files.archive_extract', 'files.hash'],
+  file: ['files.type_detect', 'files.hash', 'files.binary_info', 'files.archive_create'],
 };
 
 /** Plain words people type, mapped to fragments of tool ids they usually mean. */
@@ -62,7 +62,7 @@ export function rankTools(cands: ToolInfo[], files: IntentFile[], ctx: { pinned:
 }
 
 /** Whether a tool id's name part contains this fragment as whole words ("compress" is in
- *  image.compress, not in files.decompress). */
+ *  image.compress, not in a name like files.decompress). */
 function nameHas(id: string, frag: string): boolean {
   const name = id.split('.')[1] ?? '';
   return `_${name}_`.includes(`_${frag}_`) || name.startsWith(frag);

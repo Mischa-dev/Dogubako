@@ -1,7 +1,7 @@
 //! Audio tools built on FFmpeg.
 
 use crate::ffmpeg::*;
-use crate::video::{extract_audio_tool, media_summary, speed_chain};
+use crate::video::{media_summary, speed_chain};
 use dogubako_core::prelude::*;
 use std::path::Path;
 
@@ -27,11 +27,6 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
         equalizer(),
         fade(),
         reverse(),
-        extract_audio_tool(
-            "audio.extract_from_video",
-            "Extract Audio from Video",
-            Category::Audio,
-        ),
     ]
 }
 

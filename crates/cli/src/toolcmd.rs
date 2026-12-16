@@ -60,13 +60,37 @@ fn help_for(p: &ParamSpec) -> String {
 /// Build the clap command for a tool. Deliberately does not probe
 /// dependencies (that would spawn external programs on every invocation);
 /// availability is reported by `tools list` / `tools info` and at run time.
-pub fn command_for(spec: &ToolSpec) -> Command {
-    let name = spec
-        .id
-        .split_once('.')
+fn command_name(id: &str) -> String {
+    id.split_once('.')
         .map(|(_, r)| r)
-        .unwrap_or(&spec.id)
-        .replace('_', "-");
+        .unwrap_or(id)
+        .replace('_', "-")
+}
+
+pub fn command_for(spec: &ToolSpec) -> Command {
+    command_named(spec, command_name(&spec.id), true)
+}
+
+/// The hidden command of a retired tool id (`files compress`): the new
+/// tool's options plus the retired tool's own option names, with choices
+/// left unchecked so the retired values still reach the alias rewrite.
+pub fn alias_command(alias: &dogubako_core::aliases::Alias, spec: &ToolSpec) -> Command {
+    let mut c = command_named(spec, command_name(alias.old), false)
+        .hide(true)
+        .about(format!("Retired: runs {}", spec.id));
+    for name in dogubako_core::aliases::old_params(alias.old) {
+        c = c.arg(
+            Arg::new(*name)
+                .long(name.replace('_', "-"))
+                .num_args(0..=1)
+                .default_missing_value("true")
+                .hide(true),
+        );
+    }
+    c
+}
+
+fn command_named(spec: &ToolSpec, name: String, strict: bool) -> Command {
     let about = spec.name.clone();
     let mut long_about = format!("{}\n\n{}", spec.name, spec.description);
     if !spec.requires.is_empty() {
@@ -115,7 +139,9 @@ pub fn command_for(spec: &ToolSpec) -> Command {
                 if *multi {
                     a = a.action(ArgAction::Append).value_delimiter(',');
                 }
-                a = a.value_parser(PossibleValuesParser::new(vals));
+                if strict {
+                    a = a.value_parser(PossibleValuesParser::new(vals));
+                }
             }
             ParamKind::Path { .. } => a = a.long(long_name(p)).value_name("PATH"),
             ParamKind::Json { .. } => a = a.long(long_name(p)).value_name("JSON"),
@@ -192,10 +218,19 @@ pub async fn run_generated(engine: Engine, id: &str, m: &ArgMatches, out: &Out) 
         return out.error(&format!("unknown tool {id}"), 2);
     };
     let spec = tool.spec().clone();
-    let params = match collect_params(&spec, m) {
+    let mut params = match collect_params(&spec, m) {
         Ok(p) => p,
         Err(e) => return out.tool_error(&e),
     };
+    if dogubako_core::aliases::lookup(id).is_some() {
+        for name in dogubako_core::aliases::old_params(id) {
+            if let Some(v) = m.get_one::<String>(name) {
+                params.insert(name.to_string(), Value::String(v.clone()));
+            }
+        }
+        dogubako_core::aliases::apply(id, &mut params);
+        absolutize_files(&spec, &mut params);
+    }
     execute(
         engine,
         &spec,
@@ -245,24 +280,11 @@ pub async fn run_generic(engine: Engine, m: &ArgMatches, out: &Out) -> i32 {
         let Some((k, v)) = kv.split_once('=') else {
             return out.error(&format!("--set expects KEY=VALUE, got '{kv}'"), 2);
         };
-        let k = k.trim().replace('-', "_");
-        let pv = match spec.param_spec(&k).map(|p| &p.kind) {
-            Some(ParamKind::File { multiple, .. }) => {
-                if *multiple {
-                    Value::Array(
-                        v.split(',')
-                            .map(|s| Value::String(absolutize(s.trim())))
-                            .collect(),
-                    )
-                } else {
-                    Value::String(absolutize(v))
-                }
-            }
-            Some(ParamKind::Path { .. }) => Value::String(absolutize(v)),
-            _ => Value::String(v.to_string()),
-        };
-        params.insert(k, pv);
+        params.insert(k.trim().replace('-', "_"), Value::String(v.to_string()));
     }
+    // A retired tool id takes its old parameter names and values.
+    dogubako_core::aliases::apply(&id, &mut params);
+    absolutize_files(&spec, &mut params);
     execute(
         engine,
         &spec,
@@ -272,6 +294,23 @@ pub async fn run_generic(engine: Engine, m: &ArgMatches, out: &Out) -> i32 {
         out,
     )
     .await
+}
+
+/// Make file and path values given as strings absolute (a comma-separated
+/// string for several files).
+fn absolutize_files(spec: &ToolSpec, params: &mut Map<String, Value>) {
+    for (k, v) in params.iter_mut() {
+        let Value::String(s) = v else { continue };
+        *v = match spec.param_spec(k).map(|p| &p.kind) {
+            Some(ParamKind::File { multiple: true, .. }) => Value::Array(
+                s.split(',')
+                    .map(|s| Value::String(absolutize(s.trim())))
+                    .collect(),
+            ),
+            Some(ParamKind::File { .. } | ParamKind::Path { .. }) => Value::String(absolutize(s)),
+            _ => continue,
+        };
+    }
 }
 
 async fn execute(
@@ -429,6 +468,11 @@ pub fn tools_cmd(engine: &Engine, m: &ArgMatches, out: &Out) -> i32 {
         }
         Some(("matrix", _)) => {
             render::matrix(engine);
+            0
+        }
+        Some(("aliases", _)) => {
+            let map = serde_json::Value::Object(dogubako_core::aliases::mapping());
+            println!("{}", serde_json::to_string_pretty(&map).unwrap_or_default());
             0
         }
         Some(("info", s)) => {

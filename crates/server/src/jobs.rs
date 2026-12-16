@@ -162,6 +162,8 @@ impl JobManager {
         via: &str,
         quota_default_mb: u64,
     ) -> ApiResult<JobView> {
+        let mut params = params;
+        dogubako_core::aliases::apply(tool_id, &mut params);
         let tools = self.engine.snapshot();
         let spec = tools
             .catalog

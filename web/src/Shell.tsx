@@ -12,6 +12,7 @@ import { Kbd, Spinner, cx, modKey } from './components/ui';
 import { HomePage } from './pages/Home';
 import { CategoryPage, FavoritesPage, RecentPage } from './pages/Lists';
 import { NotFound } from './pages/NotFound';
+import { currentToolId } from './lib/toolAliases';
 
 const ToolPage = lazy(() => import('./tools/ToolPage'));
 const IntentPage = lazy(() => import('./pages/Intent'));
@@ -114,7 +115,7 @@ export function Shell() {
     case undefined: page = <HomePage onSearch={openPalette} />; break;
     case 'open': page = <IntentPage key={route.query.get('v') ?? ''} />; break;
     case 'do': page = backend.mode === 'browser' ? <NotFound /> : <DoPage key={route.query.get('t') ?? ''} request={route.query.get('q') ?? ''} withFiles={route.query.get('files') === '1'} runKey={route.query.get('t') ?? ''} />; break;
-    case 'tool': page = <ToolPage key={p1} toolId={p1} />; break;
+    case 'tool': page = <ToolPage key={p1} toolId={currentToolId(p1)} />; break;
     case 'category': page = <CategoryPage key={p1} categoryId={p1} />; break;
     case 'favorites': page = <FavoritesPage />; break;
     case 'recent': page = <RecentPage />; break;

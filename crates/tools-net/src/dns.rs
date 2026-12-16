@@ -11,7 +11,7 @@ use std::str::FromStr;
 use std::time::{Duration, Instant};
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![dns_lookup(), reverse_dns()]
+    vec![dns_lookup()]
 }
 
 pub const RECORD_TYPES: &[&str] = &[
@@ -164,9 +164,9 @@ pub fn check_name(ctx: &ToolContext, param: &str, raw: &str) -> ToolResult<Strin
 
 fn dns_lookup() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("network.dns_lookup", "DNS Lookup", Category::Network)
-        .describe("Query DNS records (A, AAAA, CNAME, MX, TXT, NS, SOA, CAA, SRV, PTR, HTTPS…) with TTLs via the system or a public resolver (optionally DNS-over-HTTPS)")
-        .keywords(&["dns", "dig", "nslookup", "mx", "txt", "spf", "dmarc", "ns", "soa", "caa", "records", "resolver", "doh"])
-        .param(ParamSpec::text("name").label("Domain name or IP").required().primary().placeholder("example.com"))
+        .describe("Query DNS records (A, AAAA, CNAME, MX, TXT, NS, SOA, CAA, SRV, PTR, HTTPS…) with TTLs via the system or a public resolver (optionally DNS-over-HTTPS); for IP addresses, look up their PTR host names and check forward-confirmation (FCrDNS)")
+        .keywords(&["dns", "dig", "nslookup", "mx", "txt", "spf", "dmarc", "ns", "soa", "caa", "records", "resolver", "doh", "reverse dns", "ptr", "rdns", "hostname", "fcrdns", "ip to hostname"])
+        .param(ParamSpec::textarea("name").label("Domain name or IP addresses").describe("A domain, or up to 50 IP addresses (one per line) for reverse lookups").required().primary().placeholder("example.com"))
         .param(
             ParamSpec::multi_choice("types", &RECORD_TYPES.iter().map(|t| (*t, *t)).collect::<Vec<_>>())
                 .label("Record types")
@@ -174,9 +174,17 @@ fn dns_lookup() -> Arc<dyn Tool> {
         )
         .param(resolver_param())
         .permission(Permission::Network)
-        .timeout(60);
+        .timeout(90);
     async_tool(spec, |ctx, p| async move {
         let raw = p.str("name")?.trim().to_string();
+        let parts: Vec<&str> = raw
+            .split(|c: char| c == '\n' || c == ',' || c.is_whitespace())
+            .filter(|l| !l.is_empty())
+            .collect();
+        if parts.len() > 1 || parts.first().is_some_and(|x| x.parse::<IpAddr>().is_ok()) {
+            let resolver = p.str_or("resolver", "system").to_string();
+            return reverse_lookup(ctx, raw, resolver).await;
+        }
         let mut types = p.list("types");
         let (name, is_ip) = match crate::ip::parse_ip("name", &raw) {
             Ok(ip) if raw.parse::<IpAddr>().is_ok() => {
@@ -289,42 +297,27 @@ fn dns_lookup() -> Arc<dyn Tool> {
     })
 }
 
-fn reverse_dns() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("network.reverse_dns", "Reverse DNS", Category::Network)
-        .describe("Look up PTR host names for IP addresses and check forward-confirmation (FCrDNS)")
-        .keywords(&[
-            "reverse dns",
-            "ptr",
-            "rdns",
-            "hostname",
-            "fcrdns",
-            "ip to hostname",
-        ])
-        .param(
-            ParamSpec::textarea("ips")
-                .label("IP addresses")
-                .describe("One per line (max 50)")
-                .required()
-                .primary(),
-        )
-        .param(resolver_param())
-        .permission(Permission::Network)
-        .timeout(90);
-    async_tool(spec, |ctx, p| async move {
+/// PTR names of up to 50 IP addresses with forward confirmation (FCrDNS):
+/// `network.dns_lookup` given IP addresses.
+async fn reverse_lookup(
+    ctx: ToolContext,
+    list: String,
+    resolver: String,
+) -> ToolResult<ToolOutput> {
+    {
         let mut ips = vec![];
-        for line in p
-            .text("ips")
+        for line in list
             .split(|c: char| c == '\n' || c == ',' || c.is_whitespace())
             .map(str::trim)
             .filter(|l| !l.is_empty())
         {
-            ips.push(crate::ip::parse_ip("ips", line)?);
+            ips.push(crate::ip::parse_ip("name", line)?);
         }
         if ips.is_empty() {
-            return Err(ToolError::invalid("ips", "enter at least one IP address"));
+            return Err(ToolError::invalid("name", "enter at least one IP address"));
         }
         if ips.len() > 50 {
-            return Err(ToolError::invalid("ips", "at most 50 addresses per run"));
+            return Err(ToolError::invalid("name", "at most 50 addresses per run"));
         }
         for ip in &ips {
             if !ctx.net_policy().ip_allowed(*ip) {
@@ -333,7 +326,7 @@ fn reverse_dns() -> Arc<dyn Tool> {
                 )));
             }
         }
-        let (resolver, used, note) = build_resolver(&ctx, p.str_or("resolver", "system"))?;
+        let (resolver, used, note) = build_resolver(&ctx, &resolver)?;
         let resolver = Arc::new(resolver);
         use futures::StreamExt;
         let results: Vec<(IpAddr, Value)> = futures::stream::iter(ips.clone())
@@ -400,5 +393,5 @@ fn reverse_dns() -> Arc<dyn Tool> {
             out = out.warn(n);
         }
         Ok(out)
-    })
+    }
 }

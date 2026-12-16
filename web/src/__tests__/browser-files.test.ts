@@ -34,7 +34,7 @@ describe.skipIf(!existsSync(asset))('Rust browser file tools', () => {
     expect(Object.keys(hashes).sort()).toEqual(algorithms.sort());
     expect(hashes.sha256).toBe('BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD');
     for (const [algo, digest] of Object.entries(hashes)) {
-      const { data: verification } = await run('checksum_verify', { input: ['a'], checksums: `${algo} (example.txt) = ${digest}` });
+      const { data: verification } = await run('hash', { input: ['a'], checksums: `${algo} (example.txt) = ${digest}` });
       expect(verification).toMatchObject({ all_ok: true, ok: 1 });
     }
   });
@@ -77,15 +77,15 @@ describe.skipIf(!existsSync(asset))('Rust browser file tools', () => {
     expect(diff.data).toMatchObject({ different: 1, only_in_first: 2, identical: 1 });
   });
   it.each(['gzip', 'bzip2', 'xz', 'zstd', 'brotli'])('round-trips %s streams', async format => {
-    const [compressed] = (await run('compress', { input: ['a'], format, level: 1 })).artifacts!;
-    const [restored] = (await run('decompress', { input: ['packed'] }, { packed: reopen(compressed) })).artifacts!;
+    const [compressed] = (await run('archive_create', { input: ['a'], format, level: 1 })).artifacts!;
+    const [restored] = (await run('archive_extract', { input: ['packed'] }, { packed: reopen(compressed) })).artifacts!;
     expect(restored.name).toBe(sample.name);
     expect(await restored.blob.text()).toBe('abc');
   });
   it.each(['zip', '7z', 'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.zst'])('creates, lists and extracts %s archives', async format => {
     const [packed] = (await run('archive_create', { input: ['a', 'b'], format, level: 1 })).artifacts!;
     const selected = { archive: reopen(packed) };
-    const listing = (await run('archive_list', { input: 'archive' }, selected)).data;
+    const listing = (await run('archive_extract', { input: 'archive', list_only: true }, selected)).data;
     const modified = format === 'zip' ? '2024-06-07 08:09:10' : '2024-06-07T08:09:10Z';
     expect(listing).toMatchObject({ files: 2, total_size: 6 });
     const row = (listing as { table: { rows: unknown[][] } }).table.rows.find(([name]) => name === sample.name);
@@ -99,8 +99,8 @@ describe.skipIf(!existsSync(asset))('Rust browser file tools', () => {
     const [packed] = (await run('archive_create', { input: ['a'], format, level: 1, password })).artifacts!;
     const selected = { archive: reopen(packed) };
     if (format === '7z') {
-      await expect(run('archive_list', { input: 'archive' }, selected)).rejects.toThrow();
-      expect((await run('archive_list', { input: 'archive', password }, selected)).data).toMatchObject({ files: 1 });
+      await expect(run('archive_extract', { input: 'archive', list_only: true }, selected)).rejects.toThrow();
+      expect((await run('archive_extract', { input: 'archive', list_only: true, password }, selected)).data).toMatchObject({ files: 1 });
     }
     await expect(run('archive_extract', { input: 'archive', password: 'incorrect' }, selected)).rejects.toThrow();
     const { artifacts } = await run('archive_extract', { input: 'archive', password }, selected);

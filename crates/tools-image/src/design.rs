@@ -9,13 +9,11 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
     vec![
         palette(),
         palette_extract(),
-        dominant_colors(),
         contrast(),
         gradient(),
         aspect_ratio(),
         canvas_resize(),
         compose(),
-        image_dimensions(),
     ]
 }
 
@@ -475,36 +473,22 @@ fn colors_data(cols: &[([u8; 3], f64)]) -> Vec<Value> {
         .collect()
 }
 
-fn dominant_colors() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("image.dominant_colors", "Dominant Colors", Category::Image)
-        .optional_requires(&["imagemagick"])
-        .describe("Find the dominant colors of an image with their share of the picture (median cut + k-means)")
-        .keywords(&["dominant color", "main colors", "average color", "color analysis", "kmeans"])
-        .param(image_param())
-        .param(ParamSpec::integer("count").range(1.0, 16.0).default_int(5))
-        .output(OutputKind::Data)
-        .ui("color");
-    sync_tool(spec, |ctx, p| {
-        let img = load_image(ctx, p.file("input")?)?;
-        let cols = dominant(&img, p.int_or("count", 5) as usize);
-        if cols.is_empty() {
-            return Err(ToolError::invalid("input", "image is fully transparent"));
-        }
-        Ok(ToolOutput::data(json!({"colors": colors_data(&cols)})))
-    })
-}
-
 fn palette_extract() -> Arc<dyn Tool> {
     let spec = ToolSpec::new(
         "design.palette_extract",
-        "Extract Palette from Image",
+        "Image Colors & Palette",
         Category::Design,
     )
     .optional_requires(&["imagemagick"])
     .describe(
-        "Extract a color palette from an image, with percentages, CSS variables and a swatch image",
+        "Find the dominant colors of an image with their share of the picture (median cut + k-means), as a palette with CSS variables and a swatch image",
     )
     .keywords(&[
+        "dominant color",
+        "main colors",
+        "average color",
+        "color analysis",
+        "kmeans",
         "palette",
         "extract colors",
         "color picker",
@@ -513,7 +497,7 @@ fn palette_extract() -> Arc<dyn Tool> {
         "theme from image",
     ])
     .param(image_param())
-    .param(ParamSpec::integer("count").range(2.0, 16.0).default_int(6))
+    .param(ParamSpec::integer("count").range(1.0, 16.0).default_int(6))
     .param(
         ParamSpec::choice(
             "sort",
@@ -1103,15 +1087,10 @@ fn compose() -> Arc<dyn Tool> {
     })
 }
 
-fn image_dimensions() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("design.image_dimensions", "Bulk Image Dimensions", Category::Design)
-        .describe("List width, height, aspect ratio, megapixels, DPI and format of many images at once (reads headers only, fast)")
-        .keywords(&["dimensions", "size", "resolution", "dpi", "batch", "list", "inventory", "audit"])
-        .param(ParamSpec::files("input").label("Images").required().primary().accept(IMAGE_ACCEPT))
-        .output(OutputKind::Data)
-        .progress();
-    sync_tool(spec, |ctx, p| {
-        let files = p.files("input");
+/// Width, height, aspect ratio, megapixels, DPI and format of many images,
+/// reading only their headers (`image.info` with `fast`).
+pub(crate) fn dimensions_table(ctx: &ToolContext, files: &[InputFile]) -> ToolResult<ToolOutput> {
+    {
         let mut rows = vec![];
         let mut csv = String::from("file,format,width,height,aspect,megapixels,dpi,bytes\n");
         for (i, f) in files.iter().enumerate() {
@@ -1182,7 +1161,7 @@ fn image_dimensions() -> Arc<dyn Tool> {
             }
         }
         Ok(ToolOutput::data(json!({"table": {"columns": ["File", "Format", "Width", "Height", "Aspect", "MP", "DPI", "Size"], "rows": rows}})).with_text(csv, "text/csv"))
-    })
+    }
 }
 
 #[cfg(test)]

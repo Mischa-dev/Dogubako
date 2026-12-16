@@ -1,0 +1,326 @@
+//! Retired tool ids that still work.
+//!
+//! When two tools are merged, the id that goes away stays usable: every
+//! interface resolves it to the tool that replaced it, and its parameters are
+//! rewritten to the new tool's names and values, so favorites, saved
+//! policies, agent calls, CLI scripts and MCP clients keep working. Retired
+//! ids are never listed or searched.
+
+use serde_json::{Map, Value};
+
+/// A retired id and the tool that replaced it.
+pub struct Alias {
+    /// The retired id (`audio.extract_from_video`).
+    pub old: &'static str,
+    /// The tool that does its job now (`video.extract_audio`).
+    pub new: &'static str,
+    /// Turns the retired tool's parameters into the new tool's: renames,
+    /// changed values and the old tool's defaults where they differ.
+    rewrite: fn(&mut Map<String, Value>),
+}
+
+fn keep(_: &mut Map<String, Value>) {}
+
+/// Move `from` to `to` unless the caller already uses the new name.
+pub fn rename(p: &mut Map<String, Value>, from: &str, to: &str) {
+    if let Some(v) = p.remove(from) {
+        p.entry(to.to_string()).or_insert(v);
+    }
+}
+
+/// Set `key` unless the caller gave it.
+pub fn preset(p: &mut Map<String, Value>, key: &str, value: Value) {
+    p.entry(key.to_string()).or_insert(value);
+}
+
+/// Every retired id, oldest merge first.
+pub static ALIASES: &[Alias] = &[
+    // 2026-12: duplicates and strict supersets merged.
+    Alias {
+        old: "audio.extract_from_video",
+        new: "video.extract_audio",
+        rewrite: keep,
+    },
+    Alias {
+        old: "dev.qr_read",
+        new: "dev.barcode_read",
+        rewrite: keep,
+    },
+    Alias {
+        old: "design.qr_style",
+        new: "dev.qr_generate",
+        rewrite: |p| {
+            preset(p, "module_style", "rounded".into());
+            preset(p, "eye_style", "rounded".into());
+        },
+    },
+    Alias {
+        old: "text.markdown_preview",
+        new: "text.markdown_to_html",
+        rewrite: keep,
+    },
+    Alias {
+        old: "text.regex_replace",
+        new: "text.replace",
+        rewrite: |p| {
+            rename(p, "pattern", "find");
+            rename(p, "replacement", "replace");
+            preset(p, "regex", true.into());
+        },
+    },
+    Alias {
+        old: "image.dominant_colors",
+        new: "design.palette_extract",
+        rewrite: |p| preset(p, "count", 5.into()),
+    },
+    Alias {
+        old: "design.image_dimensions",
+        new: "image.info",
+        rewrite: |p| preset(p, "fast", true.into()),
+    },
+    Alias {
+        old: "dev.hash",
+        new: "files.hash",
+        rewrite: dev_hash,
+    },
+    Alias {
+        old: "files.checksum_verify",
+        new: "files.hash",
+        rewrite: keep,
+    },
+    Alias {
+        old: "text.word_frequency",
+        new: "text.count",
+        rewrite: |p| {
+            // Word frequency listed every word for 0 and up to 50 by default.
+            match p.get("top").and_then(Value::as_i64) {
+                Some(0) => {
+                    p.insert("top".into(), 1_000_000.into());
+                }
+                None => preset(p, "top", 50.into()),
+                _ => {}
+            }
+            preset(p, "ignore_stopwords", false.into());
+        },
+    },
+    Alias {
+        old: "dev.string_inspect",
+        new: "text.unicode_inspect",
+        rewrite: keep,
+    },
+    Alias {
+        old: "network.reverse_dns",
+        new: "network.dns_lookup",
+        rewrite: |p| rename(p, "ips", "name"),
+    },
+    Alias {
+        old: "image.thumbnail",
+        new: "image.resize",
+        rewrite: |p| {
+            let size = p.remove("size").unwrap_or_else(|| 256.into());
+            preset(p, "width", size.clone());
+            preset(p, "height", size);
+            let square = p.remove("square").is_some_and(|v| v == true || v == "true");
+            preset(p, "fit", if square { "cover" } else { "contain" }.into());
+            preset(p, "no_upscale", true.into());
+            preset(p, "filter", "bilinear".into());
+            preset(p, "format", "jpg".into());
+            preset(p, "quality", 80.into());
+        },
+    },
+    Alias {
+        old: "files.archive_list",
+        new: "files.archive_extract",
+        rewrite: |p| preset(p, "list_only", true.into()),
+    },
+    Alias {
+        old: "files.decompress",
+        new: "files.archive_extract",
+        rewrite: keep,
+    },
+    Alias {
+        old: "files.compress",
+        new: "files.archive_create",
+        rewrite: |p| preset(p, "format", "gzip".into()),
+    },
+    Alias {
+        old: "system.cpu",
+        new: "system.overview",
+        rewrite: |p| preset(p, "section", "cpu".into()),
+    },
+    Alias {
+        old: "system.memory",
+        new: "system.overview",
+        rewrite: |p| preset(p, "section", "memory".into()),
+    },
+    Alias {
+        old: "system.disks",
+        new: "system.overview",
+        rewrite: |p| preset(p, "section", "disks".into()),
+    },
+    Alias {
+        old: "system.hardware",
+        new: "system.overview",
+        rewrite: |p| preset(p, "section", "hardware".into()),
+    },
+    Alias {
+        old: "system.os",
+        new: "system.overview",
+        rewrite: |p| preset(p, "section", "os".into()),
+    },
+    Alias {
+        old: "system.network_interfaces",
+        new: "system.overview",
+        rewrite: |p| preset(p, "section", "network_interfaces".into()),
+    },
+    Alias {
+        old: "system.uptime",
+        new: "system.overview",
+        rewrite: |p| preset(p, "section", "uptime".into()),
+    },
+    Alias {
+        old: "system.temperatures",
+        new: "system.overview",
+        rewrite: |p| preset(p, "section", "temperatures".into()),
+    },
+    Alias {
+        old: "system.battery",
+        new: "system.overview",
+        rewrite: |p| preset(p, "section", "battery".into()),
+    },
+];
+
+/// `dev.hash`: one `file`, `sha3_256`-style names, `HEX` encoding, and four
+/// algorithms by default.
+fn dev_hash(p: &mut Map<String, Value>) {
+    if let Some(f) = p.remove("file") {
+        let files = if f.is_array() {
+            f
+        } else {
+            Value::Array(vec![f])
+        };
+        p.entry("input".to_string()).or_insert(files);
+    }
+    match p.get_mut("algorithms") {
+        Some(Value::Array(a)) => {
+            for v in a.iter_mut() {
+                if let Some(s) = v.as_str().filter(|s| s.starts_with("sha3_")) {
+                    *v = s.replace('_', "-").into();
+                }
+            }
+        }
+        _ => preset(
+            p,
+            "algorithms",
+            serde_json::json!(["md5", "sha1", "sha256", "sha512"]),
+        ),
+    }
+    if p.get("encoding").and_then(Value::as_str) == Some("HEX") {
+        p.insert("encoding".into(), "hex".into());
+        p.insert("uppercase".into(), true.into());
+    }
+}
+
+/// Parameter names of a retired tool that its replacement does not have
+/// (the CLI keeps accepting them as options of the retired command).
+pub fn old_params(old: &str) -> &'static [&'static str] {
+    match old {
+        "dev.hash" => &["file"],
+        "text.regex_replace" => &["pattern", "replacement"],
+        "network.reverse_dns" => &["ips"],
+        "image.thumbnail" => &["size", "square"],
+        _ => &[],
+    }
+}
+
+fn mcp_name(id: &str) -> String {
+    id.replace(['.', '-'], "_")
+}
+
+/// The alias for a retired id or its MCP name (`audio_extract_from_video`).
+pub fn lookup(name: &str) -> Option<&'static Alias> {
+    ALIASES
+        .iter()
+        .find(|a| a.old == name || mcp_name(a.old) == name)
+}
+
+/// The current id for `name`: the replacing tool's id for a retired id,
+/// otherwise `name` unchanged.
+pub fn resolve(name: &str) -> &str {
+    lookup(name).map_or(name, |a| a.new)
+}
+
+/// Rewrite `params` given for `name` into the replacing tool's parameters.
+/// Returns the replacing tool's id when `name` is retired. Safe to call
+/// more than once.
+pub fn apply(name: &str, params: &mut Map<String, Value>) -> Option<&'static str> {
+    let a = lookup(name)?;
+    (a.rewrite)(params);
+    Some(a.new)
+}
+
+/// The retired ids that `id` replaced.
+pub fn retired_for(id: &str) -> impl Iterator<Item = &'static str> + '_ {
+    ALIASES.iter().filter(move |a| a.new == id).map(|a| a.old)
+}
+
+/// Retired id → replacing id, for interfaces that only need the mapping
+/// (the web app migrates favorites and old links with it).
+pub fn mapping() -> Map<String, Value> {
+    ALIASES
+        .iter()
+        .map(|a| (a.old.to_string(), Value::String(a.new.to_string())))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn aliases_are_unique_and_never_chain() {
+        let mut seen = std::collections::HashSet::new();
+        for a in ALIASES {
+            assert!(seen.insert(a.old), "{} retired twice", a.old);
+            assert!(
+                lookup(a.new).is_none(),
+                "{} -> {} is itself retired",
+                a.old,
+                a.new
+            );
+            assert_ne!(a.old, a.new);
+        }
+    }
+
+    #[test]
+    fn rename_and_preset_keep_what_the_caller_set() {
+        let mut p = json!({"find": "a", "pattern": "b"})
+            .as_object()
+            .unwrap()
+            .clone();
+        rename(&mut p, "find", "pattern");
+        preset(&mut p, "pattern", json!("c"));
+        assert_eq!(p, *json!({"pattern": "b"}).as_object().unwrap());
+        let _ = keep;
+    }
+
+    /// The web app keeps a copy of the mapping (it has no Rust at hand in
+    /// every edition); it must match.
+    #[test]
+    fn web_copy_matches() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../web/src/lib/tool-aliases.json"
+        );
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return; // the web app is not part of this checkout (crate-only builds)
+        };
+        let web: Map<String, Value> = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            web,
+            mapping(),
+            "web/src/lib/tool-aliases.json is stale; run `cargo run -p dogubako-cli -- tools aliases > web/src/lib/tool-aliases.json`"
+        );
+    }
+}

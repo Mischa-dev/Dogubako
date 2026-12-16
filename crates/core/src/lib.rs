@@ -8,6 +8,7 @@
 //! through [`engine::Engine::run`], so validation and authorization are
 //! enforced in exactly one place.
 
+pub mod aliases;
 #[cfg(not(target_os = "wasi"))]
 pub mod deps;
 #[cfg(not(target_os = "wasi"))]

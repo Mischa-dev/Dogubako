@@ -10,7 +10,6 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
     vec![
         convert(),
         resize(),
-        thumbnail(),
         compress(),
         info(),
         #[cfg(not(target_os = "wasi"))]
@@ -211,8 +210,8 @@ pub fn resize_image(
 fn resize() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.resize", "Resize Images", Category::Image)
         .optional_requires(&["imagemagick"])
-        .describe("Resize images in bulk by width, height or percentage with contain/cover/fill/exact fit modes")
-        .keywords(&["resize", "scale", "shrink", "enlarge", "dimensions", "batch", "downscale"])
+        .describe("Resize images in bulk by width, height or percentage with contain/cover/fill/exact fit modes — also for thumbnails (square crop with 'cover')")
+        .keywords(&["resize", "scale", "shrink", "enlarge", "dimensions", "batch", "downscale", "thumbnail", "thumb", "preview", "small"])
         .param(images_param())
         .param(ParamSpec::integer("width").describe("Target width in pixels").min(1.0).max(100000.0))
         .param(ParamSpec::integer("height").describe("Target height in pixels").min(1.0).max(100000.0))
@@ -270,77 +269,6 @@ fn resize() -> Arc<dyn Tool> {
         Ok(ToolOutput::files(arts).with_data(
             json!({"table": {"columns": ["Input", "Original", "Resized"], "rows": rows}}),
         ))
-    })
-}
-
-fn thumbnail() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("image.thumbnail", "Create Thumbnails", Category::Image)
-        .optional_requires(&["imagemagick"])
-        .describe(
-            "Generate small thumbnails for many images at once (square crop or fit inside a box)",
-        )
-        .keywords(&["thumbnail", "thumb", "preview", "small", "batch"])
-        .param(images_param())
-        .param(
-            ParamSpec::integer("size")
-                .describe("Maximum edge length in pixels")
-                .range(8.0, 4096.0)
-                .default_int(256),
-        )
-        .param(
-            ParamSpec::boolean("square")
-                .describe("Center-crop to a square")
-                .default_bool(false),
-        )
-        .param(
-            ParamSpec::choice(
-                "format",
-                &[("jpg", "JPEG"), ("png", "PNG"), ("webp", "WebP")],
-            )
-            .default_str("jpg"),
-        )
-        .param(quality_param().default_int(80).advanced())
-        .output(OutputKind::Files)
-        .progress()
-        .timeout(600);
-    sync_tool(spec, |ctx, p| {
-        let size = p.int_or("size", 256) as u32;
-        let fmt = OutFmt::parse(p.str_or("format", "jpg")).unwrap_or(OutFmt::Jpeg);
-        let opts = SaveOpts {
-            quality: p.int_or("quality", 80) as u8,
-            ..Default::default()
-        };
-        let square = p.bool("square");
-        let arts = for_each_file(ctx, p.files("input"), "Thumbnailing", |f| {
-            let img = load_image(ctx, f)?;
-            let t = if square {
-                resize_image(
-                    ctx,
-                    &img,
-                    &ResizeSpec {
-                        width: Some(size),
-                        height: Some(size),
-                        percent: None,
-                        fit: Fit::Cover,
-                        filter: image::imageops::FilterType::Triangle,
-                        no_upscale: true,
-                        background: opts.background,
-                    },
-                )?
-            } else if img.width() > size || img.height() > size {
-                img.thumbnail(size, size)
-            } else {
-                img
-            };
-            save_output(
-                ctx,
-                &t,
-                &suffixed(&f.name, "thumb", Some(fmt.ext())),
-                fmt,
-                &opts,
-            )
-        })?;
-        Ok(ToolOutput::files(arts))
     })
 }
 
@@ -483,12 +411,17 @@ pub use crate::util::read_dpi;
 fn info() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.info", "Image Info", Category::Image)
         .optional_requires(&["imagemagick"])
-        .describe("Show image dimensions, format, color type, bit depth, transparency, DPI, frame count, file size and aspect ratio")
-        .keywords(&["info", "dimensions", "size", "resolution", "inspect", "properties", "bit depth"])
+        .describe("Show image dimensions, format, color type, bit depth, transparency, DPI, frame count, file size and aspect ratio; or list dimensions, megapixels and DPI of many images fast from their headers")
+        .keywords(&["info", "dimensions", "size", "resolution", "inspect", "properties", "bit depth", "dpi", "megapixels", "batch", "list", "inventory", "audit"])
         .param(images_param())
-        .output(OutputKind::Data);
+        .param(ParamSpec::boolean("fast").label("Headers only (fast, for many images)").describe("Lists width, height, aspect, megapixels, DPI and format without decoding the images"))
+        .output(OutputKind::Data)
+        .progress();
     sync_tool(spec, |ctx, p| {
         let files = p.files("input");
+        if p.bool("fast") {
+            return crate::design::dimensions_table(ctx, files);
+        }
         let infos: Vec<Value> = files
             .iter()
             .map(|f| describe_file(ctx, f))
