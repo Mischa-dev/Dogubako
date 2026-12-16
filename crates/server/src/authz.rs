@@ -69,20 +69,42 @@ pub fn pattern_matches(pattern: &str, spec: &ToolSpec) -> bool {
         return true;
     }
     if let Some(cat) = p.strip_prefix("category:") {
-        return spec.category.id() == cat;
+        return spec.category.id() == cat || retired_matches(p, spec, false);
     }
     if let Some(prefix) = p.strip_suffix(".*") {
-        return spec.id.starts_with(&format!("{prefix}.")) || spec.category.id() == prefix;
+        return spec.id.starts_with(&format!("{prefix}."))
+            || spec.category.id() == prefix
+            || retired_matches(p, spec, false);
     }
     // An allow rule naming a retired id keeps covering the tool that
     // replaced it, unless the retired tool was a narrower view of it.
     spec.id == p || dogubako_core::aliases::rule_covers(p, &spec.id, false)
 }
 
-/// A deny rule naming a retired id always covers the tool that replaced it.
+/// Whether a wildcard or category rule covered one of the ids `spec`
+/// replaced: `audio.*` granted `audio.extract_from_video`, now
+/// `video.extract_audio`. Allow rules skip narrower retired views.
+fn retired_matches(p: &str, spec: &ToolSpec, deny: bool) -> bool {
+    dogubako_core::aliases::retired_for(&spec.id).any(|old| {
+        if !deny && dogubako_core::aliases::narrows(old) {
+            return false;
+        }
+        let cat = old.split('.').next().unwrap_or("");
+        match (p.strip_prefix("category:"), p.strip_suffix(".*")) {
+            (Some(c), _) => c == cat,
+            (_, Some(prefix)) => old.starts_with(&format!("{prefix}.")),
+            _ => false,
+        }
+    })
+}
+
+/// A deny rule naming a retired id (or a wildcard that covered one) always
+/// covers the tool that replaced it.
 fn deny_matches(pattern: &str, spec: &ToolSpec) -> bool {
-    pattern_matches(pattern, spec)
-        || dogubako_core::aliases::rule_covers(pattern.trim(), &spec.id, true)
+    let p = pattern.trim();
+    pattern_matches(p, spec)
+        || dogubako_core::aliases::rule_covers(p, &spec.id, true)
+        || retired_matches(p, spec, true)
 }
 
 impl Policy {
@@ -307,10 +329,19 @@ mod tests {
         let hash = spec("files.hash", Category::Files);
         assert!(pattern_matches("dev.hash", &hash));
         assert!(deny_matches("dev.hash", &hash));
+        // Wildcards and categories that covered a retired id still do.
+        assert!(pattern_matches("dev.*", &hash));
+        assert!(pattern_matches("category:dev", &hash));
+        assert!(deny_matches("dev.*", &hash));
+        let video = spec("video.extract_audio", Category::Video);
+        assert!(pattern_matches("audio.*", &video));
+        assert!(!pattern_matches("text.*", &hash));
         // A grant for one system view does not open every section.
         let sys = spec("system.overview", Category::System);
         assert!(!pattern_matches("system.cpu", &sys));
         assert!(deny_matches("system.cpu", &sys));
+        let archive = spec("files.archive_extract", Category::Files);
+        assert!(!pattern_matches("files.archive_list", &archive));
     }
 
     #[test]
