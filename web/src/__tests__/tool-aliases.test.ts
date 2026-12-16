@@ -18,5 +18,6 @@ describe('retired tool ids', () => {
     expect(migrateParams('text.regex_replace', { text: 'a1', pattern: '\\d', replacement: 'X' }))
       .toEqual({ regex: true, text: 'a1', find: '\\d', replace: 'X' });
     expect(migrateParams('image.resize', { width: 5 })).toEqual({ width: 5 });
+    expect(migrateParams('image.thumbnail', { size: 512, square: true })).toMatchObject({ width: 512, height: 512, fit: 'cover' });
   });
 });

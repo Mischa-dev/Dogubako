@@ -184,9 +184,7 @@ fn dns_lookup() -> Arc<dyn Tool> {
             .collect();
         // One IP gives its PTR records (with TTLs), like any other name; the
         // reverse report (FCrDNS) is for several addresses or when asked.
-        if parts.len() > 1
-            || (p.bool("reverse") && parts.first().is_some_and(|x| x.parse::<IpAddr>().is_ok()))
-        {
+        if parts.len() > 1 || p.bool("reverse") {
             let resolver = p.str_or("resolver", "system").to_string();
             return reverse_lookup(ctx, raw, resolver).await;
         }

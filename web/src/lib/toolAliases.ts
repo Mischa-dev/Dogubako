@@ -31,5 +31,10 @@ export function migrateParams(id: string, params: Record<string, unknown>): Reco
   if (!r) return params;
   const out: Record<string, unknown> = { ...r.preset };
   for (const [k, v] of Object.entries(params)) out[r.rename[k] ?? k] = v;
+  // Thumbnail's one size became a box and its square switch a fit.
+  if (id === 'image.thumbnail') {
+    if ('size' in params) { out.width = params.size; out.height = params.size; delete out.size; }
+    if ('square' in params) { out.fit = params.square ? 'cover' : 'contain'; delete out.square; }
+  }
   return out;
 }

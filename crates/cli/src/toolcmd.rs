@@ -169,7 +169,11 @@ fn command_named(spec: &ToolSpec, name: String, strict: bool) -> Command {
     c.arg(output_arg()).arg(force_arg())
 }
 
-fn collect_params(spec: &ToolSpec, m: &ArgMatches) -> Result<Map<String, Value>, ToolError> {
+fn collect_params(
+    spec: &ToolSpec,
+    m: &ArgMatches,
+    stdin: bool,
+) -> Result<Map<String, Value>, ToolError> {
     let mut map = Map::new();
     for p in &spec.params {
         let vals: Vec<String> = match m.get_many::<String>(&p.name) {
@@ -203,7 +207,7 @@ fn collect_params(spec: &ToolSpec, m: &ArgMatches) -> Result<Map<String, Value>,
         .iter()
         .find(|p| p.primary && matches!(p.kind, ParamKind::Text { .. }))
     {
-        if !map.contains_key(&p.name) && !std::io::stdin().is_terminal() {
+        if stdin && !map.contains_key(&p.name) && !std::io::stdin().is_terminal() {
             let mut s = String::new();
             std::io::stdin()
                 .read_to_string(&mut s)
@@ -237,7 +241,13 @@ pub async fn run_generated(engine: Engine, id: &str, m: &ArgMatches, out: &Out) 
     } else {
         spec.clone()
     };
-    let mut params = match collect_params(&cli_spec, m) {
+    // A retired option given by name (`reverse-dns --ips 8.8.8.8`) is the
+    // input: stdin must not fill the new primary parameter in its place.
+    let old_given = alias
+        && dogubako_core::aliases::old_params(id)
+            .iter()
+            .any(|n| m.get_one::<String>(n).is_some());
+    let mut params = match collect_params(&cli_spec, m, !old_given) {
         Ok(p) => p,
         Err(e) => return out.tool_error(&e),
     };
