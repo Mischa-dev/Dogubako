@@ -311,13 +311,6 @@ pub fn narrows(old: &str) -> bool {
     old.starts_with("system.") || old == "files.archive_list"
 }
 
-/// Whether a permission rule naming `pattern` covers tool `id` through an
-/// alias. Deny rules always follow the alias; allow rules only where the
-/// retired tool was not a narrower view of the new one.
-pub fn rule_covers(pattern: &str, id: &str, deny: bool) -> bool {
-    lookup(pattern).is_some_and(|a| a.new == id && (deny || !narrows(a.old)))
-}
-
 fn mcp_name(id: &str) -> String {
     id.replace(['.', '-'], "_")
 }

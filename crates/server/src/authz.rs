@@ -63,48 +63,49 @@ pub struct Policy {
     pub mcp_discovery: Option<String>,
 }
 
+/// Whether an allow rule covers `spec`, under its own id or under one of
+/// the ids it replaced (`audio.*` granted `audio.extract_from_video`, now
+/// `video.extract_audio`; `dev.hash` grants `files.hash`).
 pub fn pattern_matches(pattern: &str, spec: &ToolSpec) -> bool {
+    identities(spec).any(|i| matches_as(pattern, spec, i))
+}
+
+/// The names a tool can be granted under: its own id, then each retired id
+/// it replaced that was not a narrower view of it (a grant for `system.cpu`
+/// must not open every System Info section).
+fn identities(spec: &ToolSpec) -> impl Iterator<Item = Option<&'static str>> + '_ {
+    std::iter::once(None).chain(
+        dogubako_core::aliases::retired_for(&spec.id)
+            .filter(|old| !dogubako_core::aliases::narrows(old))
+            .map(Some),
+    )
+}
+
+/// Whether `pattern` names `spec` as itself (`None`) or as retired id `old`.
+fn matches_as(pattern: &str, spec: &ToolSpec, ident: Option<&str>) -> bool {
     let p = pattern.trim();
     if p == "*" {
         return true;
     }
-    if let Some(cat) = p.strip_prefix("category:") {
-        return spec.category.id() == cat || retired_matches(p, spec, false);
+    let (id, cat) = match ident {
+        None => (spec.id.as_str(), spec.category.id()),
+        Some(old) => (old, old.split('.').next().unwrap_or("")),
+    };
+    if let Some(c) = p.strip_prefix("category:") {
+        return cat == c;
     }
     if let Some(prefix) = p.strip_suffix(".*") {
-        return spec.id.starts_with(&format!("{prefix}."))
-            || spec.category.id() == prefix
-            || retired_matches(p, spec, false);
+        return id.starts_with(&format!("{prefix}.")) || cat == prefix;
     }
-    // An allow rule naming a retired id keeps covering the tool that
-    // replaced it, unless the retired tool was a narrower view of it.
-    spec.id == p || dogubako_core::aliases::rule_covers(p, &spec.id, false)
+    id == p
 }
 
-/// Whether a wildcard or category rule covered one of the ids `spec`
-/// replaced: `audio.*` granted `audio.extract_from_video`, now
-/// `video.extract_audio`. Allow rules skip narrower retired views.
-fn retired_matches(p: &str, spec: &ToolSpec, deny: bool) -> bool {
-    dogubako_core::aliases::retired_for(&spec.id).any(|old| {
-        if !deny && dogubako_core::aliases::narrows(old) {
-            return false;
-        }
-        let cat = old.split('.').next().unwrap_or("");
-        match (p.strip_prefix("category:"), p.strip_suffix(".*")) {
-            (Some(c), _) => c == cat,
-            (_, Some(prefix)) => old.starts_with(&format!("{prefix}.")),
-            _ => false,
-        }
-    })
-}
-
-/// A deny rule naming a retired id (or a wildcard that covered one) always
-/// covers the tool that replaced it.
+/// A deny rule that covers the tool under any id it ever had, narrower
+/// retired views included, always applies.
 fn deny_matches(pattern: &str, spec: &ToolSpec) -> bool {
-    let p = pattern.trim();
-    pattern_matches(p, spec)
-        || dogubako_core::aliases::rule_covers(p, &spec.id, true)
-        || retired_matches(p, spec, true)
+    matches_as(pattern, spec, None)
+        || dogubako_core::aliases::retired_for(&spec.id)
+            .any(|old| matches_as(pattern, spec, Some(old)))
 }
 
 impl Policy {
@@ -126,7 +127,12 @@ impl Policy {
     }
 
     pub fn allows_tool(&self, spec: &ToolSpec) -> bool {
-        self.allow.iter().any(|p| pattern_matches(p, spec))
+        identities(spec).any(|i| self.allows_as(spec, i))
+    }
+
+    /// `allows_tool` under one of the tool's names (see `identities`).
+    fn allows_as(&self, spec: &ToolSpec, ident: Option<&str>) -> bool {
+        self.allow.iter().any(|p| matches_as(p, spec, ident))
             && !self.deny.iter().any(|p| deny_matches(p, spec))
     }
 
@@ -234,12 +240,16 @@ impl Principal {
         if spec.dev && !self.is_author(spec) {
             return false;
         }
-        self.policy.allows_tool(spec)
-            && self
-                .token_scope
-                .as_ref()
-                .map(|t| t.allows_tool(spec))
-                .unwrap_or(true)
+        // Account and token must grant the tool under the same name: an
+        // account allowed `audio.*` with a token scoped to `video.*` never
+        // had a retired tool both allowed.
+        identities(spec).any(|i| {
+            self.policy.allows_as(spec, i)
+                && self
+                    .token_scope
+                    .as_ref()
+                    .is_none_or(|t| t.allows_as(spec, i))
+        })
     }
 
     /// Granted capabilities, intersected with the token scope and with what
@@ -342,6 +352,34 @@ mod tests {
         assert!(deny_matches("system.cpu", &sys));
         let archive = spec("files.archive_extract", Category::Files);
         assert!(!pattern_matches("files.archive_list", &archive));
+    }
+
+    #[test]
+    fn account_and_token_must_grant_the_same_name() {
+        let video = ToolSpec::new("video.extract_audio", "Extract Audio", Category::Video);
+        let mut p = Principal {
+            user_id: "a".into(),
+            username: "bot".into(),
+            role: Role::Agent,
+            policy: Policy {
+                allow: vec!["audio.*".into()],
+                ..Default::default()
+            },
+            token_scope: Some(Policy {
+                allow: vec!["video.*".into()],
+                ..Default::default()
+            }),
+            token_id: Some("t".into()),
+            via: "token",
+            csrf: None,
+        };
+        // Neither the old audio tool nor the video tool was allowed by both.
+        assert!(!p.can_use(&video));
+        p.token_scope = Some(Policy {
+            allow: vec!["audio.extract_from_video".into()],
+            ..Default::default()
+        });
+        assert!(p.can_use(&video));
     }
 
     #[test]

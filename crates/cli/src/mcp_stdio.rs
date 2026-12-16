@@ -44,13 +44,20 @@ struct LocalBackend {
     files: Arc<Mutex<HashMap<String, (FileView, PathBuf)>>>,
 }
 
+/// Whether rule `p` names `spec`, by its own id or by a retired id it
+/// replaced (`dev.*` still covers `files.hash`). Allow rules skip narrower
+/// retired views; deny rules follow every one.
 fn matches(p: &str, spec: &ToolSpec, deny: bool) -> bool {
-    p == "*"
-        || p.strip_suffix(".*")
-            .map(|pre| spec.id.starts_with(&format!("{pre}.")))
-            .unwrap_or(false)
-        || p == spec.id
-        || dogubako_core::aliases::rule_covers(p, &spec.id, deny)
+    let names = |id: &str| {
+        p == "*"
+            || p.strip_suffix(".*")
+                .is_some_and(|pre| id.starts_with(&format!("{pre}.")))
+            || p == id
+    };
+    names(&spec.id)
+        || dogubako_core::aliases::retired_for(&spec.id)
+            .filter(|old| deny || !dogubako_core::aliases::narrows(old))
+            .any(names)
 }
 
 impl LocalBackend {
