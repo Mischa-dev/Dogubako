@@ -97,7 +97,7 @@ fn matches_as(pattern: &str, spec: &ToolSpec, ident: Option<&str>) -> bool {
     if let Some(prefix) = p.strip_suffix(".*") {
         return id.starts_with(&format!("{prefix}.")) || cat == prefix;
     }
-    id == p
+    id == p || ident.is_some_and(|old| dogubako_core::aliases::mcp_name(old) == p)
 }
 
 /// A deny rule that covers the tool under any id it ever had, narrower
@@ -242,14 +242,15 @@ impl Principal {
         }
         // Account and token must grant the tool under the same name: an
         // account allowed `audio.*` with a token scoped to `video.*` never
-        // had a retired tool both allowed.
-        identities(spec).any(|i| {
-            self.policy.allows_as(spec, i)
-                && self
-                    .token_scope
-                    .as_ref()
-                    .is_none_or(|t| t.allows_as(spec, i))
-        })
+        // had a retired tool both allowed. A token that names this tool by
+        // its exact id selected it, so any grant the account has will do.
+        let Some(t) = self.token_scope.as_ref() else {
+            return self.policy.allows_tool(spec);
+        };
+        let selected = t.allow.iter().any(|p| p.trim() == spec.id)
+            && !t.deny.iter().any(|p| deny_matches(p, spec));
+        (selected && self.policy.allows_tool(spec))
+            || identities(spec).any(|i| self.policy.allows_as(spec, i) && t.allows_as(spec, i))
     }
 
     /// Granted capabilities, intersected with the token scope and with what
@@ -343,6 +344,7 @@ mod tests {
         assert!(pattern_matches("dev.*", &hash));
         assert!(pattern_matches("category:dev", &hash));
         assert!(deny_matches("dev.*", &hash));
+        assert!(deny_matches("dev_hash", &hash));
         let video = spec("video.extract_audio", Category::Video);
         assert!(pattern_matches("audio.*", &video));
         assert!(!pattern_matches("text.*", &hash));
@@ -375,6 +377,12 @@ mod tests {
         };
         // Neither the old audio tool nor the video tool was allowed by both.
         assert!(!p.can_use(&video));
+        // A token made for the tool by its current id works.
+        p.token_scope = Some(Policy {
+            allow: vec!["video.extract_audio".into()],
+            ..Default::default()
+        });
+        assert!(p.can_use(&video));
         p.token_scope = Some(Policy {
             allow: vec!["audio.extract_from_video".into()],
             ..Default::default()

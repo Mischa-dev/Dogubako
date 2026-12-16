@@ -57,7 +57,7 @@ fn matches(p: &str, spec: &ToolSpec, deny: bool) -> bool {
     names(&spec.id)
         || dogubako_core::aliases::retired_for(&spec.id)
             .filter(|old| deny || !dogubako_core::aliases::narrows(old))
-            .any(names)
+            .any(|old| names(old) || dogubako_core::aliases::mcp_name(old) == p)
 }
 
 impl LocalBackend {

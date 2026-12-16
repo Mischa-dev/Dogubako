@@ -311,7 +311,8 @@ pub fn narrows(old: &str) -> bool {
     old.starts_with("system.") || old == "files.archive_list"
 }
 
-fn mcp_name(id: &str) -> String {
+/// A tool id as an MCP tool name (`dev.hash` -> `dev_hash`).
+pub fn mcp_name(id: &str) -> String {
     id.replace(['.', '-'], "_")
 }
 
