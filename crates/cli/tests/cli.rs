@@ -69,6 +69,16 @@ fn retired_hash_command_still_hashes_text() {
         .assert()
         .success()
         .stdout(sha);
+    // A file replaces the text: stdin is left alone, even if it is not UTF-8.
+    let f = h.path().join("abc.txt");
+    std::fs::write(&f, "abc").unwrap();
+    cmd(&h)
+        .args(["dev", "hash", "--file", f.to_str().unwrap()])
+        .args(["--algorithms", "sha256"])
+        .write_stdin(vec![0xff, 0xfe, 0x00])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains(sha.trim()));
 }
 
 #[test]

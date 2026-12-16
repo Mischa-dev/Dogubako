@@ -271,6 +271,12 @@ pub fn old_params(old: &str) -> &'static [&'static str] {
     }
 }
 
+/// A retired option that, when given, replaced the retired tool's primary
+/// input: `dev hash --file x` hashed the file and never read stdin.
+pub fn supersedes_primary(old: &str, name: &str) -> bool {
+    matches!((old, name), ("dev.hash", "file"))
+}
+
 /// The parameter a retired tool took as its positional argument (and from
 /// stdin) on the command line, where the new tool's primary one differs:
 /// `dogubako dev hash abc` hashes the text "abc", not a file named abc.

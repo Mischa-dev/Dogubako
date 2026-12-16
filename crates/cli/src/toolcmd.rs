@@ -251,7 +251,8 @@ pub async fn run_generated(engine: Engine, id: &str, m: &ArgMatches, out: &Out) 
     let old_given = alias
         && dogubako_core::aliases::old_params(id).iter().any(|n| {
             m.get_one::<String>(n).is_some()
-                && dogubako_core::aliases::renamed_to(id, n).as_deref() == primary
+                && (dogubako_core::aliases::renamed_to(id, n).as_deref() == primary
+                    || dogubako_core::aliases::supersedes_primary(id, n))
         });
     let mut params = match collect_params(&cli_spec, m, !old_given) {
         Ok(p) => p,
