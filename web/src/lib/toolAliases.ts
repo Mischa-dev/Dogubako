@@ -38,5 +38,17 @@ export function migrateParams(id: string, params: Record<string, unknown>): Reco
     if ('size' in params) { out.width = params.size; out.height = params.size; delete out.size; }
     if ('square' in params) { out.fit = params.square ? 'cover' : 'contain'; delete out.square; }
   }
+  // Hash: one file won over the text, sha3_256 became sha3-256, HEX upper hex.
+  if (id === 'dev.hash') {
+    const f = params.file;
+    if (f != null && f !== '' && !(Array.isArray(f) && f.length === 0)) {
+      out.input = Array.isArray(f) ? f : [f];
+      delete out.text;
+    } else delete out.input;
+    const sha3 = (s: string) => (s.trim().startsWith('sha3_') ? s.trim().replaceAll('_', '-') : s.trim());
+    if (Array.isArray(out.algorithms)) out.algorithms = out.algorithms.map((a) => (typeof a === 'string' ? sha3(a) : a));
+    else if (typeof out.algorithms === 'string') out.algorithms = out.algorithms.split(',').map(sha3).join(',');
+    if (out.encoding === 'HEX') { out.encoding = 'hex'; out.uppercase = true; }
+  }
   return out;
 }

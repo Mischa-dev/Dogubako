@@ -248,6 +248,7 @@ impl McpBackend for LocalBackend {
         let files = self.files.clone();
         let allow = self.allow.clone();
         let deny = self.deny.clone();
+        let requested = tool_id.to_string();
         let tx2 = tx.clone();
         tokio::spawn(async move {
             let txp = tx2.clone();
@@ -270,7 +271,13 @@ impl McpBackend for LocalBackend {
                 files: files.clone(),
             };
             let authorize = move |s: &ToolSpec| {
-                allow.iter().any(|p| matches(p, s, false))
+                let granted = |s: &ToolSpec| allow.iter().any(|p| matches(p, s, false));
+                (granted(s)
+                    || dogubako_core::aliases::narrow_grant(&requested, &s.id).is_some_and(|old| {
+                        let mut narrow = s.clone();
+                        narrow.id = old.to_string();
+                        granted(&narrow)
+                    }))
                     && !deny.iter().any(|p| matches(p, s, true))
             };
             let res = engine

@@ -905,16 +905,7 @@ impl McpServer {
                     .and_then(|v| v.as_object())
                     .cloned()
                     .unwrap_or_default();
-                // A narrower retired id (system.cpu) may be granted on its own
-                // while its replacement is not listed: the backend decides.
-                let alias = dogubako_core::aliases::lookup(&id);
-                let run_id = match self.find(&id) {
-                    Ok(info) => alias.map_or(info.spec.id, |a| a.old.to_string()),
-                    Err(_) if alias.is_some_and(|a| dogubako_core::aliases::narrows(a.old)) => {
-                        alias.unwrap().old.to_string()
-                    }
-                    Err(e) => return Err(e),
-                };
+                let run_id = self.run_id(&id)?;
                 let mut tool_args = tool_args;
                 dogubako_core::aliases::apply(&id, &mut tool_args);
                 let job = self
@@ -1005,15 +996,29 @@ impl McpServer {
             other => {
                 // Direct invocation by MCP name. Works in compact mode too:
                 // listing is about context size, not authorization.
-                let info = self.find(other)?;
+                let run_id = self.run_id(other)?;
                 let mut args = args;
                 dogubako_core::aliases::apply(other, &mut args);
                 let job = self
                     .backend
-                    .run_tool(&info.spec.id, args, progress, self.backend.default_wait())
+                    .run_tool(&run_id, args, progress, self.backend.default_wait())
                     .await?;
                 Ok(job_result(&job))
             }
+        }
+    }
+
+    /// The tool id to run for a name a client called. A retired id travels
+    /// on, so the backend can honour a grant for it alone: a narrower retired
+    /// id (system.cpu) may be granted while its replacement is not listed.
+    fn run_id(&self, name: &str) -> Result<String, ToolError> {
+        let alias = dogubako_core::aliases::lookup(name);
+        match self.find(name) {
+            Ok(info) => Ok(alias.map_or(info.spec.id, |a| a.old.to_string())),
+            Err(e) => match alias {
+                Some(a) if dogubako_core::aliases::narrows(a.old) => Ok(a.old.to_string()),
+                _ => Err(e),
+            },
         }
     }
 

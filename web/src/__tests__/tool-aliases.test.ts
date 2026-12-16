@@ -20,5 +20,9 @@ describe('retired tool ids', () => {
     expect(migrateParams('image.resize', { width: 5 })).toEqual({ width: 5 });
     expect(migrateParams('text.word_frequency', { top: 0 })).toMatchObject({ top: 1_000_000 });
     expect(migrateParams('image.thumbnail', { size: 512, square: true })).toMatchObject({ width: 512, height: 512, fit: 'cover' });
+    expect(migrateParams('dev.hash', { file: '/a.txt', text: 'x', algorithms: ['sha3_256'], encoding: 'HEX' }))
+      .toEqual({ input: ['/a.txt'], algorithms: ['sha3-256'], encoding: 'hex', uppercase: true });
+    expect(migrateParams('dev.hash', { file: '', text: 'x', algorithms: 'md5,sha3_512' }))
+      .toEqual({ text: 'x', algorithms: 'md5,sha3-512' });
   });
 });
