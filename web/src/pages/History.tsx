@@ -1,3 +1,4 @@
+import { currentToolId } from '../lib/toolAliases';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { History as HistoryIcon, RefreshCw, Trash2, RotateCcw, CircleCheck, CircleX, Ban, Loader, Search, ChevronRight } from 'lucide-react';
 import type { JobView } from '../lib/types';
@@ -71,7 +72,7 @@ export default function HistoryPage() {
       {filtered.length > 0 && (
         <ul className="history-list">
           {filtered.map((j) => {
-            const t = toolMap.get(j.tool_id);
+            const t = toolMap.get(currentToolId(j.tool_id));
             const Icon = STATUS_ICON[j.status] ?? Loader;
             const CatIcon = categoryIcon(t?.category ?? '');
             const isOpen = open === j.id;
@@ -94,7 +95,7 @@ export default function HistoryPage() {
                     </span>
                   </button>
                   <span className="history-actions">
-                    {t && <IconButton icon={RotateCcw} label="Open with same settings" onClick={() => navigate(`${href.tool(j.tool_id)}?job=${encodeURIComponent(j.id)}`)} />}
+                    {t && <IconButton icon={RotateCcw} label="Open with same settings" onClick={() => navigate(`${href.tool(t.id)}?job=${encodeURIComponent(j.id)}`)} />}
                     {j.status !== 'running' && j.status !== 'queued' && <IconButton icon={Trash2} label="Delete run" onClick={() => void remove(j)} />}
                   </span>
                 </div>

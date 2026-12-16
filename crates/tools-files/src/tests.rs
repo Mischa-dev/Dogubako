@@ -1476,6 +1476,14 @@ async fn retired_file_tools_keep_their_contracts() {
         .unwrap();
     let names: Vec<_> = out.artifacts.iter().map(|a| a.name.clone()).collect();
     assert_eq!(names, ["t.tar", "u.tar"]);
+    // Shorthand tarball names come back as .tar, ready to extract.
+    let txz = h.path("v.tgz");
+    std::fs::copy(&tar, &txz).unwrap();
+    let out = h
+        .run("files.decompress", json!({"input": [s(&txz)]}))
+        .await
+        .unwrap();
+    assert_eq!(out.artifacts[0].name, "v.tar");
     let out = h
         .run(
             "files.decompress",

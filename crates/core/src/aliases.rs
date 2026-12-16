@@ -344,9 +344,34 @@ pub fn mapping() -> Map<String, Value> {
             (a.rewrite)(&mut preset);
             // Not a setting: an empty form must stay empty.
             preset.retain(|_, v| v != NO_CHECKSUMS);
+            // Old option names the new tool calls differently, found by
+            // passing a marker through the rewrite (saved runs reopen with
+            // their values).
+            let mut rename = Map::new();
+            for name in old_params(a.old) {
+                let marker = Value::String(format!("\u{0}{name}"));
+                let mut p = Map::new();
+                p.insert(name.to_string(), marker.clone());
+                (a.rewrite)(&mut p);
+                // Only a one-to-one rename (a value spread over several options, like
+                // a thumbnail's size, is left to the preset).
+                let to: Vec<&String> = p
+                    .iter()
+                    .filter(|(k, v)| {
+                        *k != name
+                            && (**v == marker
+                                || v.as_array()
+                                    .is_some_and(|a| a == std::slice::from_ref(&marker)))
+                    })
+                    .map(|(k, _)| k)
+                    .collect();
+                if let [to] = to[..] {
+                    rename.insert(name.to_string(), Value::String(to.clone()));
+                }
+            }
             (
                 a.old.to_string(),
-                serde_json::json!({"id": a.new, "preset": preset}),
+                serde_json::json!({"id": a.new, "preset": preset, "rename": rename}),
             )
         })
         .collect()

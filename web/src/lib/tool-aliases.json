@@ -1,40 +1,50 @@
 {
   "audio.extract_from_video": {
     "id": "video.extract_audio",
-    "preset": {}
+    "preset": {},
+    "rename": {}
   },
   "dev.qr_read": {
     "id": "dev.barcode_read",
-    "preset": {}
+    "preset": {},
+    "rename": {}
   },
   "design.qr_style": {
     "id": "dev.qr_generate",
     "preset": {
       "module_style": "rounded",
       "eye_style": "rounded"
-    }
+    },
+    "rename": {}
   },
   "text.markdown_preview": {
     "id": "text.markdown_to_html",
-    "preset": {}
+    "preset": {},
+    "rename": {}
   },
   "text.regex_replace": {
     "id": "text.replace",
     "preset": {
       "regex": true
+    },
+    "rename": {
+      "pattern": "find",
+      "replacement": "replace"
     }
   },
   "image.dominant_colors": {
     "id": "design.palette_extract",
     "preset": {
       "count": 5
-    }
+    },
+    "rename": {}
   },
   "design.image_dimensions": {
     "id": "image.info",
     "preset": {
       "fast": true
-    }
+    },
+    "rename": {}
   },
   "dev.hash": {
     "id": "files.hash",
@@ -45,11 +55,15 @@
         "sha256",
         "sha512"
       ]
+    },
+    "rename": {
+      "file": "input"
     }
   },
   "files.checksum_verify": {
     "id": "files.hash",
-    "preset": {}
+    "preset": {},
+    "rename": {}
   },
   "text.word_frequency": {
     "id": "text.count",
@@ -57,16 +71,21 @@
       "top": 50,
       "ignore_stopwords": false,
       "output": "csv"
-    }
+    },
+    "rename": {}
   },
   "dev.string_inspect": {
     "id": "text.unicode_inspect",
-    "preset": {}
+    "preset": {},
+    "rename": {}
   },
   "network.reverse_dns": {
     "id": "network.dns_lookup",
     "preset": {
       "reverse": true
+    },
+    "rename": {
+      "ips": "name"
     }
   },
   "image.thumbnail": {
@@ -79,78 +98,91 @@
       "filter": "bilinear",
       "format": "jpg",
       "quality": 80
-    }
+    },
+    "rename": {}
   },
   "files.archive_list": {
     "id": "files.archive_extract",
     "preset": {
       "list_only": true
-    }
+    },
+    "rename": {}
   },
   "files.decompress": {
     "id": "files.archive_extract",
     "preset": {
       "decompress_only": true
-    }
+    },
+    "rename": {}
   },
   "files.compress": {
     "id": "files.archive_create",
     "preset": {
       "format": "gzip"
-    }
+    },
+    "rename": {}
   },
   "system.cpu": {
     "id": "system.overview",
     "preset": {
       "section": "cpu"
-    }
+    },
+    "rename": {}
   },
   "system.memory": {
     "id": "system.overview",
     "preset": {
       "section": "memory"
-    }
+    },
+    "rename": {}
   },
   "system.disks": {
     "id": "system.overview",
     "preset": {
       "section": "disks"
-    }
+    },
+    "rename": {}
   },
   "system.hardware": {
     "id": "system.overview",
     "preset": {
       "section": "hardware"
-    }
+    },
+    "rename": {}
   },
   "system.os": {
     "id": "system.overview",
     "preset": {
       "section": "os"
-    }
+    },
+    "rename": {}
   },
   "system.network_interfaces": {
     "id": "system.overview",
     "preset": {
       "section": "network_interfaces"
-    }
+    },
+    "rename": {}
   },
   "system.uptime": {
     "id": "system.overview",
     "preset": {
       "section": "uptime"
-    }
+    },
+    "rename": {}
   },
   "system.temperatures": {
     "id": "system.overview",
     "preset": {
       "section": "temperatures"
-    }
+    },
+    "rename": {}
   },
   "system.battery": {
     "id": "system.overview",
     "preset": {
       "section": "battery"
-    }
+    },
+    "rename": {}
   }
 }

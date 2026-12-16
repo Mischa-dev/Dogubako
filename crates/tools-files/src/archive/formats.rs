@@ -371,8 +371,18 @@ pub fn single_name(archive_name: &str, c: Comp) -> String {
             return archive_name[..archive_name.len() - e.len()].to_string();
         }
     }
-    if lower.ends_with(".tgz") {
-        return format!("{}.tar", &archive_name[..archive_name.len() - 4]);
+    // Shorthand tarball names (.tgz, .tbz2, .txz, .tzst) become .tar.
+    let tars: &[&str] = match c {
+        Comp::Gzip => &[".tgz", ".taz"],
+        Comp::Bzip2 => &[".tbz2", ".tbz", ".tb2"],
+        Comp::Xz => &[".txz", ".tlz"],
+        Comp::Zstd => &[".tzst", ".tzs"],
+        Comp::None => &[],
+    };
+    for e in tars {
+        if lower.ends_with(e) && lower.len() > e.len() {
+            return format!("{}.tar", &archive_name[..archive_name.len() - e.len()]);
+        }
     }
     format!("{archive_name}.out")
 }

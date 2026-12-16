@@ -6,7 +6,7 @@ import aliases from './tool-aliases.json';
  * step). Old favorites, recents and links keep working through it: a link to
  * `system.cpu` opens System Info on its CPU section.
  */
-export interface RetiredTool { id: string; preset: Record<string, unknown> }
+export interface RetiredTool { id: string; preset: Record<string, unknown>; rename: Record<string, string> }
 const ALIASES: Record<string, RetiredTool> = aliases;
 
 /** The replacement of a retired tool id, or undefined for a current id. */
@@ -22,4 +22,14 @@ export function currentToolId(id: string): string {
 /** Ids mapped to current ones, without duplicates, order kept. */
 export function migrateToolIds(ids: string[]): string[] {
   return [...new Set(ids.map(currentToolId))];
+}
+
+/** A saved run's parameters for a retired id, as the replacement names them:
+ *  the old tool's settings first, then the run's own values, renamed. */
+export function migrateParams(id: string, params: Record<string, unknown>): Record<string, unknown> {
+  const r = retiredTool(id);
+  if (!r) return params;
+  const out: Record<string, unknown> = { ...r.preset };
+  for (const [k, v] of Object.entries(params)) out[r.rename[k] ?? k] = v;
+  return out;
 }
