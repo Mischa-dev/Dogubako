@@ -17,13 +17,6 @@ All notable changes to Dogubako are recorded here. The format follows
   test files the text matches Pandoc's reader, and a 97,000-word document
   reads in 0.12 s instead of 3 s.
 
-### Fixed
-
-- **Deeply nested Markdown or HTML can no longer crash Dogubako.** Thousands
-  of nested quotes, lists or elements used to overflow a worker's stack and
-  abort the whole process; the readers now flatten anything nested more than
-  64 levels deep, and Word files nested beyond any real document are refused.
-
 - **Convert Markup Documents runs on Dogubako's own converter** for Markdown,
   HTML, CSV and notebook input into 14 text formats (HTML, Markdown, GFM,
   CommonMark, plain text, reStructuredText, LaTeX, Org, AsciiDoc, MediaWiki,
@@ -203,6 +196,11 @@ All notable changes to Dogubako are recorded here. The format follows
   another (0.43 s → 0.19 s here). They run the same probes as before.
 
 ### Fixed
+
+- **Deeply nested Markdown or HTML can no longer crash Dogubako.** Thousands
+  of nested quotes, lists or elements used to overflow a worker's stack and
+  abort the whole process; the readers now flatten anything nested more than
+  64 levels deep, and Word files nested beyond any real document are refused.
 
 - A page placed twice (Reorder with a repeated page, Merge with repeated
   ranges) gets its own copy of its form fields, named apart from the
