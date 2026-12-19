@@ -16,9 +16,16 @@ All notable changes to Dogubako are recorded here. The format follows
   smaller (7.3 MB instead of 21 MB for that reversal), because only what the
   chosen pages use is copied and objects are packed into compressed streams.
   Outlines, page labels, forms, tags and document info are kept as before;
-  merged copies of the same form keep separate fields. Encrypted files still
-  go to qpdf until Dogubako's own encryption support lands, and for one release
-  `DOGUBAKO_PDF_ENGINE=qpdf` switches all six tools back to qpdf.
+  merged copies of the same form keep separate fields. Files that open
+  without a password but restrict printing or editing keep those restrictions,
+  as before. For one release `DOGUBAKO_PDF_ENGINE=qpdf` switches all six tools
+  back to qpdf.
+
+- **Protect PDF and Remove PDF Password run on Dogubako's own code** instead of
+  qpdf, in the browser too. Protection is AES-256 (PDF 2.0) with the same
+  permission choices; unlocking opens AES and older RC4 files with either
+  password and still refuses a wrong one. `DOGUBAKO_PDF_ENGINE=qpdf` switches
+  them back for one release.
 
 - **PDF to Images renders pages with Dogubako's own code** instead of
   Poppler, on the desktop, the server, the CLI and in the browser. It needs no

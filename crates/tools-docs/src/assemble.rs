@@ -6,8 +6,9 @@
 //! References to dropped pages, e.g. from outlines or links, become null, the
 //! same as qpdf leaves them.
 
-use crate::common::{deref, deref_dict, load_pdf};
+use crate::common::{deref, deref_dict, load_pdf_keeping_encryption};
 use dogubako_core::prelude::*;
+use lopdf::EncryptionState;
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -19,16 +20,23 @@ const INHERITABLE: [&[u8]; 4] = [b"Resources", b"MediaBox", b"CropBox", b"Rotate
 pub struct Source {
     pub doc: Document,
     pub pages: Vec<ObjectId>,
+    /// Encryption of a file that opens without a password (permission
+    /// restrictions only); kept when the output keeps the document.
+    pub encryption: Option<EncryptionState>,
 }
 
 impl Source {
     pub fn open(path: &Path, param: &str) -> ToolResult<Source> {
-        let doc = load_pdf(path, param)?;
+        let (doc, encryption) = load_pdf_keeping_encryption(path, param)?;
         let pages: Vec<ObjectId> = doc.get_pages().into_values().collect();
         if pages.is_empty() {
             return Err(ToolError::invalid(param, "the PDF has no readable pages"));
         }
-        Ok(Source { doc, pages })
+        Ok(Source {
+            doc,
+            pages,
+            encryption,
+        })
     }
 
     pub fn count(&self) -> u32 {
@@ -241,6 +249,10 @@ pub fn assemble(sources: &[&Source], picks: &[Pick], keep: Keep) -> ToolResult<D
             if let Ok(info) = src.doc.trailer.get(b"Info") {
                 let info = c.copy(&mut out, info);
                 out.trailer.set("Info", info);
+            }
+            // Older security handlers derive the key from the file ID.
+            if let Ok(id) = src.doc.trailer.get(b"ID") {
+                out.trailer.set("ID", id.clone());
             }
             cat.set("Type", Object::Name(b"Catalog".to_vec()));
             cat
@@ -660,14 +672,67 @@ fn renumber<K: Ord>(doc: &mut Document, key: impl Fn(ObjectId) -> K) {
     doc.max_id = ids.len() as u32;
 }
 
-/// Write a document compactly (object and cross-reference streams).
-pub fn save(doc: &mut Document, path: &Path) -> ToolResult<()> {
+/// Write a document compactly (object and cross-reference streams),
+/// encrypting it with `encryption` when given.
+pub fn save(
+    doc: &mut Document,
+    path: &Path,
+    encryption: Option<&EncryptionState>,
+) -> ToolResult<()> {
     doc.compress();
+    if let Some(state) = encryption {
+        ensure_id(doc);
+        doc.encrypt(state).ctx("encrypting PDF")?;
+        complete_encrypt_dict(doc);
+    }
     let mut buf = Vec::new();
     doc.save_modern(&mut buf).ctx("writing PDF")?;
     compress_xref_stream(&mut buf);
     std::fs::write(path, buf)?;
     Ok(())
+}
+
+/// lopdf leaves out the key lengths of AES encryption dictionaries, which
+/// are optional but expected: qpdf 12 warns about each such file. Add them the
+/// way qpdf and Acrobat write them.
+fn complete_encrypt_dict(doc: &mut Document) {
+    let Ok(id) = doc.trailer.get(b"Encrypt").and_then(Object::as_reference) else {
+        return;
+    };
+    let Ok(Object::Dictionary(enc)) = doc.get_object_mut(id) else {
+        return;
+    };
+    let bits = match enc.get(b"V").and_then(Object::as_i64) {
+        Ok(5) => 256,
+        Ok(4) => 128,
+        _ => return,
+    };
+    if !enc.has(b"Length") {
+        enc.set("Length", Object::Integer(bits));
+    }
+    if let Ok(Object::Dictionary(cf)) = enc.get_mut(b"CF") {
+        for (_, filter) in cf.iter_mut() {
+            if let Object::Dictionary(f) = filter {
+                if !f.has(b"Length") {
+                    f.set("Length", Object::Integer(bits / 8));
+                }
+                if !f.has(b"AuthEvent") {
+                    f.set("AuthEvent", Object::Name(b"DocOpen".to_vec()));
+                }
+            }
+        }
+    }
+}
+
+/// Give the document a file ID if it has none (required with encryption).
+pub fn ensure_id(doc: &mut Document) {
+    if doc.trailer.has(b"ID") {
+        return;
+    }
+    let mut id = [0u8; 16];
+    rand::fill(&mut id);
+    let s = Object::String(id.to_vec(), lopdf::StringFormat::Hexadecimal);
+    doc.trailer.set("ID", Object::Array(vec![s.clone(), s]));
 }
 
 /// lopdf writes its cross-reference stream uncompressed (7 bytes per object,

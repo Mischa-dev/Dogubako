@@ -81,43 +81,6 @@ function batch(suffix: string, options: (p: Params) => string[]): BrowserHandler
   });
 }
 
-function password(p: Params, field: string, required: boolean): string {
-  const value = String(p[field] ?? '');
-  if (required && !value) invalid(field, 'Enter a password');
-  if (/[\r\n\0]/.test(value)) invalid(field, 'Passwords cannot contain line breaks or NUL');
-  return value;
-}
-
-function crypt(protect: boolean): BrowserHandler {
-  return handler(async (run, files, p) => {
-    const job: Record<string, unknown> = { inputFile: INPUT, outputFile: OUTPUT };
-    let data;
-    if (protect) {
-      const owner = password(p, 'owner_password', true);
-      const user = password(p, 'user_password', false);
-      if (owner === user) invalid('owner_password', 'Must differ from the open password');
-      const allow = Array.isArray(p.allow) ? p.allow.map(String) : ['print', 'copy'];
-      const yn = (action: string) => allow.includes(action) ? 'y' : 'n';
-      job.encrypt = { userPassword: user, ownerPassword: owner, '256bit': {
-        print: allow.includes('print') ? 'full' : 'none', modifyOther: yn('modify'), extract: yn('copy'),
-        annotate: yn('annotate'), form: yn('forms'), assemble: yn('assemble'),
-      } };
-      data = { encryption: 'AES-256', open_password: !!user, allowed: allow };
-    } else {
-      job.password = password(p, 'password', true);
-      job.decrypt = '';
-    }
-    const artifacts = [];
-    for (const file of files) {
-      const bytes = await run.write(['--job-json-file=job.json'], {
-        [INPUT]: file, 'job.json': new TextEncoder().encode(JSON.stringify(job)),
-      }, protect ? 'input' : 'password');
-      artifacts.push(artifact(pdfName(file, protect ? 'protected' : 'unlocked'), bytes));
-    }
-    return { artifacts, data };
-  });
-}
-
 const compress: Operation = async (run, files, p) => {
   if ((p.preset ?? 'lossless') !== 'lossless' || p.grayscale) {
     invalid('preset', 'Browser compression supports the lossless preset in the original colors');
@@ -229,5 +192,5 @@ export const documentsHandlers: BrowserHandlers = {
   }),
   'pdf.repair': batch('repaired', () => ['--object-streams=preserve']),
   'pdf.linearize': batch('web', () => ['--linearize']),
-  'pdf.ocr': handler(ocr), 'pdf.protect': crypt(true), 'pdf.unlock': crypt(false), 'pdf.compress': handler(compress),
+  'pdf.ocr': handler(ocr), 'pdf.compress': handler(compress),
 };

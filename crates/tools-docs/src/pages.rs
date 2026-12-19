@@ -2,8 +2,8 @@
 //!
 //! They run on our own code ([`crate::assemble`]) everywhere, the browser
 //! included. On the desktop and server, `DOGUBAKO_PDF_ENGINE=qpdf` brings back
-//! qpdf for one release, and encrypted files still go to qpdf (when it is
-//! installed) until our own encryption support lands.
+//! qpdf for one release. Files that open without a password but carry
+//! permission restrictions keep their encryption, as with qpdf.
 
 use crate::assemble::{assemble, save, Keep, Pick, Source};
 use crate::common::*;
@@ -37,32 +37,7 @@ pub(crate) fn prefix_err(e: ToolError, name: &str) -> ToolError {
     }
 }
 
-/// qpdf does the job when asked for (`DOGUBAKO_PDF_ENGINE=qpdf`), or when an
-/// input is encrypted, which our code does not open yet. Never in the browser.
-#[cfg(not(target_os = "wasi"))]
-fn qpdf_asked(ctx: &ToolContext) -> bool {
-    ctx.command("qpdf").is_ok()
-        && std::env::var("DOGUBAKO_PDF_ENGINE").is_ok_and(|v| v.eq_ignore_ascii_case("qpdf"))
-}
-
-/// Run `builtin` off the async runtime, or the qpdf version when needed.
-macro_rules! dispatch {
-    ($ctx:ident, $p:ident, $builtin:ident, $qpdf:ident) => {{
-        #[cfg(not(target_os = "wasi"))]
-        if qpdf_asked(&$ctx) {
-            return qpdf_impl::$qpdf(&$ctx, &$p).await;
-        }
-        let (c, params) = ($ctx.clone(), $p.clone());
-        let res = $ctx.blocking(move || $builtin(&c, &params)).await;
-        #[cfg(not(target_os = "wasi"))]
-        if let Err(e) = &res {
-            if is_encrypted_error(e) && $ctx.command("qpdf").is_ok() {
-                return qpdf_impl::$qpdf(&$ctx, &$p).await;
-            }
-        }
-        res
-    }};
-}
+use crate::engine::dispatch;
 
 fn open(f: &InputFile) -> ToolResult<Source> {
     Source::open(&f.path, "input").map_err(|e| prefix_err(e, &f.name))
@@ -72,7 +47,8 @@ fn open(f: &InputFile) -> ToolResult<Source> {
 fn write_pages(src: &Source, pages: &[u32], keep: Keep, out: &std::path::Path) -> ToolResult<()> {
     let picks: Vec<Pick> = pages.iter().map(|&p| (0, (p - 1) as usize)).collect();
     let mut doc = assemble(&[src], &picks, keep)?;
-    save(&mut doc, out)
+    let enc = src.encryption.as_ref().filter(|_| keep == Keep::Document);
+    save(&mut doc, out, enc)
 }
 
 fn merge() -> Arc<dyn Tool> {
@@ -92,7 +68,7 @@ fn merge() -> Arc<dyn Tool> {
         .progress()
         .timeout(1800);
     async_tool(spec, |ctx, p| async move {
-        dispatch!(ctx, p, merge_builtin, merge)
+        dispatch!(ctx, p, merge_builtin, qpdf_impl::merge)
     })
 }
 
@@ -151,7 +127,7 @@ fn merge_builtin(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
     let refs: Vec<&Source> = sources.iter().collect();
     let mut doc = assemble(&refs, &picks, Keep::Pages)?;
     drop(sources);
-    save(&mut doc, &out)?;
+    save(&mut doc, &out, None)?;
     Ok(ToolOutput::files(vec![ctx.artifact(&out)?])
         .with_data(json!({"files": files.len(), "pages": picks.len()})))
 }
@@ -174,7 +150,7 @@ fn split() -> Arc<dyn Tool> {
         .progress()
         .timeout(1800);
     async_tool(spec, |ctx, p| async move {
-        dispatch!(ctx, p, split_builtin, split)
+        dispatch!(ctx, p, split_builtin, qpdf_impl::split)
     })
 }
 
@@ -256,7 +232,7 @@ fn extract_pages() -> Arc<dyn Tool> {
         .output(OutputKind::Files)
         .timeout(900);
     async_tool(spec, |ctx, p| async move {
-        dispatch!(ctx, p, extract_builtin, extract_pages)
+        dispatch!(ctx, p, extract_builtin, qpdf_impl::extract_pages)
     })
 }
 
@@ -282,7 +258,7 @@ fn reorder() -> Arc<dyn Tool> {
         .output(OutputKind::Files)
         .timeout(900);
     async_tool(spec, |ctx, p| async move {
-        dispatch!(ctx, p, reorder_builtin, reorder)
+        dispatch!(ctx, p, reorder_builtin, qpdf_impl::reorder)
     })
 }
 
@@ -349,7 +325,7 @@ fn rotate() -> Arc<dyn Tool> {
         .progress()
         .timeout(1800);
     async_tool(spec, |ctx, p| async move {
-        dispatch!(ctx, p, rotate_builtin, rotate)
+        dispatch!(ctx, p, rotate_builtin, qpdf_impl::rotate)
     })
 }
 
@@ -365,7 +341,8 @@ fn rotate_builtin(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
     for (i, f) in files.iter().enumerate() {
         ctx.check_cancelled()?;
         progress_files(ctx, i, files.len(), &f.name);
-        let mut doc = load_pdf(&f.path, "input").map_err(|e| prefix_err(e, &f.name))?;
+        let (mut doc, enc) =
+            load_pdf_keeping_encryption(&f.path, "input").map_err(|e| prefix_err(e, &f.name))?;
         let pages: Vec<lopdf::ObjectId> = doc.get_pages().into_values().collect();
         let n = pages.len() as u32;
         let sel =
@@ -390,7 +367,7 @@ fn rotate_builtin(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
                 .set("Rotate", lopdf::Object::Integer(new));
         }
         let out = ctx.output_path(&pdf_name(f, "rotated"));
-        save(&mut doc, &out)?;
+        save(&mut doc, &out, enc.as_ref())?;
         arts.push(ctx.artifact(&out)?);
     }
     Ok(ToolOutput::files(arts))
@@ -411,7 +388,7 @@ fn delete_pages() -> Arc<dyn Tool> {
         .output(OutputKind::Files)
         .timeout(900);
     async_tool(spec, |ctx, p| async move {
-        dispatch!(ctx, p, delete_builtin, delete_pages)
+        dispatch!(ctx, p, delete_builtin, qpdf_impl::delete_pages)
     })
 }
 

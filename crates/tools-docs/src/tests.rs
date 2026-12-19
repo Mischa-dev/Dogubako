@@ -1432,28 +1432,167 @@ async fn page_tools_keep_document_structure() {
     assert_eq!(rot, [90, 180, 90]);
 }
 
+/// Encrypt `src` into `dst` with qpdf (test fixtures only).
+fn qpdf_encrypt(src: &Path, dst: &Path, user: &str, owner: &str, extra: &[&str]) -> bool {
+    if which("qpdf").is_err() {
+        return false;
+    }
+    std::process::Command::new("qpdf")
+        .arg("--allow-weak-crypto")
+        .args(["--encrypt", user, owner])
+        .args(extra)
+        .arg("--")
+        .arg(src)
+        .arg(dst)
+        .status()
+        .unwrap()
+        .success()
+}
+
 #[tokio::test]
-async fn page_tools_open_encrypted_files_with_qpdf() {
-    let h = harness();
-    if which("qpdf").is_err() || std::env::var("DOGUBAKO_PDF_ENGINE").is_ok() {
+async fn encryption_on_our_own_code() {
+    if std::env::var("DOGUBAKO_PDF_ENGINE").is_ok() {
         return;
     }
+    let h = harness();
     let a = h.path("a.pdf");
     make_pdf(&a, 3, None);
-    let locked = h.path("locked.pdf");
-    let st = std::process::Command::new("qpdf")
-        .args(["--encrypt", "", "owner", "256", "--"])
-        .arg(&a)
-        .arg(&locked)
-        .status()
+
+    // Protect: AES-256 with the chosen permissions, readable by qpdf.
+    let out = h
+        .run("pdf.protect", json!({"input": [s(&a)], "user_password": "reader", "owner_password": "owner", "allow": ["copy", "forms"]}))
+        .await
         .unwrap();
-    assert!(st.success());
+    let locked = out.artifacts[0].path.clone();
+    if which("qpdf").is_ok() {
+        let show = std::process::Command::new("qpdf")
+            .args(["--password=reader", "--show-encryption"])
+            .arg(&locked)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&show.stdout);
+        assert!(text.contains("R = 6"), "{text}");
+        assert!(text.contains("extract for any purpose: allowed"), "{text}");
+        assert!(
+            text.contains("print high resolution: not allowed"),
+            "{text}"
+        );
+        assert!(text.contains("modify forms: allowed"), "{text}");
+        assert!(text.contains("modify other: not allowed"), "{text}");
+        let check = std::process::Command::new("qpdf")
+            .args(["--password=reader", "--check"])
+            .arg(&locked)
+            .output()
+            .unwrap();
+        assert!(
+            check.status.success(),
+            "qpdf --check: {}{}",
+            String::from_utf8_lossy(&check.stdout),
+            String::from_utf8_lossy(&check.stderr)
+        );
+    }
+    // Both passwords open it; a wrong one is refused.
+    for pw in ["reader", "owner"] {
+        let out = h
+            .run("pdf.unlock", json!({"input": [s(&locked)], "password": pw}))
+            .await
+            .unwrap();
+        let doc = Document::load(&out.artifacts[0].path).unwrap();
+        assert!(!doc.is_encrypted() && !doc.was_encrypted());
+        assert_eq!(doc.get_pages().len(), 3);
+    }
+    let err = h
+        .run(
+            "pdf.unlock",
+            json!({"input": [s(&locked)], "password": "nope"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "invalid_input");
+    assert!(err.to_string().contains("incorrect"), "{err}");
+
+    // Page tools refuse files that need a password.
+    let err = h
+        .run(
+            "pdf.extract_pages",
+            json!({"input": s(&locked), "pages": "1"}),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("pdf.unlock"), "{err}");
+
+    // Files that open without a password keep their encryption through
+    // page tools that keep the document, and lose it when merged (as qpdf).
+    let restricted = h.path("restricted.pdf");
+    if !qpdf_encrypt(&a, &restricted, "", "owner", &["256", "--print=none"]) {
+        return;
+    }
     let out = h
         .run(
             "pdf.extract_pages",
-            json!({"input": s(&locked), "pages": "2"}),
+            json!({"input": s(&restricted), "pages": "2-3"}),
         )
         .await
         .unwrap();
-    assert_eq!(pages(&out.artifacts[0].path), 1);
+    let kept = &out.artifacts[0].path;
+    let show = std::process::Command::new("qpdf")
+        .arg("--show-encryption")
+        .arg(kept)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&show.stdout);
+    assert!(
+        text.contains("print high resolution: not allowed"),
+        "{text}"
+    );
+    assert_eq!(Document::load(kept).unwrap().get_pages().len(), 2);
+    let out = h
+        .run(
+            "pdf.rotate",
+            json!({"input": [s(&restricted)], "angle": "180"}),
+        )
+        .await
+        .unwrap();
+    let show = std::process::Command::new("qpdf")
+        .arg("--show-encryption")
+        .arg(&out.artifacts[0].path)
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&show.stdout).contains("R = 6"));
+    let out = h
+        .run("pdf.merge", json!({"input": [s(&restricted), s(&a)]}))
+        .await
+        .unwrap();
+    let doc = Document::load(&out.artifacts[0].path).unwrap();
+    assert!(!doc.was_encrypted());
+    assert_eq!(doc.get_pages().len(), 6);
+    // Unlock checks the password even though the file opens without one.
+    let err = h
+        .run(
+            "pdf.unlock",
+            json!({"input": [s(&restricted)], "password": "wrong"}),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("incorrect"), "{err}");
+    let out = h
+        .run(
+            "pdf.unlock",
+            json!({"input": [s(&restricted)], "password": "owner"}),
+        )
+        .await
+        .unwrap();
+    assert!(!Document::load(&out.artifacts[0].path)
+        .unwrap()
+        .was_encrypted());
+
+    // Older RC4 encryption opens too.
+    let rc4 = h.path("rc4.pdf");
+    assert!(qpdf_encrypt(&a, &rc4, "u", "o", &["128", "--use-aes=n"]));
+    let out = h
+        .run("pdf.unlock", json!({"input": [s(&rc4)], "password": "u"}))
+        .await
+        .unwrap();
+    let text = text_of(&h, &out.artifacts[0].path);
+    assert!(text.contains("Page 2"), "{text}");
 }

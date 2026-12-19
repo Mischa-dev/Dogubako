@@ -10,6 +10,8 @@ mod common;
 mod compress;
 #[cfg(not(target_os = "wasi"))]
 mod convert;
+mod crypt;
+mod engine;
 mod forms;
 mod images;
 mod meta;
@@ -34,6 +36,7 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
     v.extend(pages::tools());
     #[cfg(not(target_os = "wasi"))]
     v.extend(structure::tools());
+    v.extend(crypt::tools());
     #[cfg(not(target_os = "wasi"))]
     v.extend(compress::tools());
     v.extend(poppler::tools());

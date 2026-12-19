@@ -1795,6 +1795,7 @@ dependencies = [
  "hayro",
  "image",
  "lopdf",
+ "rand 0.10.3",
  "regex",
  "serde",
  "serde_json",
