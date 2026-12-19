@@ -24,7 +24,7 @@ Sizes are real numbers from the current lock (macOS, Apple silicon).
 |---|---|---|---:|---:|---|
 | FFmpeg + FFprobe | bundled | 9.0.2 | | | 38 video/audio tools |
 | qpdf | bundled | 12.4.2 | | | 25 PDF tools, small |
-| Poppler (pdftoppm, pdftotext, …) | bundled | 26.10.0 | | | 15 PDF/text tools |
+| Poppler (pdftotext, pdfimages, pdfinfo, …) | bundled | 26.10.0 | | | PDF text, image extraction and info; page rendering is built in (below) |
 | ExifTool | bundled | 13.55 | | | 11 metadata tools, tiny |
 | 7-Zip | bundled | 26.05 | | | 5 archive tools, one small binary |
 | **Bundled total** | | | **36 MB** (in the DMG) | **97 MB** | |
@@ -81,6 +81,11 @@ Dependencies page shows a **Download (size)** button. Downloads are verified
 against the SHA-256 in the manifest, unpacked with path and link checks, and
 stored per version. Dependencies the manifest doesn't cover (LibreOffice,
 Piper, rembg) are still found on the system as before.
+
+PDF page rendering (`pdf.to_images`) no longer uses Poppler: it runs in
+Dogubako's own process on the pure-Rust hayro renderer.
+`DOGUBAKO_PDF_RENDERER=poppler` switches back to Poppler's `pdftoppm` for one
+release, while the built-in renderer settles.
 
 `DOGUBAKO_ENGINES=system` turns managed engines off (handy for testing a newer
 engine), `prefer` uses managed copies first and then the system for

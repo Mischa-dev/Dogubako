@@ -292,14 +292,17 @@ fn to_images() -> Arc<dyn Tool> {
             ParamSpec::boolean("transparent")
                 .label("Transparent background (PNG)")
                 .show_if("format", &["png"])
-                .needs(Requirement::program("poppler", "pdftocairo"))
                 .advanced(),
         )
-        .requires(&["qpdf", "poppler"])
+        .optional_requires(&["poppler"])
         .output(OutputKind::Files)
         .progress()
         .timeout(3600);
     async_tool(spec, |ctx, p| async move {
+        if crate::render::Renderer::current() == crate::render::Renderer::Builtin {
+            let c = ctx.clone();
+            return ctx.blocking(move || to_images_builtin(&c, &p)).await;
+        }
         const MAX_PAGES: usize = 2000;
         let files = p.files("input");
         let fmt = p.str_or("format", "png").to_string();
@@ -401,6 +404,84 @@ fn to_images() -> Arc<dyn Tool> {
         }
         Ok(ToolOutput::files(arts).with_data(json!({"images": total, "dpi": dpi, "format": fmt})))
     })
+}
+
+/// `pdf.to_images` on the built-in renderer (see `render.rs`).
+fn to_images_builtin(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
+    use crate::render::{self, Document, Encoding, Format};
+    const MAX_PAGES: usize = 2000;
+    let files = p.files("input");
+    let fmt = p.str_or("format", "png").to_string();
+    let dpi = p.int_or("dpi", 150).clamp(18, 1200) as u32;
+    let ext = match fmt.as_str() {
+        "jpeg" => "jpg",
+        "tiff" => "tif",
+        _ => "png",
+    };
+    let enc = Encoding {
+        format: Format::parse(&fmt),
+        dpi,
+        quality: p.int_or("quality", 90).clamp(1, 100) as u8,
+        grayscale: p.bool("grayscale"),
+        transparent: fmt == "png" && p.bool("transparent"),
+    };
+    let max_px = ctx.limits().max_image_pixels;
+    let mut docs = vec![];
+    let mut jobs: Vec<(usize, u32)> = vec![];
+    let mut counts = vec![];
+    let mut largest: u64 = 1;
+    for (fi, f) in files.iter().enumerate() {
+        let doc = Document::open(&f.path, &f.name)?;
+        let sizes = render::page_sizes(&doc.load()?);
+        let n = sizes.len() as u32;
+        if n == 0 {
+            return Err(ToolError::input(format!(
+                "{}: the PDF has no pages",
+                f.name
+            )));
+        }
+        let pages = page_filter(p.opt_str("pages"), n, "pages")?;
+        let sel: Vec<u32> = (1..=n).filter(|i| pages[(*i - 1) as usize]).collect();
+        for &pg in &sel {
+            let (w, h) = render::pixel_size(sizes[(pg - 1) as usize], dpi as f32);
+            let px = w as u64 * h as u64;
+            if px > max_px || w > u16::MAX as u32 || h > u16::MAX as u32 {
+                return Err(ToolError::limit(format!(
+                    "{} page {pg} would be {:.0} megapixels at {dpi} DPI; lower the DPI",
+                    f.name,
+                    px as f64 / 1e6
+                )));
+            }
+            largest = largest.max(px);
+        }
+        counts.push(sel.len());
+        jobs.extend(sel.into_iter().map(|pg| (fi, pg)));
+        docs.push(doc);
+    }
+    if jobs.len() > MAX_PAGES {
+        return Err(ToolError::limit(format!(
+            "{} pages selected; at most {MAX_PAGES} per run",
+            jobs.len()
+        )));
+    }
+    let total = jobs.len();
+    let mut arts = vec![];
+    let workers = render::workers(total, largest);
+    render::render_jobs(ctx, &docs, &jobs, &enc, workers, |k, bytes| {
+        let (fi, pg) = jobs[k];
+        let f = &files[fi];
+        let width = counts[fi].to_string().len().max(2);
+        let out = ctx.output_path(&format!(
+            "{}-p{:0width$}.{ext}",
+            f.stem(),
+            pg,
+            width = width
+        ));
+        std::fs::write(&out, bytes)?;
+        arts.push(ctx.artifact_labeled(&out, &format!("page {pg}"))?);
+        Ok(())
+    })?;
+    Ok(ToolOutput::files(arts).with_data(json!({"images": total, "dpi": dpi, "format": fmt})))
 }
 
 fn info() -> Arc<dyn Tool> {

@@ -5,8 +5,8 @@ import { dirname, join } from 'node:path';
 import { Directory, File as WasiFile, PreopenDirectory } from '@bjorn3/browser_wasi_shim';
 import { afterEach, expect, it, vi } from 'vitest';
 import { preparePoppler } from '../lib/browser/pdfExtras';
-import { refinePoppler } from '../lib/browser/pdfExtrasSpec';
 import { browserCatalog } from '../lib/browserCatalog';
+import { refine } from '../lib/browser/registry';
 import { wasmUrl, fontUrls } from 'virtual:dogubako-poppler';
 
 const root = dirname(createRequire(import.meta.url).resolve('@ai-ecoverse/wasm-poppler/package.json'));
@@ -67,9 +67,9 @@ it('extracts exact text bytes and renders a page using only the bundled Poppler 
   expect([view.getUint32(16), view.getUint32(20)]).toEqual([144, 72]);
 });
 
-it('shows the image formats compiled into this renderer', () => {
-  const tool = refinePoppler(browserCatalog(['pdf.to_images'])[0]);
+it('offers every native format and transparency now that pages render in the Rust engine', () => {
+  const tool = refine(browserCatalog(['pdf.to_images'])[0]);
   const format = tool.params.find(p => p.name === 'format');
-  expect(format?.type === 'enum' && format.options.map(o => o.value)).toEqual(['png', 'jpeg']);
-  expect(tool.params.find(p => p.name === 'transparent')?.unavailable).toBeTruthy();
+  expect(format?.type === 'enum' && format.options.map(o => o.value)).toEqual(['png', 'jpeg', 'tiff']);
+  expect(tool.params.find(p => p.name === 'transparent')?.unavailable).toBeFalsy();
 });

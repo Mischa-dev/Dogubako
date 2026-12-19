@@ -11,6 +11,7 @@ import { textHandlers } from './text';
 
 const require = createRequire(import.meta.url);
 const guest = 'src/lib/browser/assets/dogubako.wasm';
+const fetched: string[] = [];
 describe.skipIf(!existsSync(guest))('PDF OCR with bundled engines and English model', () => {
   beforeAll(() => {
     const poppler = dirname(require.resolve('@ai-ecoverse/wasm-poppler/package.json'));
@@ -21,6 +22,7 @@ describe.skipIf(!existsSync(guest))('PDF OCR with bundled engines and English mo
       [modelUrl, require.resolve('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz')],
     ]);
     vi.stubGlobal('fetch', async (url: string) => {
+      fetched.push(url);
       const path = url.endsWith('/dogubako.wasm') ? guest : assets.get(url);
       if (!path) throw new Error('Unexpected network request: ' + url);
       return new Response(new Uint8Array(readFileSync(path)));
@@ -42,4 +44,21 @@ describe.skipIf(!existsSync(guest))('PDF OCR with bundled engines and English mo
     const recovered = await textHandlers['pdf.extract_text']({ input: ['doc'] }, { file: () => annotated });
     expect(recovered.text).toMatch(/LOCAL\s+DOCUMENT/);
   }, 30000);
+  it('renders pages in the Rust engine without loading Poppler', async () => {
+    const png = await textHandlers['pdf.from_images'](
+      { input: ['png'], dpi: 72 },
+      { file: () => new File([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAFElEQVR4nGM8ISfHgA0wYRUlSwIAZiYBDHImCC4AAAAASUVORK5CYII=', 'base64')], 'dot.png') },
+    );
+    const doc = new File([png.artifacts![0].blob], 'dot.pdf');
+    fetched.length = 0;
+    const tiff = await textHandlers['pdf.to_images']({ input: ['doc'], format: 'tiff', dpi: 72 }, { file: () => doc });
+    expect(tiff.artifacts![0].name).toMatch(/\.tif$/);
+    const bytes = new Uint8Array(await tiff.artifacts![0].blob.arrayBuffer());
+    expect([...bytes.subarray(0, 2)]).toEqual([0x49, 0x49]);
+    const clear = await textHandlers['pdf.to_images']({ input: ['doc'], dpi: 72, transparent: true }, { file: () => doc });
+    const pngBytes = new Uint8Array(await clear.artifacts![0].blob.arrayBuffer());
+    // PNG colour type 6: RGBA, so the page background can be transparent.
+    expect(pngBytes[25]).toBe(6);
+    expect(fetched.filter(url => url === popplerUrl)).toEqual([]);
+  });
 });

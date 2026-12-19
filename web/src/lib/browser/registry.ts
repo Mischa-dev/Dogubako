@@ -5,7 +5,6 @@ import { imageHandlers, refineImage } from './image';
 import { documentsHandlers, refineDocuments } from './documents';
 import { refineMedia } from './mediaOptions';
 import { refineFiles } from './files';
-import { refinePoppler } from './pdfExtrasSpec';
 
 export const handlers = new Map<string, BrowserHandler>();
 for (const group of [textHandlers, imageHandlers, documentsHandlers]) {
@@ -16,6 +15,6 @@ for (const group of [textHandlers, imageHandlers, documentsHandlers]) {
 }
 
 export function refine(tool: ToolInfo): ToolInfo {
-  return [refineText, refineFiles, refineMedia, refineImage, refineDocuments, refinePoppler]
+  return [refineText, refineFiles, refineMedia, refineImage, refineDocuments]
     .reduce((spec, refineTool) => refineTool(spec), tool);
 }
