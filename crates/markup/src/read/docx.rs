@@ -1005,17 +1005,17 @@ fn plain_text(p: &Node) -> String {
 }
 
 #[derive(Default, Clone, Copy, PartialEq)]
-struct Fmt {
-    b: bool,
-    i: bool,
-    strike: bool,
-    u: bool,
-    sup: bool,
-    sub: bool,
-    caps: bool,
-    code: bool,
+pub(crate) struct Fmt {
+    pub(crate) b: bool,
+    pub(crate) i: bool,
+    pub(crate) strike: bool,
+    pub(crate) u: bool,
+    pub(crate) sup: bool,
+    pub(crate) sub: bool,
+    pub(crate) caps: bool,
+    pub(crate) code: bool,
     /// Code only by its monospace font: kept as code unless it splits a word.
-    mono: bool,
+    pub(crate) mono: bool,
 }
 
 fn fmt_of(rpr: Option<Node>, ctx: &Ctx) -> Fmt {
@@ -1055,7 +1055,7 @@ fn fmt_of(rpr: Option<Node>, ctx: &Ctx) -> Fmt {
 /// Formatted segments as nested inlines. Neighbouring segments that share a
 /// format share one wrapper, so `**a** **b**` comes out as `**a b**`, and a
 /// space between two segments takes only the formatting both sides have.
-fn render(segs: Vec<(Fmt, Vec<Inline>)>) -> Vec<Inline> {
+pub(crate) fn render(segs: Vec<(Fmt, Vec<Inline>)>) -> Vec<Inline> {
     let blank = |v: &[Inline]| {
         v.iter().all(|x| match x {
             Inline::Space | Inline::SoftBreak => true,
@@ -1097,17 +1097,37 @@ fn render(segs: Vec<(Fmt, Vec<Inline>)>) -> Vec<Inline> {
         f.sup &= prev.sup && next.sup;
         f.sub &= prev.sub && next.sub;
     }
-    nest(&segs, 0)
+    nest(&segs, 0xFF)
 }
 
 fn flag(f: &Fmt, k: usize) -> bool {
     [f.code, f.b, f.i, f.strike, f.u, f.caps, f.sup, f.sub][k]
 }
 
-fn nest(segs: &[(Fmt, Vec<Inline>)], k: usize) -> Vec<Inline> {
-    if k == 8 {
+/// Nest the formats still in `left` (a bit per flag), widest run outermost,
+/// so `*a **b***` stays one emphasis around a strong part.
+fn nest(segs: &[(Fmt, Vec<Inline>)], left: u8) -> Vec<Inline> {
+    let len = |v: &[Inline]| crate::util::stringify(v).chars().count();
+    // Code swallows everything inside it, so it always goes first.
+    let pick = (0..8usize)
+        .filter(|k| left & (1 << k) != 0)
+        .max_by_key(|&k| {
+            if k == 0 {
+                return usize::MAX;
+            }
+            let mut best = 0;
+            let mut run = 0;
+            for (f, v) in segs {
+                run = if flag(f, k) { run + len(v) } else { 0 };
+                best = best.max(run);
+            }
+            // Ties keep the fixed order: strong outside emphasis and so on.
+            best * 8 + (8 - k)
+        });
+    let Some(k) = pick else {
         return normalize(segs.iter().flat_map(|(_, v)| v.clone()).collect());
-    }
+    };
+    let rest = left & !(1 << k);
     let mut out = vec![];
     let mut i = 0;
     while i < segs.len() {
@@ -1116,10 +1136,20 @@ fn nest(segs: &[(Fmt, Vec<Inline>)], k: usize) -> Vec<Inline> {
         while j < segs.len() && flag(&segs[j].0, k) == on {
             j += 1;
         }
-        let inner = nest(&segs[i..j], k + 1);
+        let mut inner = nest(&segs[i..j], rest);
         if !on {
             out.extend(inner);
         } else {
+            // Spaces at the edges go outside the wrapper.
+            let lead = matches!(inner.first(), Some(Inline::Space)) && k != 0;
+            let trail = inner.len() > 1 && matches!(inner.last(), Some(Inline::Space)) && k != 0;
+            if lead {
+                inner.remove(0);
+                out.push(Inline::Space);
+            }
+            if trail {
+                inner.pop();
+            }
             out.push(match k {
                 0 => Inline::Code(crate::util::stringify(&inner)),
                 1 => Inline::Strong(inner),
@@ -1130,6 +1160,9 @@ fn nest(segs: &[(Fmt, Vec<Inline>)], k: usize) -> Vec<Inline> {
                 6 => Inline::Super(inner),
                 _ => Inline::Sub(inner),
             });
+            if trail {
+                out.push(Inline::Space);
+            }
         }
         i = j;
     }

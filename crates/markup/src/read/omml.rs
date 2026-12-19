@@ -392,7 +392,7 @@ fn run(n: &Node, out: &mut String) {
     }
 }
 
-fn escape_text(s: &str) -> String {
+pub(crate) fn escape_text(s: &str) -> String {
     s.chars()
         .map(|c| match c {
             '\\' => "\\textbackslash{}".into(),
@@ -403,7 +403,7 @@ fn escape_text(s: &str) -> String {
 }
 
 /// TeX for one character of a math run.
-fn symbol(c: char) -> String {
+pub(crate) fn symbol(c: char) -> String {
     let s = match c {
         '{' => "\\{",
         '}' => "\\}",
