@@ -15,6 +15,7 @@ mod crypt;
 mod engine;
 mod forms;
 mod images;
+mod inspect;
 mod linearize;
 mod meta;
 #[cfg(not(target_os = "wasi"))]
@@ -47,6 +48,7 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
     #[cfg(not(target_os = "wasi"))]
     v.extend(compress::tools());
     v.extend(poppler::tools());
+    v.extend(inspect::tools());
     v.extend(images::tools());
     #[cfg(not(target_os = "wasi"))]
     v.extend(ocr::tools());

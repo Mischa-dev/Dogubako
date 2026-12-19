@@ -153,6 +153,14 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
     expect(await pagesOf(fixed.artifacts![0].blob)).toHaveLength(3);
     expect(fixed.warnings?.join(' ')).toMatch(/cross-reference/);
   });
+  it('inspects a PDF without Poppler or qpdf', async () => {
+    const reply = await runPages('info', {});
+    const data = reply.data as { pages: number; forms: string; encryption: string[]; table: { rows: string[][] } };
+    expect(data.pages).toBe(3);
+    expect(data.forms).toBe('AcroForm');
+    expect(data.encryption).toEqual(['File is not encrypted']);
+  });
+
   it('flattens form fields into the page', async () => {
     const flat = await runPages('flatten', { input: ['other'], which: 'all' }, input);
     expect((await pagesOf(flat.artifacts![0].blob))[0]['/Annots']).toBeUndefined();

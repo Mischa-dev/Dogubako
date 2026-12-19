@@ -24,7 +24,7 @@ Sizes are real numbers from the current lock (macOS, Apple silicon).
 |---|---|---|---:|---:|---|
 | FFmpeg + FFprobe | bundled | 9.0.2 | | | 38 video/audio tools |
 | qpdf | bundled | 12.4.2 | | | only for `DOGUBAKO_PDF_ENGINE=qpdf`; removed next release |
-| Poppler (pdftotext, pdfimages, pdfinfo, …) | bundled | 26.10.0 | | | PDF text, image extraction and info; page rendering is built in (below) |
+| Poppler (pdftotext, pdfimages, pdfinfo, …) | bundled | 26.10.0 | | | PDF text and image extraction; page rendering and PDF Info are built in (below) |
 | ExifTool | bundled | 13.55 | | | 11 metadata tools, tiny |
 | 7-Zip | bundled | 26.05 | | | 5 archive tools, one small binary |
 | **Bundled total** | | | **36 MB** (in the DMG) | **97 MB** | |

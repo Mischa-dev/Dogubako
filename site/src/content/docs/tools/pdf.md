@@ -27,8 +27,8 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 | [Extract Text](#extract-text) | `pdf.extract_text` | Poppler utilities |
 | [Extract Images](#extract-images) | `pdf.extract_images` | Poppler utilities |
 | [PDF to Images](#pdf-to-images) | `pdf.to_images` | — |
-| [PDF Info](#pdf-info) | `pdf.info` | Poppler utilities |
 | [Compare PDF Text](#compare-pdf-text) | `pdf.compare_text` | Poppler utilities |
+| [PDF Info](#pdf-info) | `pdf.info` | — |
 | [Images to PDF](#images-to-pdf) | `pdf.from_images` | — |
 | [OCR PDF](#ocr-pdf) | `pdf.ocr` | Poppler utilities, Tesseract OCR |
 | [Watermark PDF](#watermark-pdf) | `pdf.watermark` | — |
@@ -342,24 +342,6 @@ Also found by: render, convert, png, jpg, jpeg, tiff, rasterize, pdftoppm, pdf
 | `grayscale` | `--grayscale` | boolean | `false` | *Advanced.* |
 | `transparent` | `--transparent` | boolean | `false` | Transparent background (PNG). Only used when `format` is `png`. *Advanced.* |
 
-## PDF Info
-
-<div class="tool-meta"><span class="engine-external">external engine</span><span>Poppler utilities</span></div>
-
-Inspect a PDF: page count and sizes, PDF version, metadata, encryption, fonts, forms and more.
-
-```sh
-dogubako pdf info <file>
-```
-
-Id `pdf.info` · MCP `pdf_info` · Output: structured data · Timeout 5 min
-
-Also found by: properties, metadata, pages, fonts, encryption, version, inspect, pdfinfo
-
-| Option | CLI | Type | Default | Description |
-|---|---|---|---|---|
-| `input` *(required)* | positional | file |  | PDF. Accepts .pdf. |
-
 ## Compare PDF Text
 
 <div class="tool-meta"><span class="engine-external">external engine</span><span>Poppler utilities</span><span>side-by-side diff</span></div>
@@ -378,6 +360,24 @@ Also found by: diff, compare, changes, versions, pdf
 |---|---|---|---|---|
 | `original` *(required)* | positional | file |  | Original PDF. Accepts .pdf. |
 | `changed` *(required)* | positional | file |  | Changed PDF. Accepts .pdf. |
+
+## PDF Info
+
+<div class="tool-meta"><span class="engine-native">native</span></div>
+
+Inspect a PDF: page count and sizes, PDF version, metadata, encryption, fonts, forms and more.
+
+```sh
+dogubako pdf info <file>
+```
+
+Id `pdf.info` · MCP `pdf_info` · Output: structured data · Timeout 5 min
+
+Also found by: properties, metadata, pages, fonts, encryption, version, inspect, pdfinfo
+
+| Option | CLI | Type | Default | Description |
+|---|---|---|---|---|
+| `input` *(required)* | positional | file |  | PDF. Accepts .pdf. |
 
 ## Images to PDF
 

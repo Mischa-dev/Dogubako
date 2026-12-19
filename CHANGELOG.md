@@ -35,6 +35,12 @@ All notable changes to Dogubako are recorded here. The format follows
   instead of 8.7 MB, in 2.0 s instead of 3.3 s). `DOGUBAKO_PDF_ENGINE=qpdf`
   switches it back for one release. Image downsampling still uses Ghostscript.
 
+- **PDF Info runs on Dogubako's own code** instead of Poppler's `pdfinfo`
+  and `pdffonts`, in the browser too, which no longer downloads Poppler for
+  it. It reports the same fields and the same font list (checked on the test
+  corpus), and is faster (the 756-page PDF specification: 0.7 s instead of
+  1.2 s).
+
 - **No tool needs qpdf any more.** OCR assembles its searchable PDF on
   Dogubako's own code, and PDF Info reads the encryption and permissions
   itself (word for word what qpdf reported), in the browser too, which no
