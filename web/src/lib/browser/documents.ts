@@ -190,7 +190,6 @@ export const documentsHandlers: BrowserHandlers = {
     if (!['all', 'print', 'screen'].includes(which)) invalid('which', 'Choose an annotation mode');
     return ['--generate-appearances', '--flatten-annotations=' + which];
   }),
-  'pdf.repair': batch('repaired', () => ['--object-streams=preserve']),
   'pdf.linearize': batch('web', () => ['--linearize']),
   'pdf.ocr': handler(ocr), 'pdf.compress': handler(compress),
 };

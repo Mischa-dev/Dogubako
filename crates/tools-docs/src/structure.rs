@@ -7,7 +7,7 @@ use dogubako_core::prelude::*;
 use std::path::Path;
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![repair(), linearize(), flatten()]
+    vec![linearize(), flatten()]
 }
 
 fn pdf_name(f: &InputFile, suffix: &str) -> String {
@@ -51,7 +51,7 @@ pub(crate) fn map_qpdf_err(param: &str) -> impl Fn(ToolError) -> ToolError + '_ 
 }
 
 /// Batch helper: run qpdf with `args` + input + output for every file.
-async fn batch_qpdf(
+pub(crate) async fn batch_qpdf(
     ctx: &ToolContext,
     files: &[InputFile],
     suffix: &str,
@@ -80,26 +80,6 @@ async fn batch_qpdf(
     let mut o = ToolOutput::files(arts).with_data(json!({"files": report}));
     o.warnings = warnings;
     Ok(o)
-}
-
-fn repair() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("pdf.repair", "Repair PDF", Category::Pdf)
-        .describe("Rebuild damaged PDFs (broken cross-reference tables, bad offsets) into clean, valid files")
-        .keywords(&["fix", "recover", "corrupt", "broken", "damaged", "pdf"])
-        .param(ParamSpec::files("input").label("PDF files").required().primary())
-        .requires(&["qpdf"])
-        .output(OutputKind::Files)
-        .progress()
-        .timeout(1800);
-    async_tool(spec, |ctx, p| async move {
-        batch_qpdf(
-            &ctx,
-            p.files("input"),
-            "repaired",
-            &["--object-streams=preserve"],
-        )
-        .await
-    })
 }
 
 fn linearize() -> Arc<dyn Tool> {

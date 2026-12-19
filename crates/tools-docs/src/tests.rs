@@ -1596,3 +1596,82 @@ async fn encryption_on_our_own_code() {
     let text = text_of(&h, &out.artifacts[0].path);
     assert!(text.contains("Page 2"), "{text}");
 }
+
+#[tokio::test]
+async fn repair_recovers_damaged_files() {
+    if std::env::var("DOGUBAKO_PDF_ENGINE").is_ok() {
+        return;
+    }
+    let h = harness();
+    let a = h.path("a.pdf");
+    make_pdf(&a, 4, None);
+    let good = std::fs::read(&a).unwrap();
+    let sx = good.windows(9).rposition(|w| w == b"startxref").unwrap();
+    let header_end = good.iter().position(|b| *b == b'\n').unwrap() + 1;
+    let xref = good.windows(4).rposition(|w| w == b"xref").unwrap();
+    let damaged: Vec<(&str, Vec<u8>, &str)> = vec![
+        // Bytes inserted after the header shift every offset.
+        (
+            "shifted",
+            [
+                &good[..header_end],
+                &[b'%'; 300][..],
+                b"\n",
+                &good[header_end..],
+            ]
+            .concat(),
+            "rebuilt",
+        ),
+        // A startxref that points nowhere.
+        (
+            "startxref",
+            [&good[..sx], b"startxref\n7\n%%EOF\n"].concat(),
+            "cross-reference",
+        ),
+        // Cut off before the cross-reference table and trailer.
+        ("cut", good[..xref - 25].to_vec(), "cut off"),
+    ];
+    for (name, bytes, note) in damaged {
+        let p = h.path(&format!("{name}.pdf"));
+        std::fs::write(&p, bytes).unwrap();
+        let out = h
+            .run("pdf.repair", json!({"input": [s(&p)]}))
+            .await
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(pages(&out.artifacts[0].path), 4, "{name}");
+        assert!(
+            out.warnings.iter().any(|w| w.contains(note)),
+            "{name}: {:?}",
+            out.warnings
+        );
+        assert!(
+            out.data["files"][0]["warnings"].as_u64().unwrap() >= 1,
+            "{name}"
+        );
+        if which("qpdf").is_ok() {
+            let st = std::process::Command::new("qpdf")
+                .arg("--check")
+                .arg(&out.artifacts[0].path)
+                .output()
+                .unwrap();
+            assert!(
+                st.status.success(),
+                "{name}: {}",
+                String::from_utf8_lossy(&st.stdout)
+            );
+        }
+    }
+    // A healthy file passes through without notes; junk is refused.
+    let out = h
+        .run("pdf.repair", json!({"input": [s(&a)]}))
+        .await
+        .unwrap();
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let junk = h.path("junk.pdf");
+    std::fs::write(&junk, b"not a pdf at all").unwrap();
+    let err = h
+        .run("pdf.repair", json!({"input": [s(&junk)]}))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "invalid_input");
+}

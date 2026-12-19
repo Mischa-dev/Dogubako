@@ -18,7 +18,7 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 | [Reorder Pages](#reorder-pages) | `pdf.reorder` | — |
 | [Rotate Pages](#rotate-pages) | `pdf.rotate` | — |
 | [Delete Pages](#delete-pages) | `pdf.delete_pages` | — |
-| [Repair PDF](#repair-pdf) | `pdf.repair` | qpdf |
+| [Repair PDF](#repair-pdf) | `pdf.repair` | — |
 | [Optimize for Web](#optimize-for-web) | `pdf.linearize` | qpdf |
 | [Flatten Forms & Annotations](#flatten-forms--annotations) | `pdf.flatten` | qpdf |
 | [Protect PDF](#protect-pdf) | `pdf.protect` | — |
@@ -162,7 +162,7 @@ Also found by: remove, drop, pages, pdf
 
 ## Repair PDF
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
 
 Rebuild damaged PDFs (broken cross-reference tables, bad offsets) into clean, valid files.
 

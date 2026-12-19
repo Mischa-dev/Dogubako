@@ -62,8 +62,6 @@ describe('local qpdf tools with the shipped WASM engine', () => {
   });
 
   it('rewrites, flattens, and compresses actual PDFs', async () => {
-    const rewrite = await run('repair', {});
-    expect(await pages(rewrite.artifacts![0].blob)).toHaveLength(3);
     const flat = await run('flatten', { which: 'all' });
     expect((await pages(flat.artifacts![0].blob))[0]['/Annots']).toBeUndefined();
     const out = await run('compress', { preset: 'lossless' });
@@ -97,7 +95,7 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
   // Page tools run in the Rust engine since it replaced qpdf for them.
   function runPages(id: string, params: Record<string, unknown>, other?: File) {
     const refs = (Array.isArray(params.input) ? params.input : null) ?? ['pdf'];
-    return textHandlers['pdf.' + id]({ ...params, input: ['rotate', 'merge', 'protect', 'unlock'].includes(id) ? refs : refs[0] },
+    return textHandlers['pdf.' + id]({ ...params, input: ['rotate', 'merge', 'protect', 'unlock', 'repair'].includes(id) ? refs : refs[0] },
       { file: (ref: unknown) => (ref === 'other' && other) || input });
   }
   async function qpdfRun(args: string[], options: Parameters<Awaited<ReturnType<typeof createQpdf>>['run']>[1]) {
@@ -162,6 +160,13 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
     await expect(runPages('unlock', { input: ['other'], password: 'wrong' }, file)).rejects.toThrow(/incorrect/);
     const unlocked = await runPages('unlock', { input: ['other'], password: 'reader' }, file);
     expect(await pagesOf(unlocked.artifacts![0].blob)).toHaveLength(3);
+  });
+  it('repairs a PDF whose cross-reference offsets are wrong', async () => {
+    const bytes = new Uint8Array(await input.arrayBuffer());
+    const broken = new File([bytes.subarray(0, 9), new TextEncoder().encode('%' + 'x'.repeat(200) + '\n'), bytes.subarray(9)], 'broken.pdf');
+    const fixed = await runPages('repair', { input: ['other'] }, broken);
+    expect(await pagesOf(fixed.artifacts![0].blob)).toHaveLength(3);
+    expect(fixed.warnings?.join(' ')).toMatch(/cross-reference/);
   });
   it('edits and completely removes metadata', async () => {
     const edited = await textHandlers['pdf.metadata_edit']({ input: ['pdf'], author: 'Café', title: 'Local' }, { file: () => input });

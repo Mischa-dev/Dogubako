@@ -133,6 +133,7 @@
   "pdf.page_numbers": ["input"],
   "pdf.protect": ["input"],
   "pdf.reorder": ["input"],
+  "pdf.repair": ["input"],
   "pdf.rotate": ["input"],
   "pdf.split": ["input"],
   "pdf.to_images": ["input"],
