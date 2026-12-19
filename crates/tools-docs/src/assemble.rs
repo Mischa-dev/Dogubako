@@ -683,12 +683,45 @@ pub fn save(
     if let Some(state) = encryption {
         ensure_id(doc);
         doc.encrypt(state).ctx("encrypting PDF")?;
+        complete_encrypt_dict(doc);
     }
     let mut buf = Vec::new();
     doc.save_modern(&mut buf).ctx("writing PDF")?;
     compress_xref_stream(&mut buf);
     std::fs::write(path, buf)?;
     Ok(())
+}
+
+/// lopdf leaves out the key lengths of AES encryption dictionaries, which
+/// are optional but expected: qpdf 12 warns about each such file. Add them the
+/// way qpdf and Acrobat write them.
+fn complete_encrypt_dict(doc: &mut Document) {
+    let Ok(id) = doc.trailer.get(b"Encrypt").and_then(Object::as_reference) else {
+        return;
+    };
+    let Ok(Object::Dictionary(enc)) = doc.get_object_mut(id) else {
+        return;
+    };
+    let bits = match enc.get(b"V").and_then(Object::as_i64) {
+        Ok(5) => 256,
+        Ok(4) => 128,
+        _ => return,
+    };
+    if !enc.has(b"Length") {
+        enc.set("Length", Object::Integer(bits));
+    }
+    if let Ok(Object::Dictionary(cf)) = enc.get_mut(b"CF") {
+        for (_, filter) in cf.iter_mut() {
+            if let Object::Dictionary(f) = filter {
+                if !f.has(b"Length") {
+                    f.set("Length", Object::Integer(bits / 8));
+                }
+                if !f.has(b"AuthEvent") {
+                    f.set("AuthEvent", Object::Name(b"DocOpen".to_vec()));
+                }
+            }
+        }
+    }
 }
 
 /// Give the document a file ID if it has none (required with encryption).
