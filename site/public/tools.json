@@ -16117,7 +16117,6 @@
     "windows"
    ],
    "requires": [
-    "qpdf",
     "poppler"
    ],
    "permissions": [],
@@ -16194,7 +16193,6 @@
     "windows"
    ],
    "requires": [
-    "qpdf",
     "poppler"
    ],
    "permissions": [],
@@ -16384,7 +16382,6 @@
     "windows"
    ],
    "requires": [
-    "qpdf",
     "poppler"
    ],
    "permissions": [],
@@ -16446,7 +16443,6 @@
     "windows"
    ],
    "requires": [
-    "qpdf",
     "poppler"
    ],
    "permissions": [],
@@ -16714,7 +16710,6 @@
     "windows"
    ],
    "requires": [
-    "qpdf",
     "poppler",
     "tesseract"
    ],

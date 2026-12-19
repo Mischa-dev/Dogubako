@@ -1,5 +1,6 @@
 //! OCR scanned PDFs with Tesseract.
 
+use crate::assemble::{assemble, save, Keep, Pick, Source};
 use crate::common::*;
 use dogubako_core::prelude::*;
 
@@ -41,7 +42,7 @@ fn ocr() -> Arc<dyn Tool> {
         .param(ParamSpec::integer("dpi").label("Scan resolution (DPI)").range(100.0, 600.0).default_int(300).advanced())
         .param(ParamSpec::text("pages").label("Pages").describe("Optional page range (default: all)").advanced())
         .param(ParamSpec::choice("image_format", &[("jpeg", "JPEG (smaller)"), ("png", "PNG (lossless)")]).default_str("jpeg").show_if("output", &["pdf"]).advanced())
-        .requires(&["qpdf", "poppler", "tesseract"])
+        .requires(&["poppler", "tesseract"])
         .output(OutputKind::Files)
         .progress()
         .timeout(6 * 3600);
@@ -149,11 +150,22 @@ fn ocr() -> Arc<dyn Tool> {
                     format!("{}: assembling", f.name),
                 );
                 let out = ctx.output_path(&suffixed(&f.name, "ocr", Some("pdf")));
-                let mut cmd = qpdf(&ctx)?.arg("--empty").arg("--pages");
+                let sources = page_pdfs
+                    .iter()
+                    .map(|pp| Source::open(pp, "input"))
+                    .collect::<ToolResult<Vec<_>>>()?;
+                let picks: Vec<Pick> = sources
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(i, s)| (0..s.count() as usize).map(move |k| (i, k)))
+                    .collect();
+                let refs: Vec<&Source> = sources.iter().collect();
+                let mut doc = assemble(&refs, &picks, Keep::Pages)?;
+                drop(sources);
+                save(&mut doc, &out, None)?;
                 for pp in &page_pdfs {
-                    cmd = cmd.arg(pp).arg("1-z");
+                    let _ = std::fs::remove_file(pp);
                 }
-                cmd.arg("--").arg(&out).run().await?;
                 arts.push(ctx.artifact(&out)?);
             }
         }

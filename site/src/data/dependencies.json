@@ -72,7 +72,7 @@
       "winget": "QPDF.QPDF",
       "url": "https://github.com/qpdf/qpdf/releases"
     },
-    "tools": 5
+    "tools": 0
   },
   {
     "id": "poppler",

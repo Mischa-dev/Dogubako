@@ -23,7 +23,7 @@ Sizes are real numbers from the current lock (macOS, Apple silicon).
 | Engine | Tier | Version | Download | On disk | Why |
 |---|---|---|---:|---:|---|
 | FFmpeg + FFprobe | bundled | 9.0.2 | | | 38 video/audio tools |
-| qpdf | bundled | 12.4.2 | | | 25 PDF tools, small |
+| qpdf | bundled | 12.4.2 | | | only for `DOGUBAKO_PDF_ENGINE=qpdf`; removed next release |
 | Poppler (pdftotext, pdfimages, pdfinfo, …) | bundled | 26.10.0 | | | PDF text, image extraction and info; page rendering is built in (below) |
 | ExifTool | bundled | 13.55 | | | 11 metadata tools, tiny |
 | 7-Zip | bundled | 26.05 | | | 5 archive tools, one small binary |
@@ -88,8 +88,8 @@ Dogubako's own process on the pure-Rust hayro renderer.
 release, while the built-in renderer settles.
 
 The page tools (`pdf.merge`, `pdf.split`, `pdf.extract_pages`, `pdf.reorder`,
-`pdf.rotate`, `pdf.delete_pages`), `pdf.protect` / `pdf.unlock`, `pdf.repair`, `pdf.linearize`, `pdf.flatten`, `pdf.form_fill` and the lossless step of `pdf.compress` no longer
-need qpdf either: they rebuild, encrypt and decrypt documents in-process with
+`pdf.rotate`, `pdf.delete_pages`), `pdf.protect` / `pdf.unlock`, `pdf.repair`, `pdf.linearize`, `pdf.flatten`, `pdf.form_fill` the lossless step of `pdf.compress`, the PDF that `pdf.ocr`
+assembles and the encryption report of `pdf.info` no longer need qpdf either: they rebuild, encrypt and decrypt documents in-process with
 lopdf. `DOGUBAKO_PDF_ENGINE=qpdf` switches these tools back to qpdf for one
 release.
 

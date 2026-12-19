@@ -38,6 +38,32 @@ pub fn arg_path(p: &Path) -> OsString {
     }
 }
 
+/// Number of pages of a PDF, via Poppler's `pdfinfo` (for the tools that
+/// run Poppler anyway).
+pub async fn page_count(ctx: &ToolContext, file: &Path) -> ToolResult<u32> {
+    #[cfg(target_os = "wasi")]
+    use crate::poppler_bridge::PopplerCommands;
+    let out = ctx
+        .command_sibling("poppler", "pdfinfo")?
+        .arg(arg_path(file))
+        .run()
+        .await
+        .map_err(|e| match e {
+            ToolError::External { stderr, .. } => {
+                if stderr.to_ascii_lowercase().contains("password") {
+                    ToolError::input(PASSWORD_PROTECTED)
+                } else {
+                    ToolError::input(format!("not a readable PDF: {}", stderr.trim()))
+                }
+            }
+            other => other,
+        })?;
+    out.stdout_text()
+        .lines()
+        .find_map(|l| l.strip_prefix("Pages:")?.trim().parse().ok())
+        .ok_or_else(|| ToolError::failed("could not determine the page count"))
+}
+
 /// `qpdf` with warnings not treated as failures.
 #[cfg(not(target_os = "wasi"))]
 pub fn qpdf(ctx: &ToolContext) -> ToolResult<Exec> {
@@ -57,9 +83,9 @@ pub fn qpdf_warnings(out: &ExecOutput) -> Vec<String> {
         .collect()
 }
 
-/// Number of pages of a PDF, via qpdf.
+/// Number of pages of a PDF, via qpdf (the `DOGUBAKO_PDF_ENGINE=qpdf` page tools).
 #[cfg(not(target_os = "wasi"))]
-pub async fn page_count(ctx: &ToolContext, file: &Path) -> ToolResult<u32> {
+pub async fn qpdf_page_count(ctx: &ToolContext, file: &Path) -> ToolResult<u32> {
     let out = ctx
         .command("qpdf")?
         .arg("--show-npages")

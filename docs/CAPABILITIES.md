@@ -140,13 +140,13 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Protect PDF | `pdf.protect` | native | — | L M W | — |
 | Remove PDF Password | `pdf.unlock` | native | — | L M W | — |
 | Compress PDF | `pdf.compress` | native | — | L M W | — |
-| Extract Text | `pdf.extract_text` | external | qpdf, poppler | L M W | — |
-| Extract Images | `pdf.extract_images` | external | qpdf, poppler | L M W | — |
+| Extract Text | `pdf.extract_text` | external | poppler | L M W | — |
+| Extract Images | `pdf.extract_images` | external | poppler | L M W | — |
 | PDF to Images | `pdf.to_images` | native | — | L M W | — |
-| PDF Info | `pdf.info` | external | qpdf, poppler | L M W | — |
-| Compare PDF Text | `pdf.compare_text` | external | qpdf, poppler | L M W | — |
+| PDF Info | `pdf.info` | external | poppler | L M W | — |
+| Compare PDF Text | `pdf.compare_text` | external | poppler | L M W | — |
 | Images to PDF | `pdf.from_images` | native | — | L M W | — |
-| OCR PDF | `pdf.ocr` | external | qpdf, poppler, tesseract | L M W | — |
+| OCR PDF | `pdf.ocr` | external | poppler, tesseract | L M W | — |
 | Watermark PDF | `pdf.watermark` | native | — | L M W | — |
 | Add Page Numbers | `pdf.page_numbers` | native | — | L M W | — |
 | Edit PDF Metadata | `pdf.metadata_edit` | native | — | L M W | — |

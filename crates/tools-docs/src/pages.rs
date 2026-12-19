@@ -447,7 +447,7 @@ mod qpdf_impl {
         for (i, f) in files.iter().enumerate() {
             ctx.check_cancelled()?;
             progress_files(ctx, i, files.len() + 1, &f.name);
-            let n = page_count(ctx, &f.path)
+            let n = qpdf_page_count(ctx, &f.path)
                 .await
                 .map_err(|e| prefix_err(e, &f.name))?;
             let pages = merge_pages(&lines, i, f, n)?;
@@ -472,7 +472,7 @@ mod qpdf_impl {
 
     pub async fn split(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
         let f = p.file("input")?;
-        let n = page_count(ctx, &f.path).await?;
+        let n = qpdf_page_count(ctx, &f.path).await?;
         let mut arts = vec![];
         let mut warnings = vec![];
         if p.str_or("mode", "every") == "ranges" {
@@ -526,7 +526,7 @@ mod qpdf_impl {
 
     pub async fn extract_pages(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
         let f = p.file("input")?;
-        let n = page_count(ctx, &f.path).await?;
+        let n = qpdf_page_count(ctx, &f.path).await?;
         let pages = ranges::parse(p.str("pages")?, n).bad_input("pages")?;
         let out = ctx.output_path(&pdf_name(f, "extract"));
         let w = select_pages(ctx, &f.path, &pages, &out).await?;
@@ -538,7 +538,7 @@ mod qpdf_impl {
 
     pub async fn reorder(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
         let f = p.file("input")?;
-        let n = page_count(ctx, &f.path).await?;
+        let n = qpdf_page_count(ctx, &f.path).await?;
         let pages = reorder_pages(p, n)?;
         let out = ctx.output_path(&pdf_name(f, "reordered"));
         let w = select_pages(ctx, &f.path, &pages, &out).await?;
@@ -556,7 +556,7 @@ mod qpdf_impl {
         for (i, f) in files.iter().enumerate() {
             ctx.check_cancelled()?;
             progress_files(ctx, i, files.len(), &f.name);
-            let n = page_count(ctx, &f.path)
+            let n = qpdf_page_count(ctx, &f.path)
                 .await
                 .map_err(|e| prefix_err(e, &f.name))?;
             let range = match p.opt_str("pages") {
@@ -582,7 +582,7 @@ mod qpdf_impl {
 
     pub async fn delete_pages(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
         let f = p.file("input")?;
-        let n = page_count(ctx, &f.path).await?;
+        let n = qpdf_page_count(ctx, &f.path).await?;
         let keep = pages_to_keep(p, n)?;
         let out = ctx.output_path(&pdf_name(f, "trimmed"));
         let w = select_pages(ctx, &f.path, &keep, &out).await?;
