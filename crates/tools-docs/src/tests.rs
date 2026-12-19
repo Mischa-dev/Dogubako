@@ -2008,7 +2008,7 @@ async fn markup_to_pdf_in_process() {
     assert_eq!(images, 1, "the inlined image only");
 }
 
-/// Word and OpenDocument files are read in-process: to Markdown and typeset to PDF.
+/// Word, OpenDocument and EPUB files are read in-process: to Markdown and typeset to PDF.
 #[tokio::test]
 async fn office_documents_read_in_process() {
     if std::env::var("DOGUBAKO_MARKUP_ENGINE").is_ok() {
@@ -2017,7 +2017,7 @@ async fn office_documents_read_in_process() {
     let h = harness();
     let src =
         "# Notes\n\nSome *text*, $x^{2}$ and a [link](https://example.com).\n\n1. one\n2. two\n";
-    for ext in ["docx", "odt"] {
+    for ext in ["docx", "odt", "epub"] {
         let out = h
             .run("pdf.convert_markup", json!({"text": src, "to": ext}))
             .await
@@ -2032,7 +2032,8 @@ async fn office_documents_read_in_process() {
             .await
             .unwrap();
         let text = std::fs::read_to_string(&md.artifacts[0].path).unwrap();
-        assert_eq!(text, src, "{ext}");
+        // EPUB carries a title (the file name) that comes back as metadata.
+        assert!(text.ends_with(src), "{ext}: {text}");
         #[cfg(not(target_os = "wasi"))]
         {
             let pdf = h

@@ -24,6 +24,12 @@ All notable changes to Dogubako are recorded here. The format follows
   documents Pandoc's reader returns empty (Roman-numbered and mixed lists,
   horizontal rules, Unicode text).
 
+- **EPUB books are read by Dogubako's own converter**: chapters in reading
+  order, pictures embedded, links between chapters kept, the title page
+  turned back into title and authors. HTML input (and EPUB chapters) now
+  also brings back footnotes, task-list checkboxes and formulas written as
+  MathML or as Pandoc's HTML math.
+
 - **Convert Markup Documents runs on Dogubako's own converter** for Markdown,
   HTML, CSV and notebook input into 14 text formats (HTML, Markdown, GFM,
   CommonMark, plain text, reStructuredText, LaTeX, Org, AsciiDoc, MediaWiki,

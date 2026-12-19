@@ -159,6 +159,8 @@ pub enum Reader {
     Docx,
     /// OpenDocument text.
     Odt,
+    /// EPUB books.
+    Epub,
 }
 
 impl Reader {
@@ -173,6 +175,7 @@ impl Reader {
             "ipynb" => Reader::Ipynb,
             "docx" => Reader::Docx,
             "odt" => Reader::Odt,
+            "epub" => Reader::Epub,
             _ => return None,
         })
     }
@@ -266,6 +269,7 @@ pub fn read(input: &[u8], reader: Reader) -> Result<Doc, Error> {
         Reader::Ipynb => read::ipynb::read(input)?,
         Reader::Docx => read::docx::read(input)?,
         Reader::Odt => read::odt::read(input)?,
+        Reader::Epub => read::epub::read(input)?,
     })
 }
 

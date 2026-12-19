@@ -29,9 +29,85 @@ pub fn read(text: &str) -> Doc {
         .ok()
         .and_then(|s| html.select(&s).next())
         .unwrap_or(root);
+    // Footnotes (Pandoc's and EPUB's markup) are read first, so references
+    // can carry them and the notes section leaves the body.
+    let mut notes = std::collections::HashMap::new();
+    for el in body.descendants().filter_map(ElementRef::wrap) {
+        if let (true, Some(id)) = (is_note(el), el.attr("id")) {
+            let mut b = blocks_of(el);
+            strip_note_number(&mut b);
+            notes.insert(format!("#{id}"), b);
+        }
+    }
+    NOTES.with(|n| *n.borrow_mut() = notes);
     let mut blocks = blocks_of(body);
+    NOTES.with(|n| n.borrow_mut().clear());
     assign_ids(&mut blocks);
     Doc { meta, blocks }
+}
+
+thread_local! {
+    static NOTES: std::cell::RefCell<std::collections::HashMap<String, Vec<Block>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+fn has(el: ElementRef, attr: &str, word: &str) -> bool {
+    el.attr(attr)
+        .is_some_and(|v| v.split_whitespace().any(|w| w == word))
+}
+
+/// A footnotes section (dropped from the body: its notes travel with their references).
+fn is_notes_section(el: ElementRef) -> bool {
+    has(el, "role", "doc-endnotes")
+        || has(el, "role", "doc-footnotes")
+        || has(el, "epub:type", "footnotes")
+        || has(el, "epub:type", "endnotes")
+        || has(el, "epub:type", "rearnotes")
+        || (has(el, "class", "footnotes") && el.value().name() != "a")
+}
+
+/// One note: an item of a notes section, or an EPUB aside.
+fn is_note(el: ElementRef) -> bool {
+    if has(el, "epub:type", "footnote")
+        || has(el, "epub:type", "endnote")
+        || has(el, "epub:type", "rearnote")
+        || has(el, "role", "doc-footnote")
+        || has(el, "role", "doc-endnote")
+    {
+        return true;
+    }
+    el.value().name() == "li"
+        && el
+            .parent()
+            .and_then(|p| p.parent())
+            .and_then(ElementRef::wrap)
+            .is_some_and(is_notes_section)
+}
+
+fn is_noteref(el: ElementRef) -> bool {
+    has(el, "role", "doc-noteref")
+        || has(el, "epub:type", "noteref")
+        || has(el, "class", "footnote-ref")
+}
+
+fn is_backlink(el: ElementRef) -> bool {
+    has(el, "role", "doc-backlink") || has(el, "class", "footnote-back")
+}
+
+/// Pandoc's EPUB notes start "1. " after their backlink.
+fn strip_note_number(b: &mut [Block]) {
+    if let Some(Block::Para(v) | Block::Plain(v)) = b.first_mut() {
+        if let Some(Inline::Text(t)) = v.first_mut() {
+            if t == "." {
+                v.remove(0);
+                if v.first() == Some(&Inline::Space) {
+                    v.remove(0);
+                }
+            } else if let Some(rest) = t.strip_prefix('.') {
+                *t = rest.to_string();
+            }
+        }
+    }
 }
 
 const SKIP: &[&str] = &[
@@ -125,7 +201,17 @@ fn blocks_of(el: ElementRef) -> Vec<Block> {
                     continue;
                 };
                 let name = e.name();
-                if SKIP.contains(&name) {
+                let taken = |c: ElementRef| {
+                    NOTES.with(|n| {
+                        let n = n.borrow();
+                        !n.is_empty()
+                            && (is_notes_section(c)
+                                || (is_note(c)
+                                    && c.attr("id")
+                                        .is_some_and(|id| n.contains_key(&format!("#{id}")))))
+                    })
+                };
+                if SKIP.contains(&name) || taken(c) {
                     continue;
                 }
                 if is_block(name) {
@@ -155,11 +241,16 @@ fn block(el: ElementRef, out: &mut Vec<Block>) {
                 out.push(Block::Para(v));
             }
         }
-        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => out.push(Block::Heading {
-            level: name.as_bytes()[1] - b'0',
-            id: el.attr("id").unwrap_or("").to_string(),
-            content: trim(normalize(inlines_of(el))),
-        }),
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+            let content = trim(normalize(inlines_of(el)));
+            if !content.is_empty() {
+                out.push(Block::Heading {
+                    level: name.as_bytes()[1] - b'0',
+                    id: el.attr("id").unwrap_or("").to_string(),
+                    content,
+                });
+            }
+        }
         "pre" => {
             let code = el
                 .children()
@@ -199,11 +290,18 @@ fn block(el: ElementRef, out: &mut Vec<Block>) {
                     continue;
                 }
                 let mut task = None;
-                if let Some(input) = li
+                // The checkbox may sit in a label or paragraph at the start.
+                let first = li.children().filter_map(ElementRef::wrap).next();
+                let input = li
                     .children()
                     .filter_map(ElementRef::wrap)
-                    .find(|c| c.value().name() == "input")
-                {
+                    .chain(
+                        first
+                            .into_iter()
+                            .flat_map(|f| f.children().filter_map(ElementRef::wrap)),
+                    )
+                    .find(|c| c.value().name() == "input");
+                if let Some(input) = input {
                     if input.attr("type") == Some("checkbox") {
                         task = Some(input.attr("checked").is_some());
                     }
@@ -372,6 +470,36 @@ fn inline(el: ElementRef) -> Vec<Inline> {
             double: true,
             content: inner(),
         },
+        "a" if is_backlink(el) => return vec![],
+        // Pandoc's HTML math: TeX between \( \) or \[ \].
+        "span" if has(el, "class", "math") => {
+            let t: String = el.text().collect();
+            let display = has(el, "class", "display");
+            let tex = t
+                .trim()
+                .trim_start_matches("\\(")
+                .trim_end_matches("\\)")
+                .trim_start_matches("\\[")
+                .trim_end_matches("\\]")
+                .trim_start_matches("$$")
+                .trim_end_matches("$$")
+                .trim()
+                .to_string();
+            if el.children().any(|c| c.value().is_element()) {
+                // Rendered already (italics, superscripts): keep it as it is.
+                Inline::Span(inner())
+            } else {
+                Inline::Math { display, tex }
+            }
+        }
+        "a" if is_noteref(el)
+            && el
+                .attr("href")
+                .is_some_and(|h| NOTES.with(|n| n.borrow().contains_key(h))) =>
+        {
+            let note = NOTES.with(|n| n.borrow().get(el.attr("href").unwrap_or("")).cloned());
+            Inline::Note(note.unwrap_or_default())
+        }
         "a" => match el.attr("href") {
             Some(href) => Inline::Link {
                 url: href.to_string(),
@@ -392,6 +520,12 @@ fn inline(el: ElementRef) -> Vec<Inline> {
                 .filter_map(ElementRef::wrap)
                 .find(|e| e.value().name() == "annotation")
                 .map(|a| a.text().collect())
+                .or_else(|| {
+                    // Presentation MathML, re-read as XML.
+                    let xml = el.html().replace("&nbsp;", "\u{a0}");
+                    let d = roxmltree::Document::parse(&xml).ok()?;
+                    Some(super::mathml::to_tex(&d.root_element()))
+                })
                 .unwrap_or_else(|| el.text().collect()),
         },
         _ if is_block(name) => Inline::Span(normalize(
@@ -440,5 +574,26 @@ mod tests {
         assert!(
             matches!(&doc.blocks[4], Block::Code { lang, text } if lang == "rust" && text == "fn x() {}")
         );
+    }
+}
+
+#[cfg(test)]
+mod note_tests {
+    use crate::{Options, Writer};
+
+    fn md(html: &str) -> String {
+        crate::write_text(&super::read(html), Writer::Markdown, &Options::default())
+    }
+
+    #[test]
+    fn footnotes_math_and_tasks_come_back() {
+        let src = "Text with a note.[^1] Math $\\frac{a}{b}$.\n\n- [x] done\n- [ ] open\n\n[^1]: The *note*.\n";
+        let doc = crate::read(src.as_bytes(), crate::Reader::Markdown).unwrap();
+        let html = crate::write_text(&doc, Writer::Html, &Options::default());
+        assert_eq!(md(&html), src);
+        // Pandoc's EPUB notes and presentation MathML.
+        let epub = r##"<p>A<a href="#fn1" class="footnote-ref" id="fnref1" epub:type="noteref">1</a> <math><msup><mi>x</mi><mn>2</mn></msup></math></p>
+            <section class="footnotes" epub:type="footnotes"><aside epub:type="footnote" id="fn1"><p><a href="#fnref1" class="footnote-back">1</a>. The note.</p></aside></section>"##;
+        assert_eq!(md(epub), "A[^1] $x^{2}$\n\n[^1]: The note.\n");
     }
 }

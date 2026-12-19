@@ -97,7 +97,9 @@ fn elem(n: &Node, out: &mut String, d: usize) {
             ];
             if t.chars().count() > 1 && known.contains(&t) {
                 push(out, &format!("\\{t} "));
-            } else if (t.chars().count() > 1 || normal) && t.chars().all(|c| c.is_ascii_alphabetic()) {
+            } else if (t.chars().count() > 1 || normal)
+                && t.chars().all(|c| c.is_ascii_alphabetic())
+            {
                 push(out, &format!("\\mathrm{{{t}}}"));
             } else {
                 push(out, &chars(t));

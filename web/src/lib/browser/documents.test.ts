@@ -90,12 +90,12 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
       const head = new Uint8Array(await out.artifacts![0].blob.slice(0, 2).arrayBuffer());
       expect(String.fromCharCode(...head)).toBe('PK');
     }
-    // Word and OpenDocument files read back in the Rust engine too.
-    for (const ext of ['docx', 'odt']) {
+    // Word, OpenDocument and EPUB files read back in the Rust engine too.
+    for (const ext of ['docx', 'odt', 'epub']) {
       const office = await documentsHandlers['pdf.convert_markup']({ input: ['md'], to: ext }, md);
       const file = { file: () => new File([office.artifacts![0].blob], `notes.${ext}`) };
       const back = await documentsHandlers['pdf.convert_markup']({ input: ['f'], to: 'markdown' }, file);
-      expect(await back.artifacts![0].blob.text()).toBe('# Hi\n\nSome *text* and $x^{2}$.\n');
+      expect(await back.artifacts![0].blob.text()).toMatch(/# Hi\n\nSome \*text\* and \$x\^\{2\}\$\.\n$/);
     }
     // The fetch stub throws for anything but the Rust engine, so Pandoc was never loaded.
   });
