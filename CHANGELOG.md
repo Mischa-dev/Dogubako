@@ -8,6 +8,11 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Changed
 
+- **The browser edition no longer contains qpdf either.** Compress PDF
+  (lossless) now runs in the browser on the same code as the desktop, and
+  OCR to a searchable PDF joins its pages on our own code. With Poppler
+  already gone, the browser edition has no external PDF engine left.
+
 - **The browser edition no longer contains Poppler.** Every PDF tool there
   runs on Dogubako's own code, so the Poppler WebAssembly module (and its
   bundled fonts) is gone from the download, and the browser build no longer

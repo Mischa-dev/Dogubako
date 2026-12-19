@@ -7,7 +7,6 @@ use dogubako_core::prelude::*;
 mod appearance;
 mod assemble;
 mod common;
-#[cfg(not(target_os = "wasi"))]
 mod compress;
 #[cfg(not(target_os = "wasi"))]
 mod convert;
@@ -21,7 +20,6 @@ mod linearize;
 mod meta;
 #[cfg(not(target_os = "wasi"))]
 mod ocr;
-#[cfg(not(target_os = "wasi"))]
 mod optimize;
 mod pages;
 mod poppler;
@@ -46,7 +44,6 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
     #[cfg(not(target_os = "wasi"))]
     v.extend(structure::tools());
     v.extend(crypt::tools());
-    #[cfg(not(target_os = "wasi"))]
     v.extend(compress::tools());
     v.extend(poppler::tools());
     v.extend(inspect::tools());

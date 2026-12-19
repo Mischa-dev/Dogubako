@@ -31,17 +31,3 @@ export function pdfPages(spec: string, count: number, param: string): number[] {
   if (!pages.length) invalid(param, 'Page range selects no pages');
   return pages;
 }
-
-export function qpdfRange(pages: number[]): string {
-  const ranges: string[] = [];
-  let i = 0;
-  while (i < pages.length) {
-    const start = i++;
-    const step = pages[i] - pages[start];
-    if (Math.abs(step) === 1) {
-      while (i < pages.length && pages[i] - pages[i - 1] === step) i++;
-    }
-    ranges.push(i - start === 1 ? String(pages[start]) : `${pages[start]}-${pages[i - 1]}`);
-  }
-  return ranges.join(',');
-}

@@ -1110,7 +1110,6 @@ Fonts: Instrument Sans and DM Mono (SIL Open Font License 1.1, via Fontsource).
 | @fontsource-variable/instrument-sans | 5.3.0 | OFL-1.1 |
 | @fontsource/dm-mono | 5.3.0 | OFL-1.1 |
 | @imagemagick/magick-wasm | 0.0.46 | Apache-2.0 |
-| @mssio/qpdf-wasm | 1.1.0 | Apache-2.0 |
 | @tauri-apps/api | 2.12.4 | Apache-2.0 OR MIT |
 | @tauri-apps/plugin-dialog | 2.8.4 | MIT OR Apache-2.0 |
 | @tauri-apps/plugin-opener | 2.7.2 | MIT OR Apache-2.0 |

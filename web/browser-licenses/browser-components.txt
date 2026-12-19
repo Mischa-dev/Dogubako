@@ -14,10 +14,6 @@ ImageMagick (magick-wasm 0.0.46)
 https://github.com/dlemstra/magick-wasm/tree/137a421b5d5f87747fb2d411c6c7d6db95e6065f
 Its compiled delegates and notices are listed in npm/@imagemagick/magick-wasm/NOTICE.
 
-QPDF 12.4.2 (@mssio/qpdf-wasm 1.1.0)
-https://github.com/qpdf/qpdf/tree/v12.4.2
-https://github.com/mssio/qpdf-wasm/tree/5c774fe36c5398e7472e63a6c7d3f965cd5d84a9
-Its dependent libraries are described in npm/@mssio/qpdf-wasm/THIRD_PARTY_NOTICES.md.
 
 Pandoc 3.10 (pandoc-wasm 1.1.0)
 https://github.com/pandoc/pandoc-wasm/tree/8955473ea57f4b9c3f5a6b3c3c9d2564e411deed

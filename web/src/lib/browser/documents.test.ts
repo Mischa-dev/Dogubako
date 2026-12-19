@@ -3,8 +3,8 @@ import { createQpdf } from '@mssio/qpdf-wasm';
 import { existsSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { textHandlers } from './text';
-import { documentsHandlers, refineDocuments } from './documents';
-import { pdfPages, qpdfRange } from './pdfRanges';
+import { refineDocuments } from './documents';
+import { pdfPages } from './pdfRanges';
 import { browserCatalog } from '../browserCatalog';
 
 // Assemble a valid, searchable fixture with a different page width on each page
@@ -29,40 +29,14 @@ function fixture() {
 }
 
 const input = fixture();
-const ctx = { file: (ref: unknown) => {
-  if (!(ref instanceof File)) throw Error('unknown file');
-  return ref;
-} };
-function run(id: string, params: Record<string, unknown>) {
-  return documentsHandlers['pdf.' + id]({ input, ...params }, ctx);
-}
-
-describe('local qpdf tools with the shipped WASM engine', () => {
-  let inspect: Awaited<ReturnType<typeof createQpdf>>;
-  beforeAll(async () => { inspect = await createQpdf({ inline: true }); });
-
-  async function pages(blob: Blob) {
-    const result = await inspect.run(['--json', '--json-key=pages', '--json-key=qpdf', 'doc.pdf'], { files: { 'doc.pdf': blob } });
-    expect(result.exitCode).toBe(0);
-    const data = JSON.parse(result.stdout);
-    return (data.pages as { object: string }[]).map(page => data.qpdf[1]['obj:' + page.object].value);
-  }
-
+describe('PDF page ranges', () => {
   it('preserves Dogubako range grammar including position-based parity and duplicate pages', () => {
     expect(pdfPages('z-1:even, r1, 2,2', 4, 'pages')).toEqual([3, 1, 4, 2, 2]);
-    expect(qpdfRange([3, 2, 1, 1])).toBe('3-1,1');
     for (const spec of ['', 'r0', '-3', '4-5', '2:even', '1:odd:', '1--3', '2,,1']) {
       expect(() => pdfPages(spec, 4, 'pages')).toThrow();
     }
   });
 
-  it('compresses actual PDFs', async () => {
-    const out = await run('compress', { preset: 'lossless' });
-    expect(out.artifacts![0].blob.size).toBeLessThanOrEqual(input.size);
-    expect(await pages(out.artifacts![0].blob)).toHaveLength(3);
-    expect(refineDocuments(browserCatalog(['pdf.compress'])[0]).params.find(p => p.name === 'preset')?.default).toBe('lossless');
-    await expect(run('compress', { preset: 'screen' })).rejects.toMatchObject({ param: 'preset' });
-  });
 
 
 });
@@ -80,7 +54,7 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
   // Page tools run in the Rust engine since it replaced qpdf for them.
   function runPages(id: string, params: Record<string, unknown>, other?: File) {
     const refs = (Array.isArray(params.input) ? params.input : null) ?? ['pdf'];
-    return textHandlers['pdf.' + id]({ ...params, input: ['rotate', 'merge', 'protect', 'unlock', 'repair', 'linearize', 'flatten'].includes(id) ? refs : refs[0] },
+    return textHandlers['pdf.' + id]({ ...params, input: ['rotate', 'merge', 'protect', 'unlock', 'repair', 'linearize', 'flatten', 'compress'].includes(id) ? refs : refs[0] },
       { file: (ref: unknown) => (ref === 'other' && other) || input });
   }
   async function qpdfRun(args: string[], options: Parameters<Awaited<ReturnType<typeof createQpdf>>['run']>[1]) {
@@ -102,6 +76,14 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
       qpdf.terminate();
     }
   }
+
+  it('compresses losslessly in the Rust engine without qpdf', async () => {
+    const out = await runPages('compress', { preset: 'lossless' });
+    expect(out.artifacts![0].blob.size).toBeLessThanOrEqual(input.size);
+    expect(await pagesOf(out.artifacts![0].blob)).toHaveLength(3);
+    expect(refineDocuments(browserCatalog(['pdf.compress'])[0]).params.find(p => p.name === 'preset')?.default).toBe('lossless');
+    await expect(runPages('compress', { preset: 'screen' })).rejects.toThrow(/losslessly/);
+  });
 
   it('extracts, reorders and deletes the requested pages', async () => {
     const extracted = await runPages('extract_pages', { pages: '2-z' });

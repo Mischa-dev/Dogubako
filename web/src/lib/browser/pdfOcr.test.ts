@@ -38,6 +38,13 @@ describe.skipIf(!existsSync(guest))('PDF OCR with bundled engines and English mo
     const annotated = new File([searchable.artifacts![0].blob], 'searchable.pdf');
     const recovered = await textHandlers['pdf.extract_text']({ input: ['doc'] }, { file: () => annotated });
     expect(recovered.text).toMatch(/LOCAL\s+DOCUMENT/);
+    // Two pages: the per-page OCR PDFs are joined by the Rust engine, not qpdf.
+    const twice = await textHandlers['pdf.merge']({ input: ['a', 'b'] }, { file: () => doc });
+    const twoPages = new File([twice.artifacts![0].blob], 'two.pdf');
+    const joined = await documentsHandlers['pdf.ocr']({ input: ['doc'], dpi: 150, image_format: 'jpeg' }, { file: () => twoPages });
+    expect(joined.data).toEqual({ pages: 2, languages: 'eng' });
+    const both = await textHandlers['pdf.extract_text']({ input: ['doc'] }, { file: () => new File([joined.artifacts![0].blob], 'j.pdf') });
+    expect(both.text!.match(/LOCAL\s+DOCUMENT/g)).toHaveLength(2);
   }, 30000);
   it('renders pages in the Rust engine without loading another engine', async () => {
     const png = await textHandlers['pdf.from_images'](
