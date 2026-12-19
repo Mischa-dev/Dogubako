@@ -12,12 +12,12 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 
 | Tool | Id | Needs |
 |---|---|---|
-| [Merge PDFs](#merge-pdfs) | `pdf.merge` | qpdf |
-| [Split PDF](#split-pdf) | `pdf.split` | qpdf |
-| [Extract Pages](#extract-pages) | `pdf.extract_pages` | qpdf |
-| [Reorder Pages](#reorder-pages) | `pdf.reorder` | qpdf |
-| [Rotate Pages](#rotate-pages) | `pdf.rotate` | qpdf |
-| [Delete Pages](#delete-pages) | `pdf.delete_pages` | qpdf |
+| [Merge PDFs](#merge-pdfs) | `pdf.merge` | — |
+| [Split PDF](#split-pdf) | `pdf.split` | — |
+| [Extract Pages](#extract-pages) | `pdf.extract_pages` | — |
+| [Reorder Pages](#reorder-pages) | `pdf.reorder` | — |
+| [Rotate Pages](#rotate-pages) | `pdf.rotate` | — |
+| [Delete Pages](#delete-pages) | `pdf.delete_pages` | — |
 | [Repair PDF](#repair-pdf) | `pdf.repair` | qpdf |
 | [Optimize for Web](#optimize-for-web) | `pdf.linearize` | qpdf |
 | [Flatten Forms & Annotations](#flatten-forms--annotations) | `pdf.flatten` | qpdf |
@@ -42,7 +42,7 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 
 ## Merge PDFs
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
 
 Combine several PDFs into one document in the given order, optionally taking only some pages of each.
 
@@ -62,7 +62,7 @@ Also found by: combine, join, concatenate, append, pdf
 
 ## Split PDF
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
 
 Split a PDF into several files: every N pages, single pages, or custom page ranges.
 
@@ -83,7 +83,7 @@ Also found by: separate, burst, pages, divide, pdf
 
 ## Extract Pages
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span></div>
+<div class="tool-meta"><span class="engine-native">native</span></div>
 
 Create a new PDF containing only the selected pages.
 
@@ -102,7 +102,7 @@ Also found by: select, pick, subset, pages, pdf
 
 ## Reorder Pages
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span></div>
+<div class="tool-meta"><span class="engine-native">native</span></div>
 
 Rearrange the pages of a PDF in a new order, or reverse it (pages may be repeated or left out).
 
@@ -122,7 +122,7 @@ Also found by: order, arrange, reverse, sort, pages, pdf
 
 ## Rotate Pages
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
 
 Rotate all or selected pages of one or more PDFs by 90, 180 or 270 degrees.
 
@@ -143,7 +143,7 @@ Also found by: turn, orientation, landscape, portrait, pdf
 
 ## Delete Pages
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span></div>
+<div class="tool-meta"><span class="engine-native">native</span></div>
 
 Remove selected pages from a PDF.
 

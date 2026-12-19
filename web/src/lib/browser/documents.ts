@@ -1,7 +1,7 @@
 import type { PdfInput, Qpdf } from '@mssio/qpdf-wasm';
 import { formatBytes } from '../format';
 import type { ToolInfo } from '../types';
-import { pdfPages, qpdfRange } from './pdfRanges';
+import { pdfPages } from './pdfRanges';
 import { invalid, type BrowserArtifact, type BrowserHandler, type BrowserHandlers, type BrowserResult } from './types';
 
 type Params = Record<string, unknown>;
@@ -46,10 +46,6 @@ class PdfRun {
     if (!Number.isSafeInteger(n) || n < 1) invalid('input', 'The PDF has no readable pages');
     return n;
   }
-
-  select(file: File, pages: number[]) {
-    return this.write([INPUT, '--pages', '.', qpdfRange(pages), '--', OUTPUT], { [INPUT]: file });
-  }
 }
 
 type Operation = (run: PdfRun, files: File[], params: Params) => Promise<BrowserResult>;
@@ -69,85 +65,6 @@ function handler(operate: Operation): BrowserHandler {
       qpdf.terminate();
     }
   };
-}
-
-async function merge(run: PdfRun, files: File[], p: Params): Promise<BrowserResult> {
-  if (files.length < 2) invalid('input', 'Select at least two PDFs to merge');
-  const lines = String(p.ranges ?? '').replace(/\r?\n$/, '').split(/\r?\n/);
-  if (lines.length > files.length) invalid('ranges', 'More range lines than input files');
-  const inputs: Inputs = {};
-  const args = ['--empty', '--pages'];
-  let total = 0;
-  for (const [i, file] of files.entries()) {
-    const name = `input-${i}.pdf`;
-    inputs[name] = file;
-    const count = await run.count(file);
-    const range = lines[i]?.trim();
-    const pages = range ? pdfPages(range, count, 'ranges') : undefined;
-    args.push(name, pages ? qpdfRange(pages) : '1-z');
-    total += pages?.length ?? count;
-  }
-  const bytes = await run.write([...args, '--', OUTPUT], inputs);
-  const name = String(p.output_name || 'merged.pdf').split(/[\\/]/).pop() || 'merged.pdf';
-  return { artifacts: [artifact(/\.pdf$/i.test(name) ? name : name + '.pdf', bytes)], data: { files: files.length, pages: total } };
-}
-
-async function split(run: PdfRun, [file]: File[], p: Params): Promise<BrowserResult> {
-  const n = await run.count(file);
-  const artifacts: BrowserArtifact[] = [];
-  if (p.mode === 'ranges') {
-    const ranges = String(p.ranges ?? '').split(/[;\n]/).map(group => group.trim()).filter(Boolean);
-    if (!ranges.length) invalid('ranges', 'No ranges given');
-    for (const [i, range] of ranges.entries()) {
-      const pages = pdfPages(range, n, 'ranges');
-      const label = pages.length === 1 ? 'p' + pages[0] : `p${pages[0]}-${pages[pages.length - 1]}`;
-      artifacts.push(artifact(pdfName(file, label), await run.select(file, pages), `part ${i + 1}`));
-    }
-  } else {
-    const every = p.mode === 'single' ? 1 : Number(p.every ?? 1);
-    if (!Number.isSafeInteger(every) || every < 1) invalid('every', 'Choose a positive number of pages per file');
-    if (every >= n) invalid('every', `The document has only ${n} page(s); nothing to split`);
-    const { files } = await run.command([INPUT, '--split-pages=' + every, 'part-%d.pdf'], { [INPUT]: file });
-    for (const [name, bytes] of Object.entries(files).sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))) {
-      const range = name.slice(5, -4).split('-').map(Number).join('-');
-      artifacts.push(artifact(pdfName(file, 'p' + range), bytes, `part ${artifacts.length + 1}`));
-    }
-  }
-  return { artifacts, data: { pages: n, parts: artifacts.length } };
-}
-
-async function extract(run: PdfRun, [file]: File[], p: Params): Promise<BrowserResult> {
-  const count = await run.count(file);
-  const pages = pdfPages(String(p.pages ?? ''), count, 'pages');
-  return { artifacts: [artifact(pdfName(file, 'extract'), await run.select(file, pages))], data: { pages: pages.length, source_pages: count } };
-}
-
-async function reorder(run: PdfRun, [file]: File[], p: Params): Promise<BrowserResult> {
-  const count = await run.count(file);
-  if (!p.order && !p.reverse) invalid('order', 'Give a new page order or enable reverse');
-  const pages = pdfPages(String(p.order || '1-z'), count, 'order');
-  if (p.reverse) pages.reverse();
-  return { artifacts: [artifact(pdfName(file, 'reordered'), await run.select(file, pages))], data: { order: qpdfRange(pages), pages: pages.length } };
-}
-
-async function deletePages(run: PdfRun, [file]: File[], p: Params): Promise<BrowserResult> {
-  const count = await run.count(file);
-  const remove = new Set(pdfPages(String(p.pages ?? ''), count, 'pages'));
-  const keep = Array.from({ length: count }, (_, i) => i + 1).filter(page => !remove.has(page));
-  if (!keep.length) invalid('pages', 'This would delete every page');
-  return { artifacts: [artifact(pdfName(file, 'trimmed'), await run.select(file, keep))], data: { deleted: remove.size, remaining: keep.length } };
-}
-
-async function rotate(run: PdfRun, files: File[], p: Params): Promise<BrowserResult> {
-  const angle = String(p.angle ?? '90');
-  if (!['90', '180', '270'].includes(angle)) invalid('angle', 'Choose 90, 180 or 270 degrees');
-  const artifacts = [];
-  for (const file of files) {
-    const range = p.pages ? qpdfRange(pdfPages(String(p.pages), await run.count(file), 'pages')) : '1-z';
-    const bytes = await run.write([INPUT, `--rotate=${p.absolute ? '' : '+'}${angle}:${range}`, OUTPUT], { [INPUT]: file });
-    artifacts.push(artifact(pdfName(file, 'rotated'), bytes));
-  }
-  return { artifacts };
 }
 
 function batch(suffix: string, options: (p: Params) => string[]): BrowserHandler {
@@ -305,8 +222,6 @@ export function refineDocuments(tool: ToolInfo): ToolInfo {
 
 export const documentsHandlers: BrowserHandlers = {
   'pdf.convert_markup': async (p, ctx) => (await import('./pandoc')).convertMarkup(p, ctx),
-  'pdf.merge': handler(merge), 'pdf.split': handler(split), 'pdf.extract_pages': handler(extract),
-  'pdf.reorder': handler(reorder), 'pdf.delete_pages': handler(deletePages), 'pdf.rotate': handler(rotate),
   'pdf.flatten': batch('flattened', p => {
     const which = String(p.which ?? 'all');
     if (!['all', 'print', 'screen'].includes(which)) invalid('which', 'Choose an annotation mode');

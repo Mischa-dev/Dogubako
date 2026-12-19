@@ -15223,13 +15223,14 @@
     "macos",
     "windows"
    ],
-   "requires": [
+   "requires": [],
+   "optional_requires": [
     "qpdf"
    ],
    "permissions": [],
    "timeout_secs": 1800,
    "reports_progress": true,
-   "execution": "external",
+   "execution": "native",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"
@@ -15327,13 +15328,14 @@
     "macos",
     "windows"
    ],
-   "requires": [
+   "requires": [],
+   "optional_requires": [
     "qpdf"
    ],
    "permissions": [],
    "timeout_secs": 1800,
    "reports_progress": true,
-   "execution": "external",
+   "execution": "native",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"
@@ -15385,13 +15387,14 @@
     "macos",
     "windows"
    ],
-   "requires": [
+   "requires": [],
+   "optional_requires": [
     "qpdf"
    ],
    "permissions": [],
    "timeout_secs": 900,
    "reports_progress": false,
-   "execution": "external",
+   "execution": "native",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"
@@ -15453,13 +15456,14 @@
     "macos",
     "windows"
    ],
-   "requires": [
+   "requires": [],
+   "optional_requires": [
     "qpdf"
    ],
    "permissions": [],
    "timeout_secs": 900,
    "reports_progress": false,
-   "execution": "external",
+   "execution": "native",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"
@@ -15545,13 +15549,14 @@
     "macos",
     "windows"
    ],
-   "requires": [
+   "requires": [],
+   "optional_requires": [
     "qpdf"
    ],
    "permissions": [],
    "timeout_secs": 1800,
    "reports_progress": true,
-   "execution": "external",
+   "execution": "native",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"
@@ -15601,13 +15606,14 @@
     "macos",
     "windows"
    ],
-   "requires": [
+   "requires": [],
+   "optional_requires": [
     "qpdf"
    ],
    "permissions": [],
    "timeout_secs": 900,
    "reports_progress": false,
-   "execution": "external",
+   "execution": "native",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"

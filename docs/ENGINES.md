@@ -87,6 +87,12 @@ Dogubako's own process on the pure-Rust hayro renderer.
 `DOGUBAKO_PDF_RENDERER=poppler` switches back to Poppler's `pdftoppm` for one
 release, while the built-in renderer settles.
 
+The page tools (`pdf.merge`, `pdf.split`, `pdf.extract_pages`, `pdf.reorder`,
+`pdf.rotate`, `pdf.delete_pages`) no longer need qpdf either: they rebuild
+documents in-process with lopdf. Encrypted inputs still go to qpdf when it is
+installed, until our own encryption support lands, and
+`DOGUBAKO_PDF_ENGINE=qpdf` switches these tools back to qpdf for one release.
+
 `DOGUBAKO_ENGINES=system` turns managed engines off (handy for testing a newer
 engine), `prefer` uses managed copies first and then the system for
 everything. Without a manifest (CLI, server, development builds) nothing
