@@ -10,8 +10,8 @@ sidebar:
 
 Dogubako 0.1.0-alpha.3 has **225 tools** in 12 categories. Each category page lists every tool with its description, CLI usage and all of its options.
 
-- **Native** tools run inside Dogubako with nothing else installed (149 tools).
-- **External engine** tools call a program such as FFmpeg or Tesseract that you install separately (60 tools). See [Engines and models](/app/engines-and-models/).
+- **Native** tools run inside Dogubako with nothing else installed (151 tools).
+- **External engine** tools call a program such as FFmpeg or Tesseract that you install separately (58 tools). See [Engines and models](/app/engines-and-models/).
 - **Local model** tools need a downloaded model, such as a Whisper model for transcription (6 tools).
 - **Network** tools make outbound requests and need the `network` permission (10 tools).
 
@@ -23,7 +23,7 @@ The same catalog is available as JSON at [`/tools.json`](/tools.json), from `dog
 | [Video](/tools/video/) | 27 | 0 | 27 | 0 | 0 |
 | [Audio](/tools/audio/) | 20 | 0 | 20 | 0 | 0 |
 | [Speech & Voice](/tools/speech/) | 10 | 2 | 3 | 4 | 1 |
-| [PDF & Documents](/tools/pdf/) | 27 | 21 | 6 | 0 | 0 |
+| [PDF & Documents](/tools/pdf/) | 27 | 23 | 4 | 0 | 0 |
 | [Files](/tools/files/) | 19 | 19 | 0 | 0 | 0 |
 | [Text](/tools/text/) | 24 | 24 | 0 | 0 | 0 |
 | [Developer](/tools/dev/) | 31 | 31 | 0 | 0 | 0 |

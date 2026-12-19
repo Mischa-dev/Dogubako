@@ -47,6 +47,51 @@ fn page_params() -> Vec<ParamSpec> {
     ]
 }
 
+/// The text of a PDF's pages `range(page count)`, with the pages used.
+/// Our own extractor unless `DOGUBAKO_PDF_RENDERER=poppler` asks for
+/// `pdftotext`.
+async fn text_of(
+    ctx: &ToolContext,
+    file: &Path,
+    name: &str,
+    range: impl Fn(u32) -> ToolResult<(u32, u32)>,
+    layout: bool,
+) -> ToolResult<(String, u32, u32)> {
+    if crate::render::Renderer::current() == crate::render::Renderer::Builtin {
+        let doc = crate::render::Document::open(file, name)?;
+        let pdf = doc.load()?;
+        let (first, last) = range(pdf.pages().len() as u32)?;
+        let mode = if layout {
+            dogubako_pdf_text::Mode::Layout
+        } else {
+            dogubako_pdf_text::Mode::Reading
+        };
+        let span = (last - first + 1) as f32;
+        let mut stopped = None;
+        let text = dogubako_pdf_text::extract(&pdf, first, last, mode, |page, _| {
+            ctx.progress((page - first + 1) as f32 / span, format!("page {page}"));
+            match ctx.check_cancelled() {
+                Ok(()) => true,
+                Err(e) => {
+                    stopped = Some(e);
+                    false
+                }
+            }
+        });
+        if let Some(e) = stopped {
+            return Err(e);
+        }
+        return Ok((text, first, last));
+    }
+    let n = page_count(ctx, file).await?;
+    let (first, last) = range(n)?;
+    Ok((
+        pdftotext(ctx, file, first, last, layout).await?,
+        first,
+        last,
+    ))
+}
+
 async fn pdftotext(
     ctx: &ToolContext,
     file: &Path,
@@ -79,7 +124,7 @@ fn extract_text() -> Arc<dyn Tool> {
         .param(pdf_inputs())
         .param(ParamSpec::boolean("layout").label("Preserve layout").describe("Keep the original column layout using spacing"))
         .params(page_params())
-        .requires(&["poppler"])
+        .optional_requires(&["poppler"])
         .text_output("text/plain")
         .progress()
         .timeout(900);
@@ -91,9 +136,14 @@ fn extract_text() -> Arc<dyn Tool> {
         for (i, f) in files.iter().enumerate() {
             ctx.check_cancelled()?;
             progress_files(&ctx, i, files.len(), &f.name);
-            let n = page_count(&ctx, &f.path).await?;
-            let (first, last) = first_last(&p, n)?;
-            let text = pdftotext(&ctx, &f.path, first, last, p.bool("layout")).await?;
+            let (text, first, last) = text_of(
+                &ctx,
+                &f.path,
+                &f.name,
+                |n| first_last(&p, n),
+                p.bool("layout"),
+            )
+            .await?;
             if files.len() > 1 {
                 all.push_str(&format!("===== {} =====\n", f.name));
             }
@@ -561,17 +611,15 @@ fn compare_text() -> Arc<dyn Tool> {
                 .required()
                 .primary(),
         )
-        .requires(&["poppler"])
+        .optional_requires(&["poppler"])
         .text_output("text/x-diff")
         .ui("diff")
         .timeout(600);
     async_tool(spec, |ctx, p| async move {
         let a = p.file("original")?;
         let b = p.file("changed")?;
-        let na = page_count(&ctx, &a.path).await?;
-        let nb = page_count(&ctx, &b.path).await?;
-        let ta = pdftotext(&ctx, &a.path, 1, na, false).await?;
-        let tb = pdftotext(&ctx, &b.path, 1, nb, false).await?;
+        let (ta, _, _) = text_of(&ctx, &a.path, &a.name, |n| Ok((1, n)), false).await?;
+        let (tb, _, _) = text_of(&ctx, &b.path, &b.name, |n| Ok((1, n)), false).await?;
         let norm = |t: &str| {
             t.replace('\u{c}', "\n")
                 .lines()

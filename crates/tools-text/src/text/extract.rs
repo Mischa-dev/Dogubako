@@ -12,7 +12,7 @@ const MAX_PART: u64 = 256 * 1024 * 1024;
 
 pub fn tool() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("text.extract", "Extract Text from Document", Category::Text)
-        .describe("Extract plain text from TXT, Markdown, HTML, JSON, CSV, DOCX, ODT, PPTX, ODP, XLSX/XLS/ODS, EPUB, RTF and PDF (PDF needs Poppler)")
+        .describe("Extract plain text from TXT, Markdown, HTML, JSON, CSV, DOCX, ODT, PPTX, ODP, XLSX/XLS/ODS, EPUB, RTF and PDF")
         .keywords(&["extract text", "docx to text", "word to text", "epub", "rtf", "pptx", "xlsx", "odt", "pdf to text", "plain text"])
         .param(
             ParamSpec::file("file")
@@ -33,20 +33,7 @@ pub fn tool() -> Arc<dyn Tool> {
         let ext = f.extension();
         let sniff = dogubako_core::util::sniff_mime(&f.path);
         if ext == "pdf" || sniff.as_deref() == Some("application/pdf") {
-            let path = f.path.to_string_lossy().to_string();
-            let arg = if path.starts_with('-') {
-                format!("./{path}")
-            } else {
-                path
-            };
-            let out = ctx
-                .command_sibling("poppler", "pdftotext")?
-                .args(["-enc", "UTF-8", "-layout"])
-                .arg(arg)
-                .arg("-")
-                .run()
-                .await?;
-            let text = out.stdout_text();
+            let text = pdf_text(&ctx, &f).await?;
             let mut o = ToolOutput::text(text.clone())
                 .with_data(json!({"format": "pdf", "characters": text.chars().count()}));
             if text.trim().is_empty() {
@@ -63,6 +50,44 @@ pub fn tool() -> Arc<dyn Tool> {
         })
         .await
     })
+}
+
+/// A PDF's text in its physical layout: our own extractor, or Poppler's
+/// `pdftotext -layout` when `DOGUBAKO_PDF_RENDERER=poppler` asks for it.
+async fn pdf_text(ctx: &ToolContext, f: &InputFile) -> ToolResult<String> {
+    let poppler = !cfg!(target_os = "wasi")
+        && std::env::var("DOGUBAKO_PDF_RENDERER").is_ok_and(|v| v.eq_ignore_ascii_case("poppler"));
+    if !poppler {
+        let data = std::fs::read(&f.path)?;
+        return ctx
+            .blocking(move || {
+                dogubako_pdf_text::extract_all(data, dogubako_pdf_text::Mode::Layout).map_err(|e| {
+                    match e {
+                        dogubako_pdf_text::OpenError::Password => ToolError::input(
+                            "the PDF is password protected; remove the password with pdf.unlock first",
+                        ),
+                        dogubako_pdf_text::OpenError::Invalid => {
+                            ToolError::input("not a readable PDF (it may be damaged; try pdf.repair)")
+                        }
+                    }
+                })
+            })
+            .await;
+    }
+    let path = f.path.to_string_lossy().to_string();
+    let arg = if path.starts_with('-') {
+        format!("./{path}")
+    } else {
+        path
+    };
+    let out = ctx
+        .command_sibling("poppler", "pdftotext")?
+        .args(["-enc", "UTF-8", "-layout"])
+        .arg(arg)
+        .arg("-")
+        .run()
+        .await?;
+    Ok(out.stdout_text())
 }
 
 fn extract_any(

@@ -533,7 +533,7 @@ Also found by: unicode, code point, character, emoji, utf-8 bytes, hidden charac
 
 <div class="tool-meta"><span class="engine-native">native</span></div>
 
-Extract plain text from TXT, Markdown, HTML, JSON, CSV, DOCX, ODT, PPTX, ODP, XLSX/XLS/ODS, EPUB, RTF and PDF (PDF needs Poppler).
+Extract plain text from TXT, Markdown, HTML, JSON, CSV, DOCX, ODT, PPTX, ODP, XLSX/XLS/ODS, EPUB, RTF and PDF.
 
 ```sh
 dogubako text extract <file> [options]

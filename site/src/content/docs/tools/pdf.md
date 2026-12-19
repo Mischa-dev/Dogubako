@@ -24,10 +24,10 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 | [Protect PDF](#protect-pdf) | `pdf.protect` | — |
 | [Remove PDF Password](#remove-pdf-password) | `pdf.unlock` | — |
 | [Compress PDF](#compress-pdf) | `pdf.compress` | — |
-| [Extract Text](#extract-text) | `pdf.extract_text` | Poppler utilities |
+| [Extract Text](#extract-text) | `pdf.extract_text` | — |
 | [Extract Images](#extract-images) | `pdf.extract_images` | — |
 | [PDF to Images](#pdf-to-images) | `pdf.to_images` | — |
-| [Compare PDF Text](#compare-pdf-text) | `pdf.compare_text` | Poppler utilities |
+| [Compare PDF Text](#compare-pdf-text) | `pdf.compare_text` | — |
 | [PDF Info](#pdf-info) | `pdf.info` | — |
 | [Images to PDF](#images-to-pdf) | `pdf.from_images` | — |
 | [OCR PDF](#ocr-pdf) | `pdf.ocr` | Poppler utilities, Tesseract OCR |
@@ -278,7 +278,7 @@ Also found by: compress, reduce, shrink, smaller, optimize, size, pdf
 
 ## Extract Text
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>Poppler utilities</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
 
 Extract the text layer of PDFs as plain text, optionally preserving the physical layout.
 
@@ -344,7 +344,7 @@ Also found by: render, convert, png, jpg, jpeg, tiff, rasterize, pdftoppm, pdf
 
 ## Compare PDF Text
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>Poppler utilities</span><span>side-by-side diff</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>side-by-side diff</span></div>
 
 Show the textual differences between two PDFs (line by line).
 

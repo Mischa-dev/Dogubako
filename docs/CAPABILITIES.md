@@ -10,7 +10,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Video | 27 | 0 | 27 | 0 | 0 |
 | Audio | 20 | 0 | 20 | 0 | 0 |
 | Speech & Voice | 10 | 2 | 3 | 4 | 1 |
-| PDF & Documents | 27 | 21 | 6 | 0 | 0 |
+| PDF & Documents | 27 | 23 | 4 | 0 | 0 |
 | Files | 19 | 19 | 0 | 0 | 0 |
 | Text | 24 | 24 | 0 | 0 | 0 |
 | Developer | 31 | 31 | 0 | 0 | 0 |
@@ -140,10 +140,10 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Protect PDF | `pdf.protect` | native | — | L M W | — |
 | Remove PDF Password | `pdf.unlock` | native | — | L M W | — |
 | Compress PDF | `pdf.compress` | native | — | L M W | — |
-| Extract Text | `pdf.extract_text` | external | poppler | L M W | — |
+| Extract Text | `pdf.extract_text` | native | — | L M W | — |
 | Extract Images | `pdf.extract_images` | native | — | L M W | — |
 | PDF to Images | `pdf.to_images` | native | — | L M W | — |
-| Compare PDF Text | `pdf.compare_text` | external | poppler | L M W | — |
+| Compare PDF Text | `pdf.compare_text` | native | — | L M W | — |
 | PDF Info | `pdf.info` | native | — | L M W | — |
 | Images to PDF | `pdf.from_images` | native | — | L M W | — |
 | OCR PDF | `pdf.ocr` | external | poppler, tesseract | L M W | — |
