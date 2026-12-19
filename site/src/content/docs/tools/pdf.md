@@ -20,7 +20,7 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 | [Delete Pages](#delete-pages) | `pdf.delete_pages` | — |
 | [Optimize for Web](#optimize-for-web) | `pdf.linearize` | — |
 | [Repair PDF](#repair-pdf) | `pdf.repair` | — |
-| [Flatten Forms & Annotations](#flatten-forms--annotations) | `pdf.flatten` | qpdf |
+| [Flatten Forms & Annotations](#flatten-forms--annotations) | `pdf.flatten` | — |
 | [Protect PDF](#protect-pdf) | `pdf.protect` | — |
 | [Remove PDF Password](#remove-pdf-password) | `pdf.unlock` | — |
 | [Compress PDF](#compress-pdf) | `pdf.compress` | qpdf, Ghostscript |
@@ -35,7 +35,7 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 | [Add Page Numbers](#add-page-numbers) | `pdf.page_numbers` | — |
 | [Edit PDF Metadata](#edit-pdf-metadata) | `pdf.metadata_edit` | — |
 | [List Form Fields](#list-form-fields) | `pdf.form_fields` | — |
-| [Fill PDF Form](#fill-pdf-form) | `pdf.form_fill` | qpdf |
+| [Fill PDF Form](#fill-pdf-form) | `pdf.form_fill` | — |
 | [Convert Office Documents](#convert-office-documents) | `pdf.convert_document` | LibreOffice |
 | [Convert Markup Documents](#convert-markup-documents) | `pdf.convert_markup` | Pandoc |
 | [Markdown to PDF](#markdown-to-pdf) | `pdf.markup_to_pdf` | Pandoc, LibreOffice |
@@ -198,7 +198,7 @@ Also found by: fix, recover, corrupt, broken, damaged, pdf
 
 ## Flatten Forms & Annotations
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
 
 Bake form field values and annotations into the page content so they can no longer be edited.
 
@@ -523,7 +523,7 @@ Also found by: form, acroform, fields, fillable, inspect, pdf
 
 ## Fill PDF Form
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span></div>
+<div class="tool-meta"><span class="engine-native">native</span></div>
 
 Fill text fields, checkboxes, radio buttons and choice fields of a PDF form from a JSON mapping of field names to values.
 

@@ -416,7 +416,7 @@ pub fn fill(
             ),
         ));
     }
-    // NeedAppearances so viewers (and qpdf) regenerate appearance streams.
+    // NeedAppearances: appearances are regenerated from the new values.
     let form_ref = doc
         .catalog()
         .ok()
@@ -452,7 +452,6 @@ fn form_fill() -> Arc<dyn Tool> {
                 .required(),
         )
         .param(ParamSpec::boolean("flatten").label("Flatten after filling").describe("Make the filled values part of the page so they can no longer be edited"))
-        .requires(&["qpdf"])
         .output(OutputKind::Files)
         .timeout(600);
     async_tool(spec, |ctx, p| async move {
@@ -467,34 +466,29 @@ fn form_fill() -> Arc<dyn Tool> {
         if values.is_empty() {
             return Err(ToolError::invalid("values", "no field values given"));
         }
-        let tmp = ctx.temp_path("filled.pdf");
-        let tmp2 = tmp.clone();
+        let input = p.file("input")?;
+        let out = ctx.output_path(&suffixed(&input.name, "filled", Some("pdf")));
+        let flatten = p.bool("flatten");
+        let out2 = out.clone();
         let (filled, warnings) = ctx
             .blocking(move || {
                 let mut doc = load_pdf(&f.path, "input")?;
-                let r = fill(&mut doc, &values)?;
-                save_pdf(&mut doc, &tmp2)?;
-                Ok(r)
+                let (filled, mut warnings) = fill(&mut doc, &values)?;
+                warnings.extend(crate::appearance::generate_appearances_if_needed(&mut doc));
+                if flatten {
+                    let (required, forbidden) = crate::rewrite::flatten_flags("all");
+                    warnings.extend(crate::appearance::flatten_annotations(
+                        &mut doc, required, forbidden,
+                    ));
+                    crate::assemble::prune(&mut doc);
+                }
+                crate::assemble::save(&mut doc, &out2, None)?;
+                Ok((filled, warnings))
             })
             .await?;
-        let input = p.file("input")?;
-        let out = ctx.output_path(&suffixed(&input.name, "filled", Some("pdf")));
-        // The browser runs this same final qpdf pass with its in-memory WASM engine.
-        #[cfg(target_os = "wasi")]
-        std::fs::copy(&tmp, &out)?;
-        #[cfg(not(target_os = "wasi"))]
-        let res = qpdf(&ctx)?
-            .arg("--generate-appearances")
-            .arg_if(p.bool("flatten"), "--flatten-annotations=all")
-            .arg(&tmp)
-            .arg(&out)
-            .run()
-            .await?;
         let mut o = ToolOutput::files(vec![ctx.artifact(&out)?])
-            .with_data(json!({"filled": filled, "flattened": cfg!(not(target_os = "wasi")) && p.bool("flatten")}));
+            .with_data(json!({"filled": filled, "flattened": flatten}));
         o.warnings = warnings;
-        #[cfg(not(target_os = "wasi"))]
-        o.warnings.extend(qpdf_warnings(&res));
         Ok(o)
     })
 }

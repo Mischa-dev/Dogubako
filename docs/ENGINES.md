@@ -88,7 +88,7 @@ Dogubako's own process on the pure-Rust hayro renderer.
 release, while the built-in renderer settles.
 
 The page tools (`pdf.merge`, `pdf.split`, `pdf.extract_pages`, `pdf.reorder`,
-`pdf.rotate`, `pdf.delete_pages`), `pdf.protect` / `pdf.unlock`, `pdf.repair` and `pdf.linearize` no longer
+`pdf.rotate`, `pdf.delete_pages`), `pdf.protect` / `pdf.unlock`, `pdf.repair`, `pdf.linearize`, `pdf.flatten` and `pdf.form_fill` no longer
 need qpdf either: they rebuild, encrypt and decrypt documents in-process with
 lopdf. `DOGUBAKO_PDF_ENGINE=qpdf` switches these tools back to qpdf for one
 release.

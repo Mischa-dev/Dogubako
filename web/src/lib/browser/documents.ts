@@ -67,20 +67,6 @@ function handler(operate: Operation): BrowserHandler {
   };
 }
 
-function batch(suffix: string, options: (p: Params) => string[]): BrowserHandler {
-  return handler(async (run, files, p) => {
-    const artifacts = [];
-    const report = [];
-    for (const file of files) {
-      const previous = run.warnings.length;
-      const bytes = await run.write([...options(p), INPUT, OUTPUT], { [INPUT]: file });
-      artifacts.push(artifact(pdfName(file, suffix), bytes));
-      report.push({ file: file.name, warnings: run.warnings.length - previous, input_size: file.size, output_size: bytes.byteLength });
-    }
-    return { artifacts, data: { files: report } };
-  });
-}
-
 const compress: Operation = async (run, files, p) => {
   if ((p.preset ?? 'lossless') !== 'lossless' || p.grayscale) {
     invalid('preset', 'Browser compression supports the lossless preset in the original colors');
@@ -101,26 +87,6 @@ const compress: Operation = async (run, files, p) => {
   }
   return { artifacts, data: { table: { columns: ['File', 'Before', 'After', 'Saved', 'Method'], rows } } };
 };
-
-/** Finish the Rust form filler with the same appearance generation used on desktop. */
-export async function finishBrowserPdfForm(filled: BrowserResult, flatten: boolean): Promise<BrowserResult> {
-  const form = filled.artifacts?.[0];
-  if (!form) throw new Error('The form filler returned no PDF');
-  const { createQpdf } = await import('@mssio/qpdf-wasm');
-  const qpdf = await createQpdf({ inline: true });
-  try {
-    const run = new PdfRun(qpdf);
-    const args = ['--generate-appearances'];
-    if (flatten) args.push('--flatten-annotations=all');
-    const bytes = await run.write([...args, INPUT, OUTPUT], { [INPUT]: form.blob });
-    return {
-      ...filled, data: { ...filled.data as object, flattened: flatten },
-      artifacts: [artifact(form.name, bytes)], warnings: [...(filled.warnings ?? []), ...run.warnings],
-    };
-  } finally {
-    qpdf.terminate();
-  }
-}
 
 const ocr: Operation = async (run, files, params) => {
   if (String(params.languages ?? 'eng').trim() !== 'eng') invalid('languages', 'The browser edition includes English (eng)');
@@ -185,10 +151,5 @@ export function refineDocuments(tool: ToolInfo): ToolInfo {
 
 export const documentsHandlers: BrowserHandlers = {
   'pdf.convert_markup': async (p, ctx) => (await import('./pandoc')).convertMarkup(p, ctx),
-  'pdf.flatten': batch('flattened', p => {
-    const which = String(p.which ?? 'all');
-    if (!['all', 'print', 'screen'].includes(which)) invalid('which', 'Choose an annotation mode');
-    return ['--generate-appearances', '--flatten-annotations=' + which];
-  }),
   'pdf.ocr': handler(ocr), 'pdf.compress': handler(compress),
 };

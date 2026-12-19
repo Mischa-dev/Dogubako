@@ -3,7 +3,7 @@ import { createQpdf } from '@mssio/qpdf-wasm';
 import { existsSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { textHandlers } from './text';
-import { documentsHandlers, finishBrowserPdfForm, refineDocuments } from './documents';
+import { documentsHandlers, refineDocuments } from './documents';
 import { pdfPages, qpdfRange } from './pdfRanges';
 import { browserCatalog } from '../browserCatalog';
 
@@ -56,9 +56,7 @@ describe('local qpdf tools with the shipped WASM engine', () => {
     }
   });
 
-  it('rewrites, flattens, and compresses actual PDFs', async () => {
-    const flat = await run('flatten', { which: 'all' });
-    expect((await pages(flat.artifacts![0].blob))[0]['/Annots']).toBeUndefined();
+  it('compresses actual PDFs', async () => {
     const out = await run('compress', { preset: 'lossless' });
     expect(out.artifacts![0].blob.size).toBeLessThanOrEqual(input.size);
     expect(await pages(out.artifacts![0].blob)).toHaveLength(3);
@@ -66,14 +64,6 @@ describe('local qpdf tools with the shipped WASM engine', () => {
     await expect(run('compress', { preset: 'screen' })).rejects.toMatchObject({ param: 'preset' });
   });
 
-  it('completes the Rust form filler using qpdf appearance generation and optional flattening', async () => {
-    const intermediate = { data: { filled: 1, flattened: false }, artifacts: [{ name: 'filled.pdf', blob: input }] };
-    const editable = await finishBrowserPdfForm(intermediate, false);
-    expect((await pages(editable.artifacts![0].blob))[0]['/Annots']).toHaveLength(1);
-    const flat = await finishBrowserPdfForm(intermediate, true);
-    expect(flat.data).toEqual({ filled: 1, flattened: true });
-    expect((await pages(flat.artifacts![0].blob))[0]['/Annots']).toBeUndefined();
-  });
 
 });
 
@@ -90,7 +80,7 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
   // Page tools run in the Rust engine since it replaced qpdf for them.
   function runPages(id: string, params: Record<string, unknown>, other?: File) {
     const refs = (Array.isArray(params.input) ? params.input : null) ?? ['pdf'];
-    return textHandlers['pdf.' + id]({ ...params, input: ['rotate', 'merge', 'protect', 'unlock', 'repair', 'linearize'].includes(id) ? refs : refs[0] },
+    return textHandlers['pdf.' + id]({ ...params, input: ['rotate', 'merge', 'protect', 'unlock', 'repair', 'linearize', 'flatten'].includes(id) ? refs : refs[0] },
       { file: (ref: unknown) => (ref === 'other' && other) || input });
   }
   async function qpdfRun(args: string[], options: Parameters<Awaited<ReturnType<typeof createQpdf>>['run']>[1]) {
@@ -163,6 +153,10 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
     expect(await pagesOf(fixed.artifacts![0].blob)).toHaveLength(3);
     expect(fixed.warnings?.join(' ')).toMatch(/cross-reference/);
   });
+  it('flattens form fields into the page', async () => {
+    const flat = await runPages('flatten', { input: ['other'], which: 'all' }, input);
+    expect((await pagesOf(flat.artifacts![0].blob))[0]['/Annots']).toBeUndefined();
+  });
   it('produces linearized files that qpdf checks clean', async () => {
     const web = await runPages('linearize', { input: ['other'] }, input);
     const blob = web.artifacts![0].blob;
@@ -179,7 +173,7 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
     const clean = await textHandlers['pdf.metadata_edit']({ input: ['pdf'], clear_all: true }, { file: () => file });
     expect(clean.data).toEqual({ metadata: {} });
   });
-  it('fills and inspects a real AcroForm including the qpdf finalization step', async () => {
+  it('fills and inspects a real AcroForm, generating appearances and flattening', async () => {
     const run = (tool: string, file: File, params = {}) => textHandlers[tool]({ input: 'pdf', ...params }, { file: () => file });
     expect((await run('pdf.form_fields', input)).data).toMatchObject({ fill_template: { Name: 'Dogubako' } });
     const filled = await run('pdf.form_fill', input, { values: { Name: 'Hello' } });
