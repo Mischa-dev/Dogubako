@@ -8,6 +8,12 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Changed
 
+- **The browser edition no longer contains Poppler.** Every PDF tool there
+  runs on Dogubako's own code, so the Poppler WebAssembly module (and its
+  bundled fonts) is gone from the download, and the browser build no longer
+  carries any GPL PDF engine. The `DOGUBAKO_PDF_RENDERER=poppler` fallback
+  stays on the desktop, server and CLI for this release.
+
 - **Merge, Split, Extract Pages, Reorder, Rotate and Delete Pages run on
   Dogubako's own code** instead of qpdf, on the desktop, the server, the CLI
   and in the browser (which no longer loads qpdf for them). Every page of a

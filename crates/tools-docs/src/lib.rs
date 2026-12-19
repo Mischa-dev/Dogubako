@@ -25,8 +25,8 @@ mod ocr;
 mod optimize;
 mod pages;
 mod poppler;
-#[cfg(target_os = "wasi")]
-mod poppler_bridge;
+#[cfg(not(target_os = "wasi"))]
+mod poppler_fallback;
 mod ranges;
 mod render;
 mod rewrite;

@@ -14,7 +14,6 @@ const { instance } = await WebAssembly.instantiate(await readFile(new URL('dogub
     run_ocr() { throw new Error('Unexpected OCR during catalog generation'); },
     run_image() { throw new Error('Unexpected image conversion during catalog generation'); },
     run_media() { throw new Error('Unexpected FFmpeg command during catalog generation'); },
-    run_poppler() { throw new Error('Unexpected PDF command during catalog generation'); },
   },
 });
 if (wasi.start(instance) !== 0) throw new Error('WASM could not enumerate its tool registry');

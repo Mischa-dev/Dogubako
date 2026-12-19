@@ -89,7 +89,8 @@ in Dogubako's own process on the pure-Rust hayro interpreter (text layout
 analysis lives in `crates/pdf-text`). `pdf.info` reads the document with
 lopdf instead of `pdfinfo` and `pdffonts`. `DOGUBAKO_PDF_RENDERER=poppler`
 switches rendering, image and text extraction back to Poppler's `pdftoppm`,
-`pdfimages` and `pdftotext` for one release.
+`pdfimages` and `pdftotext` for one release. The browser edition has no
+Poppler at all; the fallback exists only in native builds.
 
 The page tools (`pdf.merge`, `pdf.split`, `pdf.extract_pages`, `pdf.reorder`,
 `pdf.rotate`, `pdf.delete_pages`), `pdf.protect` / `pdf.unlock`, `pdf.repair`, `pdf.linearize`, `pdf.flatten`, `pdf.form_fill` the lossless step of `pdf.compress`, the PDF that `pdf.ocr`

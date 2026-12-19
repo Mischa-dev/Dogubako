@@ -2,8 +2,6 @@
 
 use crate::util::*;
 use dogubako_core::prelude::*;
-#[cfg(target_os = "wasi")]
-use dogubako_core::wasm_poppler::PopplerCommands;
 use quick_xml::events::Event;
 use std::io::{Read, Seek};
 
@@ -57,7 +55,7 @@ pub fn tool() -> Arc<dyn Tool> {
 async fn pdf_text(ctx: &ToolContext, f: &InputFile) -> ToolResult<String> {
     let poppler = !cfg!(target_os = "wasi")
         && std::env::var("DOGUBAKO_PDF_RENDERER").is_ok_and(|v| v.eq_ignore_ascii_case("poppler"));
-    if !poppler {
+    if !poppler || cfg!(target_os = "wasi") {
         let data = std::fs::read(&f.path)?;
         return ctx
             .blocking(move || {
@@ -74,20 +72,25 @@ async fn pdf_text(ctx: &ToolContext, f: &InputFile) -> ToolResult<String> {
             })
             .await;
     }
-    let path = f.path.to_string_lossy().to_string();
-    let arg = if path.starts_with('-') {
-        format!("./{path}")
-    } else {
-        path
-    };
-    let out = ctx
-        .command_sibling("poppler", "pdftotext")?
-        .args(["-enc", "UTF-8", "-layout"])
-        .arg(arg)
-        .arg("-")
-        .run()
-        .await?;
-    Ok(out.stdout_text())
+    #[cfg(not(target_os = "wasi"))]
+    {
+        let path = f.path.to_string_lossy().to_string();
+        let arg = if path.starts_with('-') {
+            format!("./{path}")
+        } else {
+            path
+        };
+        let out = ctx
+            .command_sibling("poppler", "pdftotext")?
+            .args(["-enc", "UTF-8", "-layout"])
+            .arg(arg)
+            .arg("-")
+            .run()
+            .await?;
+        Ok(out.stdout_text())
+    }
+    #[cfg(target_os = "wasi")]
+    unreachable!("Poppler is not part of the browser edition")
 }
 
 fn extract_any(

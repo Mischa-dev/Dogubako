@@ -1105,7 +1105,6 @@ Fonts: Instrument Sans and DM Mono (SIL Open Font License 1.1, via Fontsource).
 
 | Package | Version | License |
 |---|---|---|
-| @ai-ecoverse/wasm-poppler | 26.11.0-1 | GPL-2.0-only OR GPL-3.0-only |
 | @bjorn3/browser_wasi_shim | 0.4.2 | MIT OR Apache-2.0 |
 | @ffmpeg/core | 0.12.10 | GPL-2.0-or-later |
 | @fontsource-variable/instrument-sans | 5.3.0 | OFL-1.1 |

@@ -50,9 +50,6 @@ export function browserLicensePlugin(): Plugin {
         const notices = readdirSync(dir, { withFileTypes: true }).filter(entry =>
           entry.isFile() && /^(?:licen[sc]e|notice|third[-_]party[-_]notices|copying|copyright)(?:$|[-._])/i.test(entry.name));
         for (const { name: notice } of notices) file('npm/' + name + '/' + notice, join(dir, notice));
-        if (name === '@ai-ecoverse/wasm-poppler') {
-          for (const doc of ['COPYING', 'README']) file('npm/' + name + '/share/fonts/' + doc, join(dir, 'share/fonts', doc));
-        }
       }
       emit('SOURCES.txt', index.join('\n') + '\n');
     },

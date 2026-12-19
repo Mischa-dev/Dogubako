@@ -47,8 +47,6 @@ pub mod store;
 pub mod testing;
 pub mod tool;
 pub mod util;
-#[cfg(target_os = "wasi")]
-pub mod wasm_poppler;
 
 /// Everything a tool implementation usually needs.
 pub mod prelude {
