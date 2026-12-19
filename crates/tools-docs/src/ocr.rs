@@ -42,7 +42,8 @@ fn ocr() -> Arc<dyn Tool> {
         .param(ParamSpec::integer("dpi").label("Scan resolution (DPI)").range(100.0, 600.0).default_int(300).advanced())
         .param(ParamSpec::text("pages").label("Pages").describe("Optional page range (default: all)").advanced())
         .param(ParamSpec::choice("image_format", &[("jpeg", "JPEG (smaller)"), ("png", "PNG (lossless)")]).default_str("jpeg").show_if("output", &["pdf"]).advanced())
-        .requires(&["poppler", "tesseract"])
+        .requires(&["tesseract"])
+        .optional_requires(&["poppler"])
         .output(OutputKind::Files)
         .progress()
         .timeout(6 * 3600);
@@ -69,10 +70,30 @@ fn ocr() -> Arc<dyn Tool> {
         let text_mode = p.str_or("output", "pdf") == "text";
         let dpi = p.int_or("dpi", 300).to_string();
         let jpeg = p.str_or("image_format", "jpeg") == "jpeg" && !text_mode;
+        // Pages render on our own renderer unless DOGUBAKO_PDF_RENDERER=poppler.
+        let builtin = crate::render::Renderer::current() == crate::render::Renderer::Builtin;
+        let enc = crate::render::Encoding {
+            format: if jpeg {
+                crate::render::Format::Jpeg
+            } else {
+                crate::render::Format::Png
+            },
+            dpi: p.int_or("dpi", 300) as u32,
+            quality: 85,
+            grayscale: false,
+            transparent: false,
+        };
         // Count the work up front for overall progress.
         let mut plan = vec![];
         for f in files {
-            let n = page_count(&ctx, &f.path).await?;
+            let n = if builtin {
+                crate::render::Document::open(&f.path, &f.name)?
+                    .load()?
+                    .pages()
+                    .len() as u32
+            } else {
+                page_count(&ctx, &f.path).await?
+            };
             let sel = page_filter(p.opt_str("pages"), n, "pages")?;
             plan.push(
                 (1..=n)
@@ -87,6 +108,11 @@ fn ocr() -> Arc<dyn Tool> {
         for (fi, f) in files.iter().enumerate() {
             let work = ctx.temp_dir(&format!("ocr{fi}"))?;
             let mut page_pdfs = vec![];
+            let doc = if builtin {
+                Some(crate::render::Document::open(&f.path, &f.name)?)
+            } else {
+                None
+            };
             let mut text = String::new();
             for pg in &plan[fi] {
                 ctx.check_cancelled()?;
@@ -95,24 +121,36 @@ fn ocr() -> Arc<dyn Tool> {
                     format!("{}: OCR page {pg}", f.name),
                 );
                 let stem = work.join(format!("p{pg:05}"));
-                ctx.command("poppler")?
-                    .arg(if jpeg { "-jpeg" } else { "-png" })
-                    .args([
-                        "-r",
-                        &dpi,
-                        "-f",
-                        &pg.to_string(),
-                        "-l",
-                        &pg.to_string(),
-                        "-singlefile",
-                    ])
-                    .arg_if(jpeg, "-jpegopt")
-                    .arg_if(jpeg, "quality=85")
-                    .arg(arg_path(&f.path))
-                    .arg(&stem)
-                    .run()
-                    .await?;
                 let img = stem.with_extension(if jpeg { "jpg" } else { "png" });
+                if let Some(doc) = &doc {
+                    let (doc, img, pg) = (doc.clone(), img.clone(), *pg);
+                    ctx.blocking(move || {
+                        let pdf = doc.load()?;
+                        let cache = hayro::RenderCache::new();
+                        let bytes = crate::render::render_page(&pdf, &cache, pg, &enc)?;
+                        std::fs::write(&img, bytes)?;
+                        Ok(())
+                    })
+                    .await?;
+                } else {
+                    ctx.command("poppler")?
+                        .arg(if jpeg { "-jpeg" } else { "-png" })
+                        .args([
+                            "-r",
+                            &dpi,
+                            "-f",
+                            &pg.to_string(),
+                            "-l",
+                            &pg.to_string(),
+                            "-singlefile",
+                        ])
+                        .arg_if(jpeg, "-jpegopt")
+                        .arg_if(jpeg, "quality=85")
+                        .arg(arg_path(&f.path))
+                        .arg(&stem)
+                        .run()
+                        .await?;
+                }
                 if !img.is_file() {
                     return Err(ToolError::failed(format!(
                         "page {pg} could not be rendered"

@@ -8,6 +8,11 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Changed
 
+- **OCR PDF no longer needs Poppler.** Pages are rendered for Tesseract on
+  Dogubako's own renderer; on a 3-page test the recognized text matches the
+  Poppler-rendered run word for word (99.5%). Only Tesseract is required now.
+  `DOGUBAKO_PDF_RENDERER=poppler` switches back for one release.
+
 - **The browser edition no longer contains qpdf either.** Compress PDF
   (lossless) now runs in the browser on the same code as the desktop, and
   OCR to a searchable PDF joins its pages on our own code. With Poppler

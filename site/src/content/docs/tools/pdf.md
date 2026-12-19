@@ -30,7 +30,7 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 | [Compare PDF Text](#compare-pdf-text) | `pdf.compare_text` | — |
 | [PDF Info](#pdf-info) | `pdf.info` | — |
 | [Images to PDF](#images-to-pdf) | `pdf.from_images` | — |
-| [OCR PDF](#ocr-pdf) | `pdf.ocr` | Poppler utilities, Tesseract OCR |
+| [OCR PDF](#ocr-pdf) | `pdf.ocr` | Tesseract OCR |
 | [Watermark PDF](#watermark-pdf) | `pdf.watermark` | — |
 | [Add Page Numbers](#add-page-numbers) | `pdf.page_numbers` | — |
 | [Edit PDF Metadata](#edit-pdf-metadata) | `pdf.metadata_edit` | — |
@@ -404,7 +404,7 @@ Also found by: jpg to pdf, png to pdf, photos, scan, convert, combine, images
 
 ## OCR PDF
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>Poppler utilities</span><span>Tesseract OCR</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-external">external engine</span><span>Tesseract OCR</span><span>progress</span></div>
 
 Make scanned PDFs searchable by adding an invisible OCR text layer (Tesseract), or extract the recognized text.
 
