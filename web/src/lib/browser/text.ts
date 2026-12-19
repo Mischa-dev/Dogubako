@@ -134,11 +134,7 @@ async function runRust(
     if (!path.startsWith('/output/') || !(file instanceof WasiFile)) throw new Error('The browser engine returned a missing file.');
     return { name, blob: new Blob([new Uint8Array(file.data)], { type: mime }), label, rel_path };
   });
-  const rendered: BrowserResult = { ...reply.output, artifacts };
-  if (id === 'pdf.form_fill') {
-    return (await import('./documents')).finishBrowserPdfForm(rendered, params.flatten === true);
-  }
-  return rendered;
+  return { ...reply.output, artifacts };
 }
 
 /** Tools implemented entirely by the core Rust engine (plus engines it loads on demand). */

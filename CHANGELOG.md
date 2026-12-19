@@ -27,6 +27,13 @@ All notable changes to Dogubako are recorded here. The format follows
   password and still refuses a wrong one. `DOGUBAKO_PDF_ENGINE=qpdf` switches
   them back for one release.
 
+- **Flatten Forms & Annotations and Fill PDF Form run on Dogubako's own code**
+  instead of qpdf, in the browser too. Field appearances are generated and
+  annotations drawn into the page the same way as before (a filled IRS 1040
+  comes out pixel for pixel the same). Fields whose form names no font are
+  now drawn in Helvetica instead of being left blank. `DOGUBAKO_PDF_ENGINE=qpdf`
+  switches Flatten back for one release.
+
 - **Optimize for Web (linearize) runs on Dogubako's own code** instead of
   qpdf, in the browser too. Files open page-first in viewers as before, pass
   qpdf's linearization check, and are smaller: objects are packed into

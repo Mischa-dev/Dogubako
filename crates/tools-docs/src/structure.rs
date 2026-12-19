@@ -7,7 +7,7 @@ use dogubako_core::prelude::*;
 use std::path::Path;
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![flatten()]
+    vec![]
 }
 
 fn pdf_name(f: &InputFile, suffix: &str) -> String {
@@ -80,32 +80,6 @@ pub(crate) async fn batch_qpdf(
     let mut o = ToolOutput::files(arts).with_data(json!({"files": report}));
     o.warnings = warnings;
     Ok(o)
-}
-
-fn flatten() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("pdf.flatten", "Flatten Forms & Annotations", Category::Pdf)
-        .describe("Bake form field values and annotations into the page content so they can no longer be edited")
-        .keywords(&["flatten", "forms", "annotations", "comments", "burn in", "pdf"])
-        .param(pdf_inputs())
-        .param(
-            ParamSpec::choice("which", &[("all", "All annotations"), ("print", "Only those that print"), ("screen", "Only those shown on screen")])
-                .default_str("all")
-                .advanced(),
-        )
-        .requires(&["qpdf"])
-        .output(OutputKind::Files)
-        .progress()
-        .timeout(1800);
-    async_tool(spec, |ctx, p| async move {
-        let which = format!("--flatten-annotations={}", p.str_or("which", "all"));
-        batch_qpdf(
-            &ctx,
-            p.files("input"),
-            "flattened",
-            &["--generate-appearances", &which],
-        )
-        .await
-    })
 }
 
 /// The qpdf version of `pdf.protect`, kept for one release.

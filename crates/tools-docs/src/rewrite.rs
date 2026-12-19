@@ -1,4 +1,4 @@
-//! Whole-document rewrites on our own code: repair and linearize.
+//! Whole-document rewrites on our own code: repair, linearize, flatten.
 //! `DOGUBAKO_PDF_ENGINE=qpdf` brings back qpdf for one release.
 
 use crate::assemble::save;
@@ -9,7 +9,7 @@ use dogubako_core::prelude::*;
 use lopdf::{Document, EncryptionState};
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![linearize(), repair()]
+    vec![linearize(), repair(), flatten()]
 }
 
 #[cfg(not(target_os = "wasi"))]
@@ -250,4 +250,78 @@ fn linearize_builtin(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
         arts.push(ctx.artifact(&out)?);
     }
     Ok(ToolOutput::files(arts).with_data(json!({"files": report})))
+}
+
+#[cfg(not(target_os = "wasi"))]
+async fn flatten_qpdf(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
+    let which = format!("--flatten-annotations={}", p.str_or("which", "all"));
+    crate::structure::batch_qpdf(
+        ctx,
+        p.files("input"),
+        "flattened",
+        &["--generate-appearances", &which],
+    )
+    .await
+}
+
+fn flatten() -> Arc<dyn Tool> {
+    let spec = ToolSpec::new("pdf.flatten", "Flatten Forms & Annotations", Category::Pdf)
+        .describe("Bake form field values and annotations into the page content so they can no longer be edited")
+        .keywords(&["flatten", "forms", "annotations", "comments", "burn in", "pdf"])
+        .param(pdf_inputs())
+        .param(
+            ParamSpec::choice("which", &[("all", "All annotations"), ("print", "Only those that print"), ("screen", "Only those shown on screen")])
+                .default_str("all")
+                .advanced(),
+        )
+        .optional_requires(&["qpdf"])
+        .output(OutputKind::Files)
+        .progress()
+        .timeout(1800);
+    async_tool(spec, |ctx, p| async move {
+        dispatch!(ctx, p, flatten_builtin, flatten_qpdf)
+    })
+}
+
+/// Annotation flags that `which` requires and forbids, as qpdf.
+pub(crate) fn flatten_flags(which: &str) -> (i64, i64) {
+    use crate::appearance::*;
+    let forbidden = AN_INVISIBLE | AN_HIDDEN;
+    match which {
+        "print" => (AN_PRINT, forbidden),
+        "screen" => (0, forbidden | AN_NO_VIEW),
+        _ => (0, forbidden),
+    }
+}
+
+fn flatten_builtin(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
+    let (required, forbidden) = flatten_flags(p.str_or("which", "all"));
+    let files = p.files("input");
+    let mut arts = vec![];
+    let mut warnings = vec![];
+    let mut report = vec![];
+    for (i, f) in files.iter().enumerate() {
+        ctx.check_cancelled()?;
+        progress_files(ctx, i, files.len(), &f.name);
+        let (mut doc, enc) =
+            load_pdf_keeping_encryption(&f.path, "input").map_err(|e| prefix_err(e, &f.name))?;
+        let mut notes = crate::appearance::generate_appearances_if_needed(&mut doc);
+        notes.extend(crate::appearance::flatten_annotations(
+            &mut doc, required, forbidden,
+        ));
+        crate::assemble::prune(&mut doc);
+        let out = ctx.output_path(&suffixed(&f.name, "flattened", Some("pdf")));
+        save(&mut doc, &out, enc.as_ref())?;
+        report.push(json!({
+            "file": f.name,
+            "warnings": notes.len(),
+            "input_size": f.size(),
+            "output_size": std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0),
+        }));
+        warnings.extend(notes.into_iter().map(|n| format!("{}: {n}", f.name)));
+        arts.push(ctx.artifact(&out)?);
+    }
+    let mut o = ToolOutput::files(arts).with_data(json!({"files": report}));
+    o.warnings = warnings;
+    Ok(o)
 }

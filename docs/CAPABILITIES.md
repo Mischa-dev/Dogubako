@@ -10,7 +10,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Video | 27 | 0 | 27 | 0 | 0 |
 | Audio | 20 | 0 | 20 | 0 | 0 |
 | Speech & Voice | 10 | 2 | 3 | 4 | 1 |
-| PDF & Documents | 27 | 16 | 11 | 0 | 0 |
+| PDF & Documents | 27 | 18 | 9 | 0 | 0 |
 | Files | 19 | 19 | 0 | 0 | 0 |
 | Text | 24 | 24 | 0 | 0 | 0 |
 | Developer | 31 | 31 | 0 | 0 | 0 |
@@ -136,7 +136,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Delete Pages | `pdf.delete_pages` | native | — | L M W | — |
 | Optimize for Web | `pdf.linearize` | native | — | L M W | — |
 | Repair PDF | `pdf.repair` | native | — | L M W | — |
-| Flatten Forms & Annotations | `pdf.flatten` | external | qpdf | L M W | — |
+| Flatten Forms & Annotations | `pdf.flatten` | native | — | L M W | — |
 | Protect PDF | `pdf.protect` | native | — | L M W | — |
 | Remove PDF Password | `pdf.unlock` | native | — | L M W | — |
 | Compress PDF | `pdf.compress` | external | qpdf, ghostscript | L M W | — |
@@ -151,7 +151,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Add Page Numbers | `pdf.page_numbers` | native | — | L M W | — |
 | Edit PDF Metadata | `pdf.metadata_edit` | native | — | L M W | — |
 | List Form Fields | `pdf.form_fields` | native | — | L M W | — |
-| Fill PDF Form | `pdf.form_fill` | external | qpdf | L M W | — |
+| Fill PDF Form | `pdf.form_fill` | native | — | L M W | — |
 | Convert Office Documents | `pdf.convert_document` | external | libreoffice | L M W | — |
 | Convert Markup Documents | `pdf.convert_markup` | external | pandoc | L M W | — |
 | Markdown to PDF | `pdf.markup_to_pdf` | external | pandoc, libreoffice | L M W | — |

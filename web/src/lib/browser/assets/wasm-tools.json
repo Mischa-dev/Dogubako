@@ -124,6 +124,7 @@
   "pdf.extract_images": ["input"],
   "pdf.extract_pages": ["input"],
   "pdf.extract_text": ["input"],
+  "pdf.flatten": ["input"],
   "pdf.form_fields": ["input"],
   "pdf.form_fill": ["input"],
   "pdf.from_images": ["input"],

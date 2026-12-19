@@ -1767,3 +1767,78 @@ async fn linearize_on_our_own_code() {
         assert_eq!(err.code(), "invalid_input");
     }
 }
+
+#[tokio::test]
+async fn appearances_and_flattening_on_our_own_code() {
+    if std::env::var("DOGUBAKO_PDF_ENGINE").is_ok() {
+        return;
+    }
+    let h = harness();
+    let src = h.path("structured.pdf");
+    make_structured(&src);
+    // Add a link (no appearance: flattening keeps it) to page 3.
+    let mut doc = Document::load(&src).unwrap();
+    let p3 = doc.get_pages()[&3];
+    let link = doc.add_object(dictionary! {
+        "Type" => "Annot", "Subtype" => "Link",
+        "Rect" => vec![0.into(), 0.into(), 50.into(), 50.into()],
+    });
+    let p = doc.get_dictionary_mut(p3).unwrap();
+    let mut annots = p.get(b"Annots").unwrap().as_array().unwrap().clone();
+    annots.push(link.into());
+    p.set("Annots", annots);
+    doc.save(&src).unwrap();
+
+    // Filling generates the appearance; it is drawn with the value.
+    let out = h
+        .run(
+            "pdf.form_fill",
+            json!({"input": s(&src), "values": {"name": "Ada (Countess)"}}),
+        )
+        .await
+        .unwrap();
+    let filled = Document::load(&out.artifacts[0].path).unwrap();
+    let form = filled.catalog().unwrap().get(b"AcroForm").unwrap();
+    let form = match form {
+        Object::Reference(r) => filled.get_dictionary(*r).unwrap(),
+        o => o.as_dict().unwrap(),
+    };
+    assert!(!form.has(b"NeedAppearances"));
+    let widget = filled.get_page_annotations(filled.get_pages()[&3]).unwrap();
+    let ap = widget
+        .iter()
+        .find(|a| a.get(b"Subtype").unwrap().as_name().unwrap() == b"Widget")
+        .unwrap()
+        .get(b"AP")
+        .unwrap()
+        .as_dict()
+        .unwrap()
+        .get(b"N")
+        .unwrap()
+        .as_reference()
+        .unwrap();
+    let ap = filled.get_object(ap).unwrap().as_stream().unwrap();
+    let text = String::from_utf8_lossy(&ap.decompressed_content().unwrap()).to_string();
+    assert!(text.contains("(Ada \\(Countess\\)) Tj"), "{text}");
+
+    // Flattening draws it into the page, drops the widget and the form, keeps the link.
+    let out = h
+        .run("pdf.flatten", json!({"input": [s(&out.artifacts[0].path)]}))
+        .await
+        .unwrap();
+    let flat = Document::load(&out.artifacts[0].path).unwrap();
+    assert!(flat.catalog().unwrap().get(b"AcroForm").is_err());
+    let page = flat.get_pages()[&3];
+    let annots = flat.get_page_annotations(page).unwrap();
+    assert_eq!(annots.len(), 1);
+    assert_eq!(
+        annots[0].get(b"Subtype").unwrap().as_name().unwrap(),
+        b"Link"
+    );
+    let content = String::from_utf8_lossy(&flat.get_page_content(page)).to_string();
+    assert!(content.contains("/Fxo1 Do"), "{content}");
+    assert_eq!(pages(&out.artifacts[0].path), 3);
+    if h.available("pdf.extract_text") {
+        assert!(text_of(&h, &out.artifacts[0].path).contains("Countess"));
+    }
+}

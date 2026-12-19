@@ -4,6 +4,7 @@
 
 use dogubako_core::prelude::*;
 
+mod appearance;
 mod assemble;
 mod common;
 #[cfg(not(target_os = "wasi"))]
