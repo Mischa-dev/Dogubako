@@ -26,7 +26,7 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 | [Compress PDF](#compress-pdf) | `pdf.compress` | qpdf, Ghostscript |
 | [Extract Text](#extract-text) | `pdf.extract_text` | qpdf, Poppler utilities |
 | [Extract Images](#extract-images) | `pdf.extract_images` | qpdf, Poppler utilities |
-| [PDF to Images](#pdf-to-images) | `pdf.to_images` | qpdf, Poppler utilities |
+| [PDF to Images](#pdf-to-images) | `pdf.to_images` | — |
 | [PDF Info](#pdf-info) | `pdf.info` | qpdf, Poppler utilities |
 | [Compare PDF Text](#compare-pdf-text) | `pdf.compare_text` | qpdf, Poppler utilities |
 | [Images to PDF](#images-to-pdf) | `pdf.from_images` | — |
@@ -320,7 +320,7 @@ Also found by: images, pictures, photos, pdfimages, pdf
 
 ## PDF to Images
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span><span>Poppler utilities</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
 
 Render PDF pages to PNG, JPEG or TIFF images at a chosen resolution.
 

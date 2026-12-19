@@ -1026,3 +1026,140 @@ async fn office_conversion() {
             .starts_with(b"%PDF"));
     }
 }
+
+/// Rendering runs in our own process: page sizes, /Rotate, encrypted files,
+/// and (where Poppler is installed) a pixel comparison with pdftoppm.
+#[tokio::test]
+async fn to_images_builtin_renderer() {
+    let h = harness();
+    let a = h.path("a.pdf");
+    make_pdf(&a, 2, Some("Dogubako"));
+    // Rotate page 2 by 90 degrees: its image is landscape.
+    let rotated = h.path("rotated.pdf");
+    let mut doc = Document::load(&a).unwrap();
+    let p2 = doc.get_pages()[&2];
+    doc.get_object_mut(p2)
+        .unwrap()
+        .as_dict_mut()
+        .unwrap()
+        .set("Rotate", 90);
+    doc.save(&rotated).unwrap();
+    let out = h
+        .run("pdf.to_images", json!({"input": [s(&rotated)], "dpi": 72}))
+        .await
+        .unwrap();
+    assert_eq!(
+        image::image_dimensions(&out.artifacts[0].path).unwrap(),
+        (612, 792)
+    );
+    assert_eq!(
+        image::image_dimensions(&out.artifacts[1].path).unwrap(),
+        (792, 612)
+    );
+    // PNGs carry their resolution, like pdftoppm's.
+    let raw = std::fs::read(&out.artifacts[0].path).unwrap();
+    assert!(raw.windows(4).any(|w| w == b"pHYs"));
+
+    let out = h
+        .run(
+            "pdf.to_images",
+            json!({"input": [s(&a)], "dpi": 50, "format": "tiff", "grayscale": true}),
+        )
+        .await
+        .unwrap();
+    assert!(out.artifacts[0].name.ends_with(".tif"));
+    assert_eq!(
+        image::open(&out.artifacts[0].path).unwrap().color(),
+        image::ColorType::L8
+    );
+
+    if h.available("pdf.protect") {
+        // A permissions password alone does not stop rendering.
+        let owner_only = h
+            .run(
+                "pdf.protect",
+                json!({"input": [s(&a)], "owner_password": "owner-pw"}),
+            )
+            .await
+            .unwrap();
+        let out = h
+            .run(
+                "pdf.to_images",
+                json!({"input": [s(&owner_only.artifacts[0].path)], "dpi": 20}),
+            )
+            .await
+            .unwrap();
+        assert_eq!(out.artifacts.len(), 2);
+        // An open password does, with a clear message.
+        let locked = h
+            .run(
+                "pdf.protect",
+                json!({"input": [s(&a)], "user_password": "u", "owner_password": "o"}),
+            )
+            .await
+            .unwrap();
+        let err = h
+            .run(
+                "pdf.to_images",
+                json!({"input": [s(&locked.artifacts[0].path)], "dpi": 20}),
+            )
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("password"), "{err}");
+    }
+
+    // Same picture as Poppler, apart from anti-aliasing.
+    let Ok(pdftoppm) = which("pdftoppm") else {
+        return;
+    };
+    let prefix = h.path("poppler");
+    let status = std::process::Command::new(pdftoppm)
+        .args(["-r", "100", "-png", "-f", "1", "-l", "1", "-singlefile"])
+        .arg(&a)
+        .arg(&prefix)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let ours = h
+        .run(
+            "pdf.to_images",
+            json!({"input": [s(&a)], "dpi": 100, "pages": "1"}),
+        )
+        .await
+        .unwrap();
+    let theirs = image::open(prefix.with_extension("png"))
+        .unwrap()
+        .to_luma8();
+    let ours = image::open(&ours.artifacts[0].path).unwrap().to_luma8();
+    let (w, h_) = (
+        ours.width().min(theirs.width()),
+        ours.height().min(theirs.height()),
+    );
+    assert!(
+        ours.width().abs_diff(theirs.width()) <= 1 && ours.height().abs_diff(theirs.height()) <= 1
+    );
+    let mut strong = 0u64;
+    for y in 0..h_ {
+        for x in 0..w {
+            if ours.get_pixel(x, y)[0].abs_diff(theirs.get_pixel(x, y)[0]) > 64 {
+                strong += 1;
+            }
+        }
+    }
+    let share = strong as f64 / (w as f64 * h_ as f64);
+    assert!(
+        share < 0.02,
+        "{:.2}% of pixels differ strongly from Poppler",
+        share * 100.0
+    );
+}
+
+fn which(name: &str) -> Result<std::path::PathBuf, ()> {
+    std::env::var_os("PATH")
+        .and_then(|paths| {
+            std::env::split_paths(&paths)
+                .map(|p| p.join(name))
+                .find(|p| p.is_file())
+        })
+        .ok_or(())
+}

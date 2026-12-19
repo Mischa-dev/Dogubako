@@ -18,6 +18,7 @@ mod poppler;
 #[cfg(target_os = "wasi")]
 mod poppler_bridge;
 mod ranges;
+mod render;
 mod stamp;
 #[cfg(not(target_os = "wasi"))]
 mod structure;

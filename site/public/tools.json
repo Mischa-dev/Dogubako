@@ -16309,11 +16309,6 @@
       "values": [
        "png"
       ]
-     },
-     "requires": {
-      "kind": "program",
-      "dependency": "poppler",
-      "program": "pdftocairo"
      }
     }
    ],
@@ -16325,14 +16320,14 @@
     "macos",
     "windows"
    ],
-   "requires": [
-    "qpdf",
+   "requires": [],
+   "optional_requires": [
     "poppler"
    ],
    "permissions": [],
    "timeout_secs": 3600,
    "reports_progress": true,
-   "execution": "external",
+   "execution": "native",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"

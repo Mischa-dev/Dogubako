@@ -8,6 +8,14 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Changed
 
+- **PDF to Images renders pages with Dogubako's own code** instead of
+  Poppler, on the desktop, the server, the CLI and in the browser. It needs no
+  engine, renders pages in parallel and is much faster: the 756-page PDF
+  specification at 60 DPI took 2.2 s instead of 61 s. Transparent backgrounds
+  and TIFF output now work in the browser too. The renderer is
+  [hayro](https://github.com/LaurenzV/hayro), a pure-Rust PDF rasterizer. For
+  one release, `DOGUBAKO_PDF_RENDERER=poppler` switches back to Poppler.
+
 - **25 overlapping tools merged into the tools that already covered them
   (250 → 225)**, with nothing lost. Old names keep working everywhere (app
   links, favorites and recents, MCP, the HTTP API, the CLI, permission rules

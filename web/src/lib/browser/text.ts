@@ -24,6 +24,11 @@ export async function loadEngine() {
     compiled = (async () => {
       const url = assets['./assets/dogubako.wasm'];
       if (!url) throw new Error('This build is missing the browser engine. Build the standalone browser application.');
+      // Static hosts cap file sizes, so the build may split the engine into parts.
+      if (/#(?:.*&)?parts=\d+/.test(url)) {
+        const { fetchAsset } = await import('./fetchAsset');
+        return WebAssembly.compile(await fetchAsset(url, 'browser engine'));
+      }
       const response = await fetch(url);
       if (!response.ok) throw new Error('Could not load the browser engine (' + response.status + ')');
       // Some static hosts serve .wasm as application/octet-stream.
@@ -94,7 +99,9 @@ async function runRust(
   if (!globalThis.crypto?.getRandomValues) throw new Error('Web Crypto is required for the Rust browser engine.');
   const needsVad = ['speech.vad', 'speech.extract_segments', 'speech.split_by_speech'].includes(id);
   const usesMedia = id.startsWith('video.') || id.startsWith('audio.') || needsVad;
-  const usesPoppler = ['pdf.extract_text', 'pdf.compare_text', 'pdf.to_images', 'pdf.info', 'pdf.extract_images'].includes(id);
+  // pdf.to_images renders inside the Rust engine (hayro); only these still call Poppler.
+  const usesPoppler = ['pdf.extract_text', 'pdf.compare_text', 'pdf.info', 'pdf.extract_images'].includes(id);
+  if (id === 'pdf.to_images') engineUsage.heavy = true;
   const imageJob = /^(image\.|design\.|dev\.(qr|barcode)_)/.test(id) && fileFields.length > 0;
   if (usesMedia || usesPoppler || extractingPdf || imageJob || id === 'image.ocr') engineUsage.heavy = true;
   const runMedia = usesMedia
