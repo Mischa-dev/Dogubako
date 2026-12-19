@@ -120,6 +120,7 @@
   "network.url_normalize": [],
   "network.url_parse": [],
   "pdf.compare_text": ["original","changed"],
+  "pdf.compress": ["input"],
   "pdf.delete_pages": ["input"],
   "pdf.extract_images": ["input"],
   "pdf.extract_pages": ["input"],

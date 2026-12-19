@@ -102,7 +102,6 @@ async function runRust(
   const runMedia = usesMedia
     ? await (await import('./ffmpeg')).loadMediaCommand({ job, input: inputs, output, tmp })
     : () => { throw new Error('This tool cannot invoke FFmpeg.'); };
-  const runPoppler = () => { throw new Error('This tool cannot invoke Poppler.'); };
   const runImage = imageJob ? await (await import('./imageRaster')).loadImageCommand(job)
     : () => { throw new Error('This tool cannot invoke image codecs.'); };
   const runOcr = id === 'image.ocr' ? await (await import('./ocr')).loadOcrCommand(job)
@@ -115,7 +114,7 @@ async function runRust(
   }
   const instance = await WebAssembly.instantiate(await loadEngine(), {
     wasi_snapshot_preview1: wasi.wasiImport,
-    dogubako: { report_progress: reportProgress, run_ocr: runOcr, run_image: runImage, run_media: runMedia, run_poppler: runPoppler },
+    dogubako: { report_progress: reportProgress, run_ocr: runOcr, run_image: runImage, run_media: runMedia },
   });
   const status = wasi.start(instance as Parameters<WASI['start']>[0]);
   const result = job.dir.contents.get('result.json');

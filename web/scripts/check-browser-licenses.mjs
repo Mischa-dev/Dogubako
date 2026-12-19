@@ -28,8 +28,8 @@ if (mode === 'native') {
   await verify('THIRD_PARTY_NOTICES.md', '../THIRD_PARTY_NOTICES.md');
   await verify('fonts/DejaVuSans-LICENSE.txt', '../crates/tools-image/assets/DejaVuSans-LICENSE.txt');
   for (const path of [
-    '@imagemagick/magick-wasm/NOTICE', '@mssio/qpdf-wasm/THIRD_PARTY_NOTICES.md',
-    '@bjorn3/browser_wasi_shim/LICENSE-APACHE', '@ai-ecoverse/wasm-poppler/share/fonts/COPYING',
+    '@imagemagick/magick-wasm/NOTICE',
+    '@bjorn3/browser_wasi_shim/LICENSE-APACHE',
     'pandoc-wasm/LICENSE', 'tesseract.js-core/LICENSE', '@fontsource-variable/instrument-sans/LICENSE',
   ]) await verify('npm/' + path, 'node_modules/' + path);
   assert.match(await verify('Rust-dependencies.txt'), /rustface 0\.1\.7/);

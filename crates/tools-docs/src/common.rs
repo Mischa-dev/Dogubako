@@ -4,6 +4,7 @@ use dogubako_core::prelude::*;
 #[cfg(not(target_os = "wasi"))]
 use dogubako_core::process::{Exec, ExecOutput};
 use lopdf::{Dictionary, Document, Object, ObjectId, StringFormat};
+#[cfg(not(target_os = "wasi"))]
 use std::ffi::OsString;
 use std::path::Path;
 
@@ -27,6 +28,7 @@ pub fn pdf_inputs() -> ParamSpec {
 
 /// Render a path as a program argument that can never be mistaken for an
 /// option (relative paths starting with `-` get a `./` prefix).
+#[cfg(not(target_os = "wasi"))]
 pub fn arg_path(p: &Path) -> OsString {
     let s = p.as_os_str();
     if !p.is_absolute() && s.to_string_lossy().starts_with('-') {
@@ -40,9 +42,8 @@ pub fn arg_path(p: &Path) -> OsString {
 
 /// Number of pages of a PDF, via Poppler's `pdfinfo` (for the tools that
 /// run Poppler anyway).
+#[cfg(not(target_os = "wasi"))]
 pub async fn page_count(ctx: &ToolContext, file: &Path) -> ToolResult<u32> {
-    #[cfg(target_os = "wasi")]
-    use crate::poppler_bridge::PopplerCommands;
     let out = ctx
         .command_sibling("poppler", "pdfinfo")?
         .arg(arg_path(file))

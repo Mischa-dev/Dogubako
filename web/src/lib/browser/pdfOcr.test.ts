@@ -1,9 +1,7 @@
 // @vitest-environment node
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { wasmUrl as popplerUrl, fontUrls } from 'virtual:dogubako-poppler';
 import coreUrl from 'tesseract.js-core/tesseract-core-lstm.wasm?url';
 import modelUrl from '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url';
 import { documentsHandlers } from './documents';
@@ -14,10 +12,7 @@ const guest = 'src/lib/browser/assets/dogubako.wasm';
 const fetched: string[] = [];
 describe.skipIf(!existsSync(guest))('PDF OCR with bundled engines and English model', () => {
   beforeAll(() => {
-    const poppler = dirname(require.resolve('@ai-ecoverse/wasm-poppler/package.json'));
     const assets = new Map([
-      [popplerUrl, join(poppler, 'bin/poppler-multicall.wasm')],
-      ...Object.entries(fontUrls).map(([name, url]) => [url, join(poppler, 'share/fonts', name)] as const),
       [coreUrl, require.resolve('tesseract.js-core/tesseract-core-lstm.wasm')],
       [modelUrl, require.resolve('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz')],
     ]);
@@ -43,8 +38,15 @@ describe.skipIf(!existsSync(guest))('PDF OCR with bundled engines and English mo
     const annotated = new File([searchable.artifacts![0].blob], 'searchable.pdf');
     const recovered = await textHandlers['pdf.extract_text']({ input: ['doc'] }, { file: () => annotated });
     expect(recovered.text).toMatch(/LOCAL\s+DOCUMENT/);
+    // Two pages: the per-page OCR PDFs are joined by the Rust engine, not qpdf.
+    const twice = await textHandlers['pdf.merge']({ input: ['a', 'b'] }, { file: () => doc });
+    const twoPages = new File([twice.artifacts![0].blob], 'two.pdf');
+    const joined = await documentsHandlers['pdf.ocr']({ input: ['doc'], dpi: 150, image_format: 'jpeg' }, { file: () => twoPages });
+    expect(joined.data).toEqual({ pages: 2, languages: 'eng' });
+    const both = await textHandlers['pdf.extract_text']({ input: ['doc'] }, { file: () => new File([joined.artifacts![0].blob], 'j.pdf') });
+    expect(both.text!.match(/LOCAL\s+DOCUMENT/g)).toHaveLength(2);
   }, 30000);
-  it('renders pages in the Rust engine without loading Poppler', async () => {
+  it('renders pages in the Rust engine without loading another engine', async () => {
     const png = await textHandlers['pdf.from_images'](
       { input: ['png'], dpi: 72 },
       { file: () => new File([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAFElEQVR4nGM8ISfHgA0wYRUlSwIAZiYBDHImCC4AAAAASUVORK5CYII=', 'base64')], 'dot.png') },
@@ -59,6 +61,6 @@ describe.skipIf(!existsSync(guest))('PDF OCR with bundled engines and English mo
     const pngBytes = new Uint8Array(await clear.artifacts![0].blob.arrayBuffer());
     // PNG colour type 6: RGBA, so the page background can be transparent.
     expect(pngBytes[25]).toBe(6);
-    expect(fetched.filter(url => url === popplerUrl)).toEqual([]);
+    expect(fetched.filter(url => !url.endsWith('/dogubako.wasm'))).toEqual([]);
   });
 });

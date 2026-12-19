@@ -1,94 +1,25 @@
-import type { PdfInput, Qpdf } from '@mssio/qpdf-wasm';
-import { formatBytes } from '../format';
 import type { ToolInfo } from '../types';
 import { pdfPages } from './pdfRanges';
-import { invalid, type BrowserArtifact, type BrowserHandler, type BrowserHandlers, type BrowserResult } from './types';
+import { invalid, type BrowserArtifact, type BrowserHandler, type BrowserHandlers } from './types';
 
-type Params = Record<string, unknown>;
-type Inputs = Record<string, PdfInput>;
-const INPUT = 'input.pdf';
-const OUTPUT = 'output.pdf';
 
 function pdfName(file: File, suffix: string): string {
   return file.name.replace(/(?!^)\.[^.]*$/, '') + '-' + suffix + '.pdf';
 }
 
-function artifact(name: string, bytes: Uint8Array<ArrayBuffer> | File, label?: string): BrowserArtifact {
-  return { name, blob: new Blob([bytes], { type: 'application/pdf' }), label };
+/** Page count from the Rust engine's PDF inspector. */
+async function pageCount(file: File): Promise<number> {
+  const { textHandlers } = await import('./text');
+  const info = await textHandlers['pdf.info']({ input: ['doc'] }, { file: () => file });
+  const n = Number((info.data as { pages?: number } | undefined)?.pages);
+  if (!Number.isSafeInteger(n) || n < 1) invalid('input', 'The PDF has no readable pages');
+  return n;
 }
 
-/** One worker and in-memory filesystem per job; only generated names reach qpdf. */
-class PdfRun {
-  warnings: string[] = [];
-  constructor(private qpdf: Qpdf) {}
-
-  async command(args: string[], files: Inputs, param = 'input') {
-    const out = await this.qpdf.run(args, { files });
-    if (out.exitCode !== 0 && out.exitCode !== 3) {
-      if (/invalid password/i.test(out.stderr)) {
-        invalid(param, param === 'password' ? 'The password is incorrect' : 'This PDF requires a password to open');
-      }
-      invalid(param, out.stderr.trim().slice(0, 2000) || 'Could not read the PDF');
-    }
-    this.warnings.push(...out.stderr.split('\n').filter(line => line.startsWith('WARNING:')).slice(0, 20));
-    return out;
-  }
-
-  async write(args: string[], files: Inputs, param?: string) {
-    const { files: outputs } = await this.command(args, files, param);
-    if (!outputs[OUTPUT]?.length) throw new Error('qpdf did not produce a PDF');
-    return outputs[OUTPUT];
-  }
-
-  async count(file: File): Promise<number> {
-    const out = await this.command(['--show-npages', INPUT], { [INPUT]: file });
-    const n = Number(out.stdout.trim());
-    if (!Number.isSafeInteger(n) || n < 1) invalid('input', 'The PDF has no readable pages');
-    return n;
-  }
-}
-
-type Operation = (run: PdfRun, files: File[], params: Params) => Promise<BrowserResult>;
-
-function handler(operate: Operation): BrowserHandler {
-  return async (params, ctx) => {
-    const refs = Array.isArray(params.input) ? params.input : [params.input];
-    if (!refs.length || refs[0] == null) invalid('input', 'Choose a PDF');
-    const files = refs.map(ref => ctx.file(ref));
-    const { createQpdf } = await import('@mssio/qpdf-wasm');
-    const qpdf = await createQpdf({ inline: true });
-    try {
-      const run = new PdfRun(qpdf);
-      const result = await operate(run, files, params);
-      return { ...result, warnings: run.warnings };
-    } finally {
-      qpdf.terminate();
-    }
-  };
-}
-
-const compress: Operation = async (run, files, p) => {
-  if ((p.preset ?? 'lossless') !== 'lossless' || p.grayscale) {
-    invalid('preset', 'Browser compression supports the lossless preset in the original colors');
-  }
-  const rows = [];
-  const artifacts = [];
-  for (const file of files) {
-    const args = ['--object-streams=generate', '--compress-streams=y', '--recompress-flate', '--compression-level=9', '--remove-unreferenced-resources=yes'];
-    if (p.linearize) args.push('--linearize');
-    const bytes = await run.write([...args, INPUT, OUTPUT], { [INPUT]: file });
-    const smaller = bytes.byteLength < file.size;
-    const chosen = smaller ? bytes : file;
-    if (!smaller) run.warnings.push(`${file.name}: already well compressed; the original is returned unchanged`);
-    const output = artifact(pdfName(file, 'compressed'), chosen);
-    artifacts.push(output);
-    const saved = ((file.size - output.blob.size) * 100 / Math.max(1, file.size)).toFixed(1) + '%';
-    rows.push([file.name, formatBytes(file.size), formatBytes(output.blob.size), saved, smaller ? 'qpdf' : 'original']);
-  }
-  return { artifacts, data: { table: { columns: ['File', 'Before', 'After', 'Saved', 'Method'], rows } } };
-};
-
-const ocr: Operation = async (run, files, params) => {
+const ocr: BrowserHandler = async (params, ctx) => {
+  const refs = Array.isArray(params.input) ? params.input : [params.input];
+  if (!refs.length || refs[0] == null) invalid('input', 'Choose a PDF');
+  const files = refs.map(ref => ctx.file(ref));
   if (String(params.languages ?? 'eng').trim() !== 'eng') invalid('languages', 'The browser edition includes English (eng)');
   const dpi = Number(params.dpi ?? 300);
   if (!Number.isInteger(dpi) || dpi < 100 || dpi > 600) invalid('dpi', 'Choose a resolution from 100 to 600 DPI');
@@ -102,11 +33,10 @@ const ocr: Operation = async (run, files, params) => {
   const texts: string[] = [];
   let total = 0;
   for (const file of files) {
-    const count = await run.count(file);
+    const count = await pageCount(file);
     const selected = Array.from(new Set(pdfPages(String(params.pages || '1-z'), count, 'pages'))).sort((a, b) => a - b);
     const text: string[] = [];
-    const pages: Inputs = {};
-    const mergeArgs = ['--empty', '--pages'];
+    const pages: File[] = [];
     // Bound raster memory. Keep only the current page image and the finished OCR outputs.
     for (const page of selected) {
       const rendered = await textHandlers['pdf.to_images']({
@@ -119,9 +49,7 @@ const ocr: Operation = async (run, files, params) => {
         text.push(result.text + '\f');
       } else {
         if (!result.pdf?.length) throw new Error(`OCR produced no searchable PDF for page ${page}`);
-        const name = `page-${page}.pdf`;
-        pages[name] = result.pdf;
-        mergeArgs.push(name, '1-z');
+        pages.push(new File([new Uint8Array(result.pdf)], `page-${page}.pdf`, { type: 'application/pdf' }));
       }
     }
     total += selected.length;
@@ -130,8 +58,11 @@ const ocr: Operation = async (run, files, params) => {
       texts.push((files.length > 1 ? `===== ${file.name} =====\n` : '') + pageText);
       artifacts.push({ name: pdfName(file, 'ocr').replace(/\.pdf$/, '.txt'), blob: new Blob([pageText], { type: 'text/plain' }) });
     } else {
-      const combined = await run.write([...mergeArgs, '--', OUTPUT], pages);
-      artifacts.push(artifact(pdfName(file, 'ocr'), combined));
+      // The Rust engine joins the per-page PDFs that Tesseract wrote.
+      const combined = pages.length === 1 ? pages[0] : (await textHandlers['pdf.merge'](
+        { input: pages.map((_, i) => String(i)) }, { file: ref => pages[Number(ref)] })).artifacts?.[0]?.blob;
+      if (!combined) throw new Error('Could not assemble the searchable PDF');
+      artifacts.push({ name: pdfName(file, 'ocr'), blob: new Blob([combined], { type: 'application/pdf' }) });
     }
   }
   return { artifacts, data: { pages: total, languages: 'eng' },
@@ -151,5 +82,5 @@ export function refineDocuments(tool: ToolInfo): ToolInfo {
 
 export const documentsHandlers: BrowserHandlers = {
   'pdf.convert_markup': async (p, ctx) => (await import('./pandoc')).convertMarkup(p, ctx),
-  'pdf.ocr': handler(ocr), 'pdf.compress': handler(compress),
+  'pdf.ocr': ocr,
 };

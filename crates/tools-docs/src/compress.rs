@@ -53,52 +53,62 @@ fn compress() -> Arc<dyn Tool> {
             let mut candidates: Vec<(String, std::path::PathBuf)> = vec![];
 
             if preset != "lossless" || gray {
-                ctx.progress(
-                    base + span * 0.1,
-                    format!("{}: Ghostscript ({preset})", f.name),
-                );
-                let gs_out = work.join("gs.pdf");
-                let settings = if preset == "lossless" {
-                    "default"
-                } else {
-                    preset.as_str()
-                };
-                let mut gs = ctx
-                    .command("ghostscript")?
-                    .args([
-                        "-sDEVICE=pdfwrite",
-                        "-dCompatibilityLevel=1.6",
-                        "-dNOPAUSE",
-                        "-dBATCH",
-                        "-dSAFER",
-                        "-dQUIET",
-                    ])
-                    .arg(format!("-dPDFSETTINGS=/{settings}"))
-                    .arg("-dDetectDuplicateImages=true")
-                    .arg("-dAutoRotatePages=/None");
-                if gray {
-                    gs = gs.args([
-                        "-sColorConversionStrategy=Gray",
-                        "-dProcessColorModel=/DeviceGray",
-                    ]);
-                }
-                let mut ofile = std::ffi::OsString::from("-sOutputFile=");
-                ofile.push(&gs_out);
-                let r = gs.arg(ofile).arg("--").arg(arg_path(&f.path)).run().await;
-                match r {
-                    Ok(_) if gs_out.is_file() => {
-                        let q = work.join("gs-q.pdf");
-                        if optimize(&ctx, &gs_out, &q, lin).await.is_ok() {
-                            candidates.push(("ghostscript+repack".into(), q));
-                        } else {
-                            candidates.push(("ghostscript".into(), gs_out));
-                        }
+                #[cfg(target_os = "wasi")]
+                return Err(ToolError::invalid(
+                    "preset",
+                    "The browser edition compresses losslessly, in the original colors",
+                ));
+                #[cfg(not(target_os = "wasi"))]
+                {
+                    ctx.progress(
+                        base + span * 0.1,
+                        format!("{}: Ghostscript ({preset})", f.name),
+                    );
+                    let gs_out = work.join("gs.pdf");
+                    let settings = if preset == "lossless" {
+                        "default"
+                    } else {
+                        preset.as_str()
+                    };
+                    let mut gs = ctx
+                        .command("ghostscript")?
+                        .args([
+                            "-sDEVICE=pdfwrite",
+                            "-dCompatibilityLevel=1.6",
+                            "-dNOPAUSE",
+                            "-dBATCH",
+                            "-dSAFER",
+                            "-dQUIET",
+                        ])
+                        .arg(format!("-dPDFSETTINGS=/{settings}"))
+                        .arg("-dDetectDuplicateImages=true")
+                        .arg("-dAutoRotatePages=/None");
+                    if gray {
+                        gs = gs.args([
+                            "-sColorConversionStrategy=Gray",
+                            "-dProcessColorModel=/DeviceGray",
+                        ]);
                     }
-                    Ok(_) => warnings.push(format!("{}: Ghostscript produced no output", f.name)),
-                    Err(e) => warnings.push(format!(
-                        "{}: Ghostscript failed ({e}); trying lossless only",
-                        f.name
-                    )),
+                    let mut ofile = std::ffi::OsString::from("-sOutputFile=");
+                    ofile.push(&gs_out);
+                    let r = gs.arg(ofile).arg("--").arg(arg_path(&f.path)).run().await;
+                    match r {
+                        Ok(_) if gs_out.is_file() => {
+                            let q = work.join("gs-q.pdf");
+                            if optimize(&ctx, &gs_out, &q, lin).await.is_ok() {
+                                candidates.push(("ghostscript+repack".into(), q));
+                            } else {
+                                candidates.push(("ghostscript".into(), gs_out));
+                            }
+                        }
+                        Ok(_) => {
+                            warnings.push(format!("{}: Ghostscript produced no output", f.name))
+                        }
+                        Err(e) => warnings.push(format!(
+                            "{}: Ghostscript failed ({e}); trying lossless only",
+                            f.name
+                        )),
+                    }
                 }
             }
             if gray {
@@ -165,6 +175,7 @@ async fn optimize(
     out: &std::path::Path,
     linearize: bool,
 ) -> ToolResult<()> {
+    #[cfg(not(target_os = "wasi"))]
     if crate::engine::qpdf_asked(ctx) {
         return optimize_qpdf(ctx, input, out, linearize).await;
     }
@@ -184,6 +195,7 @@ async fn optimize(
 }
 
 /// The qpdf version, kept for one release.
+#[cfg(not(target_os = "wasi"))]
 async fn optimize_qpdf(
     ctx: &ToolContext,
     input: &std::path::Path,
