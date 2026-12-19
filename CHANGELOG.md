@@ -8,6 +8,17 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Changed
 
+- **Convert Markup Documents runs on Dogubako's own converter** for Markdown,
+  HTML, CSV and notebook input into 14 text formats (HTML, Markdown, GFM,
+  CommonMark, plain text, reStructuredText, LaTeX, Org, AsciiDoc, MediaWiki,
+  Textile, DocBook, RTF and Typst), so these conversions no longer need
+  Pandoc, and the browser no longer downloads the 56 MB Pandoc module for
+  them. Converting this repository's documentation to each format and back
+  through Pandoc keeps 99.8% or more of the words. Pandoc is still used for
+  DOCX, ODT and EPUB output and for the other input formats;
+  `DOGUBAKO_MARKUP_ENGINE=pandoc` restores Pandoc for everything for one
+  release.
+
 - **OCR PDF no longer needs Poppler.** Pages are rendered for Tesseract on
   Dogubako's own renderer; on a 3-page test the recognized text matches the
   Poppler-rendered run word for word (99.5%). Only Tesseract is required now.

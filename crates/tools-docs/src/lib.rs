@@ -17,6 +17,7 @@ mod forms;
 mod images;
 mod inspect;
 mod linearize;
+mod markup;
 mod meta;
 #[cfg(not(target_os = "wasi"))]
 mod ocr;
@@ -55,5 +56,8 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
     v.extend(forms::tools());
     #[cfg(not(target_os = "wasi"))]
     v.extend(convert::tools());
+    v.extend(markup::tools());
+    #[cfg(not(target_os = "wasi"))]
+    v.extend(convert::markup_pdf_tools());
     v
 }

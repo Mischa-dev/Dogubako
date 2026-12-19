@@ -37,7 +37,7 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 | [List Form Fields](#list-form-fields) | `pdf.form_fields` | — |
 | [Fill PDF Form](#fill-pdf-form) | `pdf.form_fill` | — |
 | [Convert Office Documents](#convert-office-documents) | `pdf.convert_document` | LibreOffice |
-| [Convert Markup Documents](#convert-markup-documents) | `pdf.convert_markup` | Pandoc |
+| [Convert Markup Documents](#convert-markup-documents) | `pdf.convert_markup` | — |
 | [Markdown to PDF](#markdown-to-pdf) | `pdf.markup_to_pdf` | Pandoc, LibreOffice |
 
 ## Merge PDFs
@@ -562,9 +562,9 @@ Also found by: docx to pdf, word to pdf, excel to pdf, powerpoint to pdf, odt, o
 
 ## Convert Markup Documents
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>Pandoc</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
 
-Convert between Markdown, HTML, DOCX, ODT, EPUB, reStructuredText, LaTeX, Org and more with Pandoc.
+Convert between Markdown, HTML, DOCX, ODT, EPUB, reStructuredText, LaTeX, Org and more.
 
 ```sh
 dogubako pdf convert-markup [files…] [options]
@@ -572,7 +572,7 @@ dogubako pdf convert-markup [files…] [options]
 
 Id `pdf.convert_markup` · MCP `pdf_convert_markup` · Output: files · Timeout 30 min
 
-Also found by: pandoc, markdown, html, docx, epub, rst, latex, org, convert
+Also found by: pandoc, markdown, html, docx, epub, rst, latex, org, typst, convert
 
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|

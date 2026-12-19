@@ -99,6 +99,16 @@ assembles and the encryption report of `pdf.info` no longer need qpdf either: th
 lopdf. `DOGUBAKO_PDF_ENGINE=qpdf` switches these tools back to qpdf for one
 release.
 
+`pdf.convert_markup` converts on Dogubako's own document model
+(`crates/markup`) whenever it can read the input and write the output:
+Markdown (Pandoc's, GitHub's, CommonMark), HTML, CSV and Jupyter notebooks
+into HTML, Markdown, plain text, reStructuredText, LaTeX, Org, AsciiDoc,
+MediaWiki, Textile, DocBook, RTF and Typst. Pandoc is used, and needed,
+only for DOCX, ODT and EPUB output and for the other readers (DOCX, ODT,
+EPUB, reStructuredText, LaTeX, Org, Textile, MediaWiki, DocBook, RTF).
+`DOGUBAKO_MARKUP_ENGINE=pandoc` sends every conversion to Pandoc for one
+release. The browser edition loads its Pandoc module only for those cases.
+
 `DOGUBAKO_ENGINES=system` turns managed engines off (handy for testing a newer
 engine), `prefer` uses managed copies first and then the system for
 everything. Without a manifest (CLI, server, development builds) nothing

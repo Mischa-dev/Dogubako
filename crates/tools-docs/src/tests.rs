@@ -927,6 +927,44 @@ async fn markup_conversion() {
         .unwrap();
     assert!(out.text.unwrap().contains("<h1"));
     assert!(out.artifacts[0].name.ends_with(".html"));
+    // Text formats run on our own converter, without Pandoc.
+    for (to, expect) in [
+        ("rst", "Title\n=====\n\nSome *text*."),
+        (
+            "latex",
+            "\\section{Title}\\label{title}\n\nSome \\emph{text}.",
+        ),
+        ("typst", "= Title <title>\n\nSome #emph[text]."),
+        ("gfm", "# Title\n\nSome *text*."),
+    ] {
+        let out = h
+            .run(
+                "pdf.convert_markup",
+                json!({"input": [s(&md)], "to": to, "standalone": false}),
+            )
+            .await
+            .unwrap();
+        let text = std::fs::read_to_string(&out.artifacts[0].path).unwrap();
+        assert_eq!(text.trim_end(), expect, "{to}");
+    }
+    let page = h.write(
+        "page.html",
+        b"<html><head><title>T</title><script>x()</script></head><body><h2>Head</h2><p>A <b>b</b></p></body></html>",
+    );
+    let out = h
+        .run(
+            "pdf.convert_markup",
+            json!({"input": [s(&page)], "to": "markdown", "standalone": false}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&out.artifacts[0].path).unwrap(),
+        "## Head\n\nA **b**\n"
+    );
+    if which("pandoc").is_err() {
+        return;
+    }
     let out = h
         .run(
             "pdf.convert_markup",
