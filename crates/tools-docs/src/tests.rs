@@ -2007,3 +2007,67 @@ async fn markup_to_pdf_in_process() {
         .count();
     assert_eq!(images, 1, "the inlined image only");
 }
+
+/// Word documents are read in-process: to Markdown and typeset to PDF.
+#[tokio::test]
+async fn docx_reads_in_process() {
+    if std::env::var("DOGUBAKO_MARKUP_ENGINE").is_ok() {
+        return;
+    }
+    let h = harness();
+    let out = h
+        .run(
+            "pdf.convert_markup",
+            json!({"text": "# Notes\n\nSome *text*, $x^2$ and a [link](https://example.com).\n\n1. one\n2. two\n", "to": "docx"}),
+        )
+        .await
+        .unwrap();
+    let docx = h.path("notes.docx");
+    std::fs::copy(&out.artifacts[0].path, &docx).unwrap();
+    let md = h
+        .run(
+            "pdf.convert_markup",
+            json!({"input": [s(&docx)], "to": "markdown"}),
+        )
+        .await
+        .unwrap();
+    let text = std::fs::read_to_string(&md.artifacts[0].path).unwrap();
+    assert_eq!(
+        text,
+        "# Notes\n\nSome *text*, $x^{2}$ and a [link](https://example.com).\n\n1. one\n2. two\n"
+    );
+    #[cfg(not(target_os = "wasi"))]
+    {
+        let pdf = h
+            .run("pdf.markup_to_pdf", json!({"input": [s(&docx)]}))
+            .await
+            .unwrap();
+        let text = text_of(&h, &pdf.artifacts[0].path);
+        assert!(text.contains("Some text"), "{text}");
+    }
+}
+
+/// Hostile nesting is flattened by the readers, so no writer can exhaust a
+/// worker's stack (a stack overflow would take the whole process down).
+#[tokio::test]
+async fn deeply_nested_markup_cannot_overflow_the_stack() {
+    let h = harness();
+    let n = 5_000;
+    let html = h.write(
+        "deep.html",
+        format!("{}x{}", "<div><b>".repeat(n), "</b></div>".repeat(n)).as_bytes(),
+    );
+    let md = h.write("deep.md", format!("{}x\n", "> - ".repeat(n)).as_bytes());
+    for input in [&html, &md] {
+        for to in ["html", "markdown", "latex", "typst", "docx", "odt", "epub"] {
+            let out = h
+                .run("pdf.convert_markup", json!({"input": [s(input)], "to": to}))
+                .await;
+            assert!(out.is_ok(), "{} to {to}: {:?}", input.display(), out.err());
+        }
+        #[cfg(not(target_os = "wasi"))]
+        let _ = h
+            .run("pdf.markup_to_pdf", json!({"input": [s(input)]}))
+            .await;
+    }
+}
