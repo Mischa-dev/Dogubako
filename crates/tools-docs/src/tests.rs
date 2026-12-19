@@ -1675,3 +1675,95 @@ async fn repair_recovers_damaged_files() {
         .unwrap_err();
     assert_eq!(err.code(), "invalid_input");
 }
+
+/// qpdf's verdict on a linearized file, when qpdf is installed.
+fn qpdf_linearization_ok(p: &Path) -> Option<(bool, String)> {
+    which("qpdf").ok()?;
+    let out = std::process::Command::new("qpdf")
+        .arg("--check-linearization")
+        .arg(p)
+        .output()
+        .unwrap();
+    let text =
+        String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    Some((
+        out.status.success() && text.contains("no linearization errors"),
+        text,
+    ))
+}
+
+#[tokio::test]
+async fn linearize_on_our_own_code() {
+    if std::env::var("DOGUBAKO_PDF_ENGINE").is_ok() {
+        return;
+    }
+    let h = harness();
+    let structured = h.path("structured.pdf");
+    make_structured(&structured);
+    let plain = h.path("plain.pdf");
+    make_pdf(&plain, 5, Some("BIG TEXT"));
+    let one = h.path("one.pdf");
+    make_pdf(&one, 1, None);
+    for src in [&structured, &plain, &one] {
+        let out = h
+            .run("pdf.linearize", json!({"input": [s(src)]}))
+            .await
+            .unwrap();
+        let path = &out.artifacts[0].path;
+        let bytes = std::fs::read(path).unwrap();
+        assert!(bytes[..200].windows(11).any(|w| w == b"/Linearized"));
+        assert_eq!(pages(path), pages(src));
+        if let Some((ok, text)) = qpdf_linearization_ok(path) {
+            assert!(ok, "{}: {text}", src.display());
+        }
+    }
+    // Structure survives: labels, outline, field, inherited rotation.
+    let out = h
+        .run("pdf.linearize", json!({"input": [s(&structured)]}))
+        .await
+        .unwrap();
+    let before = Document::load(&structured).unwrap();
+    let after = Document::load(&out.artifacts[0].path).unwrap();
+    assert_eq!(labels(&after), labels(&before));
+    assert_eq!(after.get_toc().unwrap().toc.len(), 1);
+    let fields = after
+        .catalog()
+        .unwrap()
+        .get(b"AcroForm")
+        .and_then(|a| match a {
+            Object::Reference(r) => after.get_dictionary(*r),
+            o => o.as_dict(),
+        })
+        .unwrap()
+        .get(b"Fields")
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .len();
+    assert_eq!(fields, 1);
+    for (_, id) in after.get_pages() {
+        let page = after.get_dictionary(id).unwrap();
+        assert_eq!(page.get(b"Rotate").unwrap().as_i64().unwrap(), 90);
+        assert!(page.has(b"MediaBox") && page.has(b"Resources"));
+    }
+    // Files that open without a password stay encrypted; locked ones are refused.
+    let owner_only = h.path("owner-only.pdf");
+    if qpdf_encrypt(&plain, &owner_only, "", "owner", &["256", "--print=none"]) {
+        let out = h
+            .run("pdf.linearize", json!({"input": [s(&owner_only)]}))
+            .await
+            .unwrap();
+        let bytes = std::fs::read(&out.artifacts[0].path).unwrap();
+        assert!(bytes.windows(8).any(|w| w == b"/Encrypt"));
+        assert_eq!(pages(&out.artifacts[0].path), 5);
+        let (ok, text) = qpdf_linearization_ok(&out.artifacts[0].path).unwrap();
+        assert!(ok, "{text}");
+        let locked = h.path("locked.pdf");
+        assert!(qpdf_encrypt(&plain, &locked, "user", "owner", &["256"]));
+        let err = h
+            .run("pdf.linearize", json!({"input": [s(&locked)]}))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "invalid_input");
+    }
+}

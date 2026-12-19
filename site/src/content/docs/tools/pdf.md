@@ -18,8 +18,8 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 | [Reorder Pages](#reorder-pages) | `pdf.reorder` | — |
 | [Rotate Pages](#rotate-pages) | `pdf.rotate` | — |
 | [Delete Pages](#delete-pages) | `pdf.delete_pages` | — |
+| [Optimize for Web](#optimize-for-web) | `pdf.linearize` | — |
 | [Repair PDF](#repair-pdf) | `pdf.repair` | — |
-| [Optimize for Web](#optimize-for-web) | `pdf.linearize` | qpdf |
 | [Flatten Forms & Annotations](#flatten-forms--annotations) | `pdf.flatten` | qpdf |
 | [Protect PDF](#protect-pdf) | `pdf.protect` | — |
 | [Remove PDF Password](#remove-pdf-password) | `pdf.unlock` | — |
@@ -160,6 +160,24 @@ Also found by: remove, drop, pages, pdf
 | `input` *(required)* | positional | file |  | PDF. Accepts .pdf. |
 | `pages` *(required)* | `--pages` | text |  | Pages to delete. |
 
+## Optimize for Web
+
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
+
+Linearize PDFs (fast web view) so the first page displays before the whole file has downloaded.
+
+```sh
+dogubako pdf linearize <files…>
+```
+
+Id `pdf.linearize` · MCP `pdf_linearize` · Output: files · Timeout 30 min
+
+Also found by: linearize, fast web view, optimize, web, pdf
+
+| Option | CLI | Type | Default | Description |
+|---|---|---|---|---|
+| `input` *(required)* | positional | files |  | PDF files. Accepts .pdf. |
+
 ## Repair PDF
 
 <div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
@@ -177,24 +195,6 @@ Also found by: fix, recover, corrupt, broken, damaged, pdf
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `input` *(required)* | positional | files |  | PDF files. |
-
-## Optimize for Web
-
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span><span>progress</span></div>
-
-Linearize PDFs (fast web view) so the first page displays before the whole file has downloaded.
-
-```sh
-dogubako pdf linearize <files…>
-```
-
-Id `pdf.linearize` · MCP `pdf_linearize` · Output: files · Timeout 30 min
-
-Also found by: linearize, fast web view, optimize, web, pdf
-
-| Option | CLI | Type | Default | Description |
-|---|---|---|---|---|
-| `input` *(required)* | positional | files |  | PDF files. Accepts .pdf. |
 
 ## Flatten Forms & Annotations
 

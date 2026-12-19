@@ -10,8 +10,8 @@ sidebar:
 
 Dogubako 0.1.0-alpha.3 has **225 tools** in 12 categories. Each category page lists every tool with its description, CLI usage and all of its options.
 
-- **Native** tools run inside Dogubako with nothing else installed (143 tools).
-- **External engine** tools call a program such as FFmpeg or Tesseract that you install separately (66 tools). See [Engines and models](/app/engines-and-models/).
+- **Native** tools run inside Dogubako with nothing else installed (144 tools).
+- **External engine** tools call a program such as FFmpeg or Tesseract that you install separately (65 tools). See [Engines and models](/app/engines-and-models/).
 - **Local model** tools need a downloaded model, such as a Whisper model for transcription (6 tools).
 - **Network** tools make outbound requests and need the `network` permission (10 tools).
 
@@ -23,7 +23,7 @@ The same catalog is available as JSON at [`/tools.json`](/tools.json), from `dog
 | [Video](/tools/video/) | 27 | 0 | 27 | 0 | 0 |
 | [Audio](/tools/audio/) | 20 | 0 | 20 | 0 | 0 |
 | [Speech & Voice](/tools/speech/) | 10 | 2 | 3 | 4 | 1 |
-| [PDF & Documents](/tools/pdf/) | 27 | 15 | 12 | 0 | 0 |
+| [PDF & Documents](/tools/pdf/) | 27 | 16 | 11 | 0 | 0 |
 | [Files](/tools/files/) | 19 | 19 | 0 | 0 | 0 |
 | [Text](/tools/text/) | 24 | 24 | 0 | 0 | 0 |
 | [Developer](/tools/dev/) | 31 | 31 | 0 | 0 | 0 |
@@ -60,7 +60,7 @@ Offline transcription, voice activity, text to speech and subtitles.
 
 Merge, split, OCR, protect and convert documents.
 
-[Merge PDFs](/tools/pdf/#merge-pdfs) · [Split PDF](/tools/pdf/#split-pdf) · [Extract Pages](/tools/pdf/#extract-pages) · [Reorder Pages](/tools/pdf/#reorder-pages) · [Rotate Pages](/tools/pdf/#rotate-pages) · [Delete Pages](/tools/pdf/#delete-pages) · [Repair PDF](/tools/pdf/#repair-pdf) · [Optimize for Web](/tools/pdf/#optimize-for-web) · [Flatten Forms & Annotations](/tools/pdf/#flatten-forms--annotations) · [Protect PDF](/tools/pdf/#protect-pdf) · [Remove PDF Password](/tools/pdf/#remove-pdf-password) · [Compress PDF](/tools/pdf/#compress-pdf) · [Extract Text](/tools/pdf/#extract-text) · [Extract Images](/tools/pdf/#extract-images) · [PDF to Images](/tools/pdf/#pdf-to-images) · [PDF Info](/tools/pdf/#pdf-info) · [Compare PDF Text](/tools/pdf/#compare-pdf-text) · [Images to PDF](/tools/pdf/#images-to-pdf) · [OCR PDF](/tools/pdf/#ocr-pdf) · [Watermark PDF](/tools/pdf/#watermark-pdf) · [Add Page Numbers](/tools/pdf/#add-page-numbers) · [Edit PDF Metadata](/tools/pdf/#edit-pdf-metadata) · [List Form Fields](/tools/pdf/#list-form-fields) · [Fill PDF Form](/tools/pdf/#fill-pdf-form) · [Convert Office Documents](/tools/pdf/#convert-office-documents) · [Convert Markup Documents](/tools/pdf/#convert-markup-documents) · [Markdown to PDF](/tools/pdf/#markdown-to-pdf)
+[Merge PDFs](/tools/pdf/#merge-pdfs) · [Split PDF](/tools/pdf/#split-pdf) · [Extract Pages](/tools/pdf/#extract-pages) · [Reorder Pages](/tools/pdf/#reorder-pages) · [Rotate Pages](/tools/pdf/#rotate-pages) · [Delete Pages](/tools/pdf/#delete-pages) · [Optimize for Web](/tools/pdf/#optimize-for-web) · [Repair PDF](/tools/pdf/#repair-pdf) · [Flatten Forms & Annotations](/tools/pdf/#flatten-forms--annotations) · [Protect PDF](/tools/pdf/#protect-pdf) · [Remove PDF Password](/tools/pdf/#remove-pdf-password) · [Compress PDF](/tools/pdf/#compress-pdf) · [Extract Text](/tools/pdf/#extract-text) · [Extract Images](/tools/pdf/#extract-images) · [PDF to Images](/tools/pdf/#pdf-to-images) · [PDF Info](/tools/pdf/#pdf-info) · [Compare PDF Text](/tools/pdf/#compare-pdf-text) · [Images to PDF](/tools/pdf/#images-to-pdf) · [OCR PDF](/tools/pdf/#ocr-pdf) · [Watermark PDF](/tools/pdf/#watermark-pdf) · [Add Page Numbers](/tools/pdf/#add-page-numbers) · [Edit PDF Metadata](/tools/pdf/#edit-pdf-metadata) · [List Form Fields](/tools/pdf/#list-form-fields) · [Fill PDF Form](/tools/pdf/#fill-pdf-form) · [Convert Office Documents](/tools/pdf/#convert-office-documents) · [Convert Markup Documents](/tools/pdf/#convert-markup-documents) · [Markdown to PDF](/tools/pdf/#markdown-to-pdf)
 
 ## Files
 

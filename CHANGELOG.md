@@ -27,6 +27,14 @@ All notable changes to Dogubako are recorded here. The format follows
   password and still refuses a wrong one. `DOGUBAKO_PDF_ENGINE=qpdf` switches
   them back for one release.
 
+- **Optimize for Web (linearize) runs on Dogubako's own code** instead of
+  qpdf, in the browser too. Files open page-first in viewers as before, pass
+  qpdf's linearization check, and are smaller: objects are packed into
+  compressed streams (the 756-page PDF specification: 8.3 MB instead of
+  21.5 MB, in 1.1 s instead of 2.9 s). Files that open without a password keep
+  their encryption. `DOGUBAKO_PDF_ENGINE=qpdf` switches it back for one
+  release.
+
 - **Repair PDF runs on Dogubako's own code** instead of qpdf, in the browser
   too. It rebuilds broken cross-reference tables and wrong offsets like qpdf
   did, and also recovers files cut off before their end that qpdf gave up on,

@@ -128,6 +128,7 @@
   "pdf.form_fill": ["input"],
   "pdf.from_images": ["input"],
   "pdf.info": ["input"],
+  "pdf.linearize": ["input"],
   "pdf.merge": ["input"],
   "pdf.metadata_edit": ["input"],
   "pdf.page_numbers": ["input"],

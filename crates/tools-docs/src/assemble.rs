@@ -699,9 +699,13 @@ fn complete_encrypt_dict(doc: &mut Document) {
     let Ok(id) = doc.trailer.get(b"Encrypt").and_then(Object::as_reference) else {
         return;
     };
-    let Ok(Object::Dictionary(enc)) = doc.get_object_mut(id) else {
-        return;
-    };
+    if let Ok(Object::Dictionary(enc)) = doc.get_object_mut(id) {
+        complete_encrypt(enc);
+    }
+}
+
+/// Add the key lengths lopdf leaves out of an AES encryption dictionary.
+pub(crate) fn complete_encrypt(enc: &mut Dictionary) {
     let bits = match enc.get(b"V").and_then(Object::as_i64) {
         Ok(5) => 256,
         Ok(4) => 128,

@@ -56,11 +56,6 @@ describe('local qpdf tools with the shipped WASM engine', () => {
     }
   });
 
-  it('produces linearized files', async () => {
-    const web = await run('linearize', {});
-    expect(await web.artifacts![0].blob.slice(0, 512).text()).toContain('/Linearized');
-  });
-
   it('rewrites, flattens, and compresses actual PDFs', async () => {
     const flat = await run('flatten', { which: 'all' });
     expect((await pages(flat.artifacts![0].blob))[0]['/Annots']).toBeUndefined();
@@ -95,7 +90,7 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
   // Page tools run in the Rust engine since it replaced qpdf for them.
   function runPages(id: string, params: Record<string, unknown>, other?: File) {
     const refs = (Array.isArray(params.input) ? params.input : null) ?? ['pdf'];
-    return textHandlers['pdf.' + id]({ ...params, input: ['rotate', 'merge', 'protect', 'unlock', 'repair'].includes(id) ? refs : refs[0] },
+    return textHandlers['pdf.' + id]({ ...params, input: ['rotate', 'merge', 'protect', 'unlock', 'repair', 'linearize'].includes(id) ? refs : refs[0] },
       { file: (ref: unknown) => (ref === 'other' && other) || input });
   }
   async function qpdfRun(args: string[], options: Parameters<Awaited<ReturnType<typeof createQpdf>>['run']>[1]) {
@@ -167,6 +162,15 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
     const fixed = await runPages('repair', { input: ['other'] }, broken);
     expect(await pagesOf(fixed.artifacts![0].blob)).toHaveLength(3);
     expect(fixed.warnings?.join(' ')).toMatch(/cross-reference/);
+  });
+  it('produces linearized files that qpdf checks clean', async () => {
+    const web = await runPages('linearize', { input: ['other'] }, input);
+    const blob = web.artifacts![0].blob;
+    expect(await blob.slice(0, 512).text()).toContain('/Linearized');
+    expect(await pagesOf(blob)).toHaveLength(3);
+    const check = await qpdfRun(['--check-linearization', 'doc.pdf'], { files: { 'doc.pdf': blob } });
+    expect(check.exitCode).toBe(0);
+    expect(check.stdout).toContain('no linearization errors');
   });
   it('edits and completely removes metadata', async () => {
     const edited = await textHandlers['pdf.metadata_edit']({ input: ['pdf'], author: 'Café', title: 'Local' }, { file: () => input });
