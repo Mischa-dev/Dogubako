@@ -15952,7 +15952,7 @@
   {
    "id": "pdf.compress",
    "name": "Compress PDF",
-   "description": "Shrink PDFs by downsampling images (Ghostscript) and packing objects into compressed streams (qpdf); keeps the smallest result",
+   "description": "Shrink PDFs by downsampling images (Ghostscript) and packing objects into compressed streams; keeps the smallest result",
    "category": "pdf",
    "pack": "pdf",
    "keywords": [
@@ -16037,14 +16037,15 @@
     "macos",
     "windows"
    ],
-   "requires": [
-    "qpdf",
-    "ghostscript"
+   "requires": [],
+   "optional_requires": [
+    "ghostscript",
+    "qpdf"
    ],
    "permissions": [],
    "timeout_secs": 3600,
    "reports_progress": true,
-   "execution": "external",
+   "execution": "native",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"

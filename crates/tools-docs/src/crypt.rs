@@ -87,7 +87,7 @@ fn permissions(allow: &[String]) -> Permissions {
 }
 
 /// AES-256 (PDF 2.0, revision 6) with a fresh random file key.
-fn aes256(user: &str, owner: &str, allow: &[String]) -> ToolResult<EncryptionState> {
+pub(crate) fn aes256(user: &str, owner: &str, allow: &[String]) -> ToolResult<EncryptionState> {
     let mut key = [0u8; 32];
     rand::fill(&mut key);
     let filter: Arc<dyn CryptFilter> = Arc::new(Aes256CryptFilter);

@@ -1,4 +1,5 @@
-//! PDF compression with Ghostscript + qpdf.
+//! PDF compression: Ghostscript for image downsampling, our own code for
+//! lossless repacking (qpdf with `DOGUBAKO_PDF_ENGINE=qpdf`, for one release).
 
 use crate::common::*;
 use dogubako_core::prelude::*;
@@ -9,7 +10,7 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
 
 fn compress() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("pdf.compress", "Compress PDF", Category::Pdf)
-        .describe("Shrink PDFs by downsampling images (Ghostscript) and packing objects into compressed streams (qpdf); keeps the smallest result")
+        .describe("Shrink PDFs by downsampling images (Ghostscript) and packing objects into compressed streams; keeps the smallest result")
         .keywords(&["compress", "reduce", "shrink", "smaller", "optimize", "size", "pdf"])
         .param(pdf_inputs())
         .param(
@@ -27,7 +28,7 @@ fn compress() -> Arc<dyn Tool> {
         )
         .param(ParamSpec::boolean("linearize").label("Optimize for web (linearize)").advanced())
         .param(ParamSpec::boolean("grayscale").label("Convert to grayscale").advanced())
-        .requires(&["qpdf", "ghostscript"])
+        .optional_requires(&["ghostscript", "qpdf"])
         .output(OutputKind::Files)
         .progress()
         .timeout(3600);
@@ -44,8 +45,9 @@ fn compress() -> Arc<dyn Tool> {
             let base = i as f32 / files.len() as f32;
             let span = 1.0 / files.len() as f32;
             ctx.progress(base, format!("{}: checking", f.name));
-            // Validates that the file is a readable, unencrypted PDF.
-            page_count(&ctx, &f.path).await?;
+            // Validates that the file is a readable PDF that opens without a password.
+            load_pdf_keeping_encryption(&f.path, "input")
+                .map_err(|e| crate::pages::prefix_err(e, &f.name))?;
             let before = f.size();
             let work = ctx.temp_dir(&format!("c{i}"))?;
             let mut candidates: Vec<(String, std::path::PathBuf)> = vec![];
@@ -87,7 +89,7 @@ fn compress() -> Arc<dyn Tool> {
                     Ok(_) if gs_out.is_file() => {
                         let q = work.join("gs-q.pdf");
                         if optimize(&ctx, &gs_out, &q, lin).await.is_ok() {
-                            candidates.push(("ghostscript+qpdf".into(), q));
+                            candidates.push(("ghostscript+repack".into(), q));
                         } else {
                             candidates.push(("ghostscript".into(), gs_out));
                         }
@@ -109,13 +111,10 @@ fn compress() -> Arc<dyn Tool> {
                     )));
                 }
             } else {
-                ctx.progress(
-                    base + span * 0.7,
-                    format!("{}: qpdf object streams", f.name),
-                );
+                ctx.progress(base + span * 0.7, format!("{}: repacking objects", f.name));
                 let q = work.join("q.pdf");
                 optimize(&ctx, &f.path, &q, lin).await?;
-                candidates.push(("qpdf".into(), q));
+                candidates.push(("repack".into(), q));
             }
 
             let (method, best) = candidates
@@ -161,6 +160,31 @@ fn compress() -> Arc<dyn Tool> {
 }
 
 async fn optimize(
+    ctx: &ToolContext,
+    input: &std::path::Path,
+    out: &std::path::Path,
+    linearize: bool,
+) -> ToolResult<()> {
+    if crate::engine::qpdf_asked(ctx) {
+        return optimize_qpdf(ctx, input, out, linearize).await;
+    }
+    let (input, out) = (input.to_path_buf(), out.to_path_buf());
+    ctx.blocking(move || {
+        let (mut doc, enc) = load_pdf_keeping_encryption(&input, "input")?;
+        crate::optimize::optimize(&mut doc);
+        if linearize {
+            let bytes = crate::linearize::linearize(doc, enc.as_ref())?;
+            std::fs::write(&out, bytes)?;
+        } else {
+            crate::assemble::save(&mut doc, &out, enc.as_ref())?;
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// The qpdf version, kept for one release.
+async fn optimize_qpdf(
     ctx: &ToolContext,
     input: &std::path::Path,
     out: &std::path::Path,

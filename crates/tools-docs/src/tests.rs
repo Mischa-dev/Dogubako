@@ -347,11 +347,14 @@ async fn compress_linearize_repair_flatten() {
     }
     let a = h.path("a.pdf");
     make_pdf(&a, 4, Some("BIG TEXT"));
+    // Image downsampling needs Ghostscript; lossless repacking does not.
+    let preset = if which("gs").is_ok() {
+        "screen"
+    } else {
+        "lossless"
+    };
     let out = h
-        .run(
-            "pdf.compress",
-            json!({"input": [s(&a)], "preset": "screen"}),
-        )
+        .run("pdf.compress", json!({"input": [s(&a)], "preset": preset}))
         .await
         .unwrap();
     assert!(out.artifacts[0].size <= std::fs::metadata(&a).unwrap().len());
@@ -397,7 +400,7 @@ async fn compress_linearize_repair_flatten() {
 #[tokio::test]
 async fn compress_grayscale_keeps_the_conversion() {
     let h = harness();
-    if !h.available("pdf.compress") {
+    if !h.available("pdf.compress") || which("gs").is_err() {
         return;
     }
     let a = h.path("a.pdf");
@@ -1840,5 +1843,31 @@ async fn appearances_and_flattening_on_our_own_code() {
     assert_eq!(pages(&out.artifacts[0].path), 3);
     if h.available("pdf.extract_text") {
         assert!(text_of(&h, &out.artifacts[0].path).contains("Countess"));
+    }
+}
+
+#[tokio::test]
+async fn a_page_placed_twice_gets_its_own_form_fields() {
+    if std::env::var("DOGUBAKO_PDF_ENGINE").is_ok() {
+        return;
+    }
+    let h = harness();
+    let src = h.path("structured.pdf");
+    make_structured(&src);
+    let out = h
+        .run("pdf.reorder", json!({"input": [s(&src)], "order": "3,3"}))
+        .await
+        .unwrap();
+    let doc = Document::load(&out.artifacts[0].path).unwrap();
+    let fields = crate::forms::collect_fields(&doc);
+    let names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["name", "name+2"]);
+    if which("qpdf").is_ok() {
+        let st = std::process::Command::new("qpdf")
+            .arg("--check")
+            .arg(&out.artifacts[0].path)
+            .output()
+            .unwrap();
+        assert!(st.status.success());
     }
 }

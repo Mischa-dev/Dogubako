@@ -19,6 +19,8 @@ mod linearize;
 mod meta;
 #[cfg(not(target_os = "wasi"))]
 mod ocr;
+#[cfg(not(target_os = "wasi"))]
+mod optimize;
 mod pages;
 mod poppler;
 #[cfg(target_os = "wasi")]
@@ -29,6 +31,7 @@ mod rewrite;
 mod stamp;
 #[cfg(not(target_os = "wasi"))]
 mod structure;
+mod writer;
 
 #[cfg(test)]
 mod tests;
