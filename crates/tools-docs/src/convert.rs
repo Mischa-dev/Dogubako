@@ -1,18 +1,13 @@
 //! Office (LibreOffice) and markup (Pandoc) document conversion.
 
 use crate::common::*;
-use crate::markup::{markup_inputs, markup_spec, stage_input};
+use crate::markup::stage_input;
 use dogubako_core::prelude::*;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
     vec![convert_document()]
-}
-
-/// Listed after the markup converter, as before it moved to its own module.
-pub fn markup_pdf_tools() -> Vec<Arc<dyn Tool>> {
-    vec![markup_to_pdf()]
 }
 
 /// `file://` URL for a local path (percent-encoded).
@@ -387,40 +382,27 @@ fn writer_needs_data_files(to: &str) -> bool {
     matches!(to, "docx" | "odt" | "epub")
 }
 
-fn markup_to_pdf() -> Arc<dyn Tool> {
-    let spec = markup_spec("pdf.markup_to_pdf", "Markdown to PDF", "Turn Markdown, HTML, reStructuredText and other markup into PDF (Pandoc → DOCX → LibreOffice)")
-        .keywords(&["markdown to pdf", "md to pdf", "html to pdf", "pandoc", "libreoffice", "convert"])
-        .requires(&["pandoc", "libreoffice"])
-        .output(OutputKind::Files)
-        .progress()
-        .timeout(3600);
-    async_tool(spec, |ctx, p| async move {
-        let inputs = markup_inputs(&ctx, &p)?;
-        let mut arts = vec![];
-        let mut warnings = vec![];
-        for (i, (name, path, reader)) in inputs.iter().enumerate() {
-            ctx.check_cancelled()?;
-            progress_files(&ctx, i, inputs.len(), name);
-            let mid_dir = ctx.temp_dir(&format!("docx{i}"))?;
-            let stem = Path::new(name)
-                .file_stem()
-                .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_else(|| "document".into());
-            let docx = mid_dir.join(dogubako_core::policy::sanitize_filename(&format!(
-                "{stem}.docx"
-            )));
-            warnings.extend(pandoc(&ctx, path, reader, "docx", true, &docx, "").await?);
-            let produced =
-                soffice_convert(&ctx, &docx, "pdf", &ctx.temp_path(&format!("pdf{i}"))).await?;
-            let out = ctx.output_path(&with_extension(name, "pdf"));
-            std::fs::rename(&produced, &out)
-                .or_else(|_| std::fs::copy(&produced, &out).map(|_| ()))?;
-            arts.push(ctx.artifact(&out)?);
-        }
-        let mut o = ToolOutput::files(arts);
-        o.warnings = warnings;
-        Ok(o)
-    })
+/// Markup to PDF the old way: Pandoc writes DOCX, LibreOffice prints it.
+pub(crate) async fn pandoc_pdf(
+    ctx: &ToolContext,
+    i: usize,
+    name: &str,
+    path: &Path,
+    reader: &str,
+    out: &Path,
+) -> ToolResult<Vec<String>> {
+    let mid_dir = ctx.temp_dir(&format!("docx{i}"))?;
+    let stem = Path::new(name)
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "document".into());
+    let docx = mid_dir.join(dogubako_core::policy::sanitize_filename(&format!(
+        "{stem}.docx"
+    )));
+    let warnings = pandoc(ctx, path, reader, "docx", true, &docx, "").await?;
+    let produced = soffice_convert(ctx, &docx, "pdf", &ctx.temp_path(&format!("pdf{i}"))).await?;
+    std::fs::rename(&produced, out).or_else(|_| std::fs::copy(&produced, out).map(|_| ()))?;
+    Ok(warnings)
 }
 
 #[cfg(test)]

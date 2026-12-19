@@ -302,3 +302,80 @@ pub fn convert(
 ) -> Result<Vec<u8>, Error> {
     Ok(write(&read(input, reader)?, writer, opts))
 }
+
+/// Detach images for a renderer that reads files by name (Typst): images
+/// inlined as `data:` URLs get the path `{prefix}{n}.{ext}` and are returned
+/// with their bytes; any other image becomes its alt text, so nothing outside
+/// the document is ever read.
+pub fn detach_images(doc: &mut Doc, prefix: &str) -> Vec<(String, Vec<u8>)> {
+    let mut files = vec![];
+    util::walk_inlines(&mut doc.blocks, &mut |v| {
+        for i in v.iter_mut() {
+            if let Inline::Image { url, alt, .. } = i {
+                match write::media::decode_data_url(url) {
+                    Some(img) => {
+                        let path = format!("{prefix}{}.{}", files.len() + 1, img.ext);
+                        *url = path.clone();
+                        files.push((path, img.bytes));
+                    }
+                    None => *i = Inline::Span(std::mem::take(alt)),
+                }
+            }
+        }
+    });
+    files
+}
+
+/// Adjust a document for a printed page: raw HTML blocks (centered logos,
+/// headings written as `<h1>`) are read as HTML instead of being dropped,
+/// and code in table cells may break after `.`, `_`, `/` and `-`, so long
+/// identifiers wrap inside their column.
+pub fn prepare_for_print(doc: &mut Doc) {
+    fn blocks(v: &mut Vec<Block>) {
+        let mut out = Vec::with_capacity(v.len());
+        for mut b in std::mem::take(v) {
+            match &mut b {
+                Block::Raw { format, text } if format == "html" => {
+                    out.extend(read::html::read(text).blocks);
+                    continue;
+                }
+                Block::Quote(bs) | Block::Div { blocks: bs, .. } => blocks(bs),
+                Block::List { items, .. } => {
+                    for it in items.iter_mut() {
+                        blocks(&mut it.blocks);
+                    }
+                }
+                Block::Definitions(d) => {
+                    for (_, defs) in d.iter_mut() {
+                        for def in defs.iter_mut() {
+                            blocks(def);
+                        }
+                    }
+                }
+                Block::Table(t) => {
+                    for row in t.head.iter_mut().chain(t.rows.iter_mut()) {
+                        for cell in row.iter_mut() {
+                            util::walk_inlines(cell, &mut |v| {
+                                for i in v.iter_mut() {
+                                    if let Inline::Code(c) = i {
+                                        *c = c
+                                            .chars()
+                                            .flat_map(|ch| {
+                                                let brk = matches!(ch, '.' | '_' | '/' | '-');
+                                                std::iter::once(ch).chain(brk.then_some('\u{200b}'))
+                                            })
+                                            .collect();
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }
+                _ => {}
+            }
+            out.push(b);
+        }
+        *v = out;
+    }
+    blocks(&mut doc.blocks);
+}

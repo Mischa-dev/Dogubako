@@ -20,6 +20,9 @@ similar = "3.2.1"
 
 [target.'cfg(not(target_os = "wasi"))'.dependencies]
 tokio = { version = "1", features = ["full"] }
+# Typst with its fonts doubles the browser engine; the browser gets it later
+# as a separate module.
+dogubako-typeset = { workspace = true }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full", "test-util"] }

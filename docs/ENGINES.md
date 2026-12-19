@@ -107,6 +107,12 @@ MediaWiki, Textile, DocBook, RTF, Typst, DOCX, ODT and EPUB. TeX formulas
 become Office Math in DOCX and MathML in ODT and EPUB (`mathtree.rs`).
 Pandoc is used, and needed, only for the other readers (DOCX, ODT, EPUB,
 reStructuredText, LaTeX, Org, Textile, MediaWiki, DocBook, RTF).
+`pdf.markup_to_pdf` writes the same document as Typst and typesets it with
+the Typst compiler linked into Dogubako (`crates/typeset`): bundled fonts
+first, then the system's fonts for other scripts, and no access to files,
+packages or the network. Only the other readers still go through Pandoc and
+LibreOffice. The browser edition does not offer this tool yet, because Typst
+and its fonts would double the browser engine; it will come as its own module.
 `DOGUBAKO_MARKUP_ENGINE=pandoc` sends every conversion to Pandoc for one
 release. The browser edition loads its Pandoc module only for those cases.
 

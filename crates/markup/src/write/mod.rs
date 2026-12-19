@@ -7,7 +7,7 @@ pub mod epub;
 pub mod html;
 pub mod latex;
 pub mod markdown;
-mod media;
+pub(crate) mod media;
 pub mod mediawiki;
 pub mod odt;
 pub mod org;

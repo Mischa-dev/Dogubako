@@ -1,0 +1,14 @@
+[package]
+name = "dogubako-typeset"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+typst = "0.15.1"
+typst-pdf = "0.15.1"
+typst-layout = "0.15.1"
+typst-assets = { version = "0.15.1", features = ["fonts"] }
+
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+typst-kit = { version = "0.15.1", default-features = false, features = ["scan-fonts"] }
