@@ -23,6 +23,7 @@ mod poppler;
 mod poppler_bridge;
 mod ranges;
 mod render;
+mod rewrite;
 mod stamp;
 #[cfg(not(target_os = "wasi"))]
 mod structure;
@@ -34,6 +35,7 @@ mod tests;
 pub fn tools() -> Vec<Arc<dyn Tool>> {
     let mut v = Vec::new();
     v.extend(pages::tools());
+    v.extend(rewrite::tools());
     #[cfg(not(target_os = "wasi"))]
     v.extend(structure::tools());
     v.extend(crypt::tools());

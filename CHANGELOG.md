@@ -27,6 +27,13 @@ All notable changes to Dogubako are recorded here. The format follows
   password and still refuses a wrong one. `DOGUBAKO_PDF_ENGINE=qpdf` switches
   them back for one release.
 
+- **Repair PDF runs on Dogubako's own code** instead of qpdf, in the browser
+  too. It rebuilds broken cross-reference tables and wrong offsets like qpdf
+  did, and also recovers files cut off before their end that qpdf gave up on,
+  rebuilding the page list when the catalog is lost. What was fixed is listed
+  as warnings in the report. `DOGUBAKO_PDF_ENGINE=qpdf` switches it back for
+  one release.
+
 - **PDF to Images renders pages with Dogubako's own code** instead of
   Poppler, on the desktop, the server, the CLI and in the browser. It needs no
   engine, renders pages in parallel and is much faster: the 756-page PDF
