@@ -1482,9 +1482,14 @@ async fn encryption_on_our_own_code() {
         let check = std::process::Command::new("qpdf")
             .args(["--password=reader", "--check"])
             .arg(&locked)
-            .status()
+            .output()
             .unwrap();
-        assert!(check.success());
+        assert!(
+            check.status.success(),
+            "qpdf --check: {}{}",
+            String::from_utf8_lossy(&check.stdout),
+            String::from_utf8_lossy(&check.stderr)
+        );
     }
     // Both passwords open it; a wrong one is refused.
     for pw in ["reader", "owner"] {
