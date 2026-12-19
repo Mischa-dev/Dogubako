@@ -146,7 +146,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Compare PDF Text | `pdf.compare_text` | native | — | L M W | — |
 | PDF Info | `pdf.info` | native | — | L M W | — |
 | Images to PDF | `pdf.from_images` | native | — | L M W | — |
-| OCR PDF | `pdf.ocr` | external | poppler, tesseract | L M W | — |
+| OCR PDF | `pdf.ocr` | external | tesseract | L M W | — |
 | Watermark PDF | `pdf.watermark` | native | — | L M W | — |
 | Add Page Numbers | `pdf.page_numbers` | native | — | L M W | — |
 | Edit PDF Metadata | `pdf.metadata_edit` | native | — | L M W | — |

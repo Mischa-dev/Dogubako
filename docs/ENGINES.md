@@ -84,7 +84,8 @@ Piper, rembg) are still found on the system as before.
 
 PDF page rendering (`pdf.to_images`), image extraction
 (`pdf.extract_images`) and text extraction (`pdf.extract_text`,
-`pdf.compare_text`, PDFs in `text.extract`) no longer use Poppler: they run
+`pdf.compare_text`, PDFs in `text.extract`) and the page images that `pdf.ocr`
+hands to Tesseract no longer use Poppler: they run
 in Dogubako's own process on the pure-Rust hayro interpreter (text layout
 analysis lives in `crates/pdf-text`). `pdf.info` reads the document with
 lopdf instead of `pdfinfo` and `pdffonts`. `DOGUBAKO_PDF_RENDERER=poppler`
