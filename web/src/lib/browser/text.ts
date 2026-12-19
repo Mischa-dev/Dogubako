@@ -54,7 +54,6 @@ async function runRust(
 ): Promise<BrowserResult> {
   const input = new Map<string, Inode>();
   const files: Record<string, { name: string; slot: number }> = Object.create(null);
-  let extractingPdf = false;
   for (const field of fileFields) {
     const value = params[field];
     if (value == null || value === '') continue;
@@ -64,9 +63,6 @@ async function runRust(
       const slot = input.size;
       const extension = chosen.name.match(/\.[a-zA-Z0-9]{1,12}$/u)?.[0] ?? '';
       const bytes = new Uint8Array(await chosen.arrayBuffer());
-      if (id === 'text.extract') {
-        extractingPdf = extension.toLowerCase() === '.pdf' || decoder.decode(bytes.subarray(0, 4)) === '%PDF';
-      }
       input.set(slot + extension, new SelectedFile(bytes.buffer, chosen.lastModified));
       files[ref] = { name: chosen.name, slot };
     }
@@ -99,17 +95,14 @@ async function runRust(
   if (!globalThis.crypto?.getRandomValues) throw new Error('Web Crypto is required for the Rust browser engine.');
   const needsVad = ['speech.vad', 'speech.extract_segments', 'speech.split_by_speech'].includes(id);
   const usesMedia = id.startsWith('video.') || id.startsWith('audio.') || needsVad;
-  // pdf.to_images renders inside the Rust engine (hayro); only these still call Poppler.
-  const usesPoppler = ['pdf.extract_text', 'pdf.compare_text'].includes(id);
-  if (id === 'pdf.to_images') engineUsage.heavy = true;
+  // PDF rendering, images and text run inside the Rust engine (hayro).
+  if (['pdf.to_images', 'pdf.extract_text', 'pdf.compare_text', 'pdf.extract_images'].includes(id)) engineUsage.heavy = true;
   const imageJob = /^(image\.|design\.|dev\.(qr|barcode)_)/.test(id) && fileFields.length > 0;
-  if (usesMedia || usesPoppler || extractingPdf || imageJob || id === 'image.ocr') engineUsage.heavy = true;
+  if (usesMedia || imageJob || id === 'image.ocr') engineUsage.heavy = true;
   const runMedia = usesMedia
     ? await (await import('./ffmpeg')).loadMediaCommand({ job, input: inputs, output, tmp })
     : () => { throw new Error('This tool cannot invoke FFmpeg.'); };
-  const runPoppler = usesPoppler || extractingPdf
-    ? await (await import('./pdfExtras')).preparePoppler(extractingPdf ? 'pdf.extract_text' : id, inputs, output, tmp, job)
-    : () => { throw new Error('This tool cannot invoke Poppler.'); };
+  const runPoppler = () => { throw new Error('This tool cannot invoke Poppler.'); };
   const runImage = imageJob ? await (await import('./imageRaster')).loadImageCommand(job)
     : () => { throw new Error('This tool cannot invoke image codecs.'); };
   const runOcr = id === 'image.ocr' ? await (await import('./ocr')).loadOcrCommand(job)

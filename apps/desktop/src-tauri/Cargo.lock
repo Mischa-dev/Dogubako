@@ -1773,6 +1773,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dogubako-pdf-text"
+version = "0.1.0-alpha.3"
+dependencies = [
+ "hayro",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "dogubako-tools"
 version = "0.1.0-alpha.3"
 dependencies = [
@@ -1791,6 +1799,7 @@ name = "dogubako-tools-docs"
 version = "0.1.0-alpha.3"
 dependencies = [
  "dogubako-core",
+ "dogubako-pdf-text",
  "flate2",
  "hayro",
  "image",
@@ -1935,6 +1944,7 @@ dependencies = [
  "csscolorparser",
  "csv",
  "dogubako-core",
+ "dogubako-pdf-text",
  "encoding_rs",
  "fancy-regex 0.20.0",
  "heck 0.5.0",

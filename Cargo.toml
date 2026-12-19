@@ -15,6 +15,7 @@ rust-version = "1.95"
 dogubako-core = { path = "crates/core" }
 dogubako-tools-image = { path = "crates/tools-image" }
 dogubako-tools-media = { path = "crates/tools-media" }
+dogubako-pdf-text = { path = "crates/pdf-text" }
 dogubako-tools-docs = { path = "crates/tools-docs" }
 dogubako-tools-files = { path = "crates/tools-files" }
 dogubako-tools-text = { path = "crates/tools-text" }

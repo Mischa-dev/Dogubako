@@ -24,7 +24,7 @@ Sizes are real numbers from the current lock (macOS, Apple silicon).
 |---|---|---|---:|---:|---|
 | FFmpeg + FFprobe | bundled | 9.0.2 | | | 38 video/audio tools |
 | qpdf | bundled | 12.4.2 | | | only for `DOGUBAKO_PDF_ENGINE=qpdf`; removed next release |
-| Poppler (pdftotext, pdfimages, pdfinfo, …) | bundled | 26.10.0 | | | PDF text extraction; page rendering, image extraction and PDF Info are built in (below) |
+| Poppler (pdftotext, pdfimages, pdfinfo, …) | bundled | 26.10.0 | | | only for `DOGUBAKO_PDF_RENDERER=poppler`; PDF rendering, text, images and info are built in (below) |
 | ExifTool | bundled | 13.55 | | | 11 metadata tools, tiny |
 | 7-Zip | bundled | 26.05 | | | 5 archive tools, one small binary |
 | **Bundled total** | | | **36 MB** (in the DMG) | **97 MB** | |
@@ -82,12 +82,14 @@ against the SHA-256 in the manifest, unpacked with path and link checks, and
 stored per version. Dependencies the manifest doesn't cover (LibreOffice,
 Piper, rembg) are still found on the system as before.
 
-PDF page rendering (`pdf.to_images`) and image extraction
-(`pdf.extract_images`) no longer use Poppler: they run in Dogubako's own
-process on the pure-Rust hayro interpreter. `pdf.info` reads the document
-with lopdf instead of `pdfinfo` and `pdffonts`.
-`DOGUBAKO_PDF_RENDERER=poppler` switches rendering and image extraction back
-to Poppler's `pdftoppm` and `pdfimages` for one release.
+PDF page rendering (`pdf.to_images`), image extraction
+(`pdf.extract_images`) and text extraction (`pdf.extract_text`,
+`pdf.compare_text`, PDFs in `text.extract`) no longer use Poppler: they run
+in Dogubako's own process on the pure-Rust hayro interpreter (text layout
+analysis lives in `crates/pdf-text`). `pdf.info` reads the document with
+lopdf instead of `pdfinfo` and `pdffonts`. `DOGUBAKO_PDF_RENDERER=poppler`
+switches rendering, image and text extraction back to Poppler's `pdftoppm`,
+`pdfimages` and `pdftotext` for one release.
 
 The page tools (`pdf.merge`, `pdf.split`, `pdf.extract_pages`, `pdf.reorder`,
 `pdf.rotate`, `pdf.delete_pages`), `pdf.protect` / `pdf.unlock`, `pdf.repair`, `pdf.linearize`, `pdf.flatten`, `pdf.form_fill` the lossless step of `pdf.compress`, the PDF that `pdf.ocr`

@@ -88,12 +88,8 @@ fn pages(p: &Path) -> usize {
 }
 
 fn text_of(h: &TestHarness, p: &Path) -> String {
-    let out = std::process::Command::new("pdftotext")
-        .arg(p)
-        .arg("-")
-        .output();
     let _ = h;
-    out.map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+    dogubako_pdf_text::extract_all(std::fs::read(p).unwrap(), dogubako_pdf_text::Mode::Reading)
         .unwrap_or_default()
 }
 

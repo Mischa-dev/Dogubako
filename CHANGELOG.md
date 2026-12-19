@@ -35,6 +35,16 @@ All notable changes to Dogubako are recorded here. The format follows
   instead of 8.7 MB, in 2.0 s instead of 3.3 s). `DOGUBAKO_PDF_ENGINE=qpdf`
   switches it back for one release. Image downsampling still uses Ghostscript.
 
+- **Text extraction runs on Dogubako's own code** instead of Poppler's
+  `pdftotext`: Extract Text, Compare PDF Text and Extract Text from Document,
+  in the browser too, which no longer downloads Poppler for them. Columns,
+  headers and section rules are read in order, words broken over two lines
+  are joined, TeX accents are put back on their letters, and text that is
+  clipped away (invisible on the page) is left out. "Preserve layout" keeps
+  columns side by side like before. On the test corpus it finds 98–99.7% of
+  the words pdftotext found, in less time. `DOGUBAKO_PDF_RENDERER=poppler`
+  switches back for one release.
+
 - **Extract Images runs on Dogubako's own code** instead of Poppler's
   `pdfimages`, in the browser too. JPEG and JPEG 2000 images are saved exactly
   as stored; other images come out pixel for pixel the same as before, but

@@ -16116,13 +16116,14 @@
     "macos",
     "windows"
    ],
-   "requires": [
+   "requires": [],
+   "optional_requires": [
     "poppler"
    ],
    "permissions": [],
    "timeout_secs": 900,
    "reports_progress": true,
-   "execution": "external",
+   "execution": "native",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"
@@ -16393,13 +16394,14 @@
     "macos",
     "windows"
    ],
-   "requires": [
+   "requires": [],
+   "optional_requires": [
     "poppler"
    ],
    "permissions": [],
    "timeout_secs": 600,
    "reports_progress": false,
-   "execution": "external",
+   "execution": "native",
    "version": "1.0.0",
    "ui": "diff",
    "destructive": false,
@@ -22307,7 +22309,7 @@
   {
    "id": "text.extract",
    "name": "Extract Text from Document",
-   "description": "Extract plain text from TXT, Markdown, HTML, JSON, CSV, DOCX, ODT, PPTX, ODP, XLSX/XLS/ODS, EPUB, RTF and PDF (PDF needs Poppler)",
+   "description": "Extract plain text from TXT, Markdown, HTML, JSON, CSV, DOCX, ODT, PPTX, ODP, XLSX/XLS/ODS, EPUB, RTF and PDF",
    "category": "text",
    "pack": "text",
    "keywords": [

@@ -181,6 +181,30 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
     expect(png[25]).toBe(6); // PNG colour type 6: RGB with alpha
   });
 
+  it('extracts text without Poppler', async () => {
+    const content = 'BT /F1 12 Tf 50 700 Td (Hello from Dogubako) Tj ET';
+    const objects = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    ];
+    let pdf = '%PDF-1.4\n';
+    const xref = ['0000000000 65535 f '];
+    for (const [i, obj] of objects.entries()) {
+      xref.push(String(pdf.length).padStart(10, '0') + ' 00000 n ');
+      pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+    }
+    const start = pdf.length;
+    pdf += `xref\n0 ${xref.length}\n${xref.join('\n')}\ntrailer\n<< /Size ${xref.length} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
+    const file = new File([pdf], 'hello.pdf', { type: 'application/pdf' });
+    const reply = await textHandlers['pdf.extract_text']({ input: ['pdf'] }, { file: () => file });
+    expect(reply.text).toContain('Hello from Dogubako');
+    const doc = await textHandlers['text.extract']({ file: 'pdf' }, { file: () => file });
+    expect(doc.text).toContain('Hello from Dogubako');
+  });
+
   it('inspects a PDF without Poppler or qpdf', async () => {
     const reply = await runPages('info', {});
     const data = reply.data as { pages: number; forms: string; encryption: string[]; table: { rows: string[][] } };

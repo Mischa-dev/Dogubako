@@ -87,7 +87,7 @@
       "winget": "oschwartz10612.Poppler",
       "url": "https://poppler.freedesktop.org/"
     },
-    "tools": 3
+    "tools": 1
   },
   {
     "id": "ghostscript",

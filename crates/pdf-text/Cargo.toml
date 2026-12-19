@@ -1,0 +1,10 @@
+[package]
+name = "dogubako-pdf-text"
+description = "Text extraction from PDF pages in reading order or physical layout, on the hayro interpreter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hayro = "0.10.0"
+unicode-normalization = "0.1"
