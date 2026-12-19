@@ -15619,6 +15619,54 @@
    "source": "builtin"
   },
   {
+   "id": "pdf.linearize",
+   "name": "Optimize for Web",
+   "description": "Linearize PDFs (fast web view) so the first page displays before the whole file has downloaded",
+   "category": "pdf",
+   "pack": "pdf",
+   "keywords": [
+    "linearize",
+    "fast web view",
+    "optimize",
+    "web",
+    "pdf"
+   ],
+   "params": [
+    {
+     "name": "input",
+     "label": "PDF files",
+     "type": "file",
+     "accept": [
+      "application/pdf",
+      ".pdf"
+     ],
+     "multiple": true,
+     "required": true,
+     "advanced": false,
+     "primary": true
+    }
+   ],
+   "output": {
+    "kind": "files"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "requires": [],
+   "optional_requires": [
+    "qpdf"
+   ],
+   "permissions": [],
+   "timeout_secs": 1800,
+   "reports_progress": true,
+   "execution": "native",
+   "version": "1.0.0",
+   "destructive": false,
+   "source": "builtin"
+  },
+  {
    "id": "pdf.repair",
    "name": "Repair PDF",
    "description": "Rebuild damaged PDFs (broken cross-reference tables, bad offsets) into clean, valid files",
@@ -15660,53 +15708,6 @@
    "timeout_secs": 1800,
    "reports_progress": true,
    "execution": "native",
-   "version": "1.0.0",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
-   "id": "pdf.linearize",
-   "name": "Optimize for Web",
-   "description": "Linearize PDFs (fast web view) so the first page displays before the whole file has downloaded",
-   "category": "pdf",
-   "pack": "pdf",
-   "keywords": [
-    "linearize",
-    "fast web view",
-    "optimize",
-    "web",
-    "pdf"
-   ],
-   "params": [
-    {
-     "name": "input",
-     "label": "PDF files",
-     "type": "file",
-     "accept": [
-      "application/pdf",
-      ".pdf"
-     ],
-     "multiple": true,
-     "required": true,
-     "advanced": false,
-     "primary": true
-    }
-   ],
-   "output": {
-    "kind": "files"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [
-    "qpdf"
-   ],
-   "permissions": [],
-   "timeout_secs": 1800,
-   "reports_progress": true,
-   "execution": "external",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"

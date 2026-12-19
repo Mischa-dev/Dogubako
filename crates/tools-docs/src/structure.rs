@@ -7,7 +7,7 @@ use dogubako_core::prelude::*;
 use std::path::Path;
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![linearize(), flatten()]
+    vec![flatten()]
 }
 
 fn pdf_name(f: &InputFile, suffix: &str) -> String {
@@ -80,20 +80,6 @@ pub(crate) async fn batch_qpdf(
     let mut o = ToolOutput::files(arts).with_data(json!({"files": report}));
     o.warnings = warnings;
     Ok(o)
-}
-
-fn linearize() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("pdf.linearize", "Optimize for Web", Category::Pdf)
-        .describe("Linearize PDFs (fast web view) so the first page displays before the whole file has downloaded")
-        .keywords(&["linearize", "fast web view", "optimize", "web", "pdf"])
-        .param(pdf_inputs())
-        .requires(&["qpdf"])
-        .output(OutputKind::Files)
-        .progress()
-        .timeout(1800);
-    async_tool(spec, |ctx, p| async move {
-        batch_qpdf(&ctx, p.files("input"), "web", &["--linearize"]).await
-    })
 }
 
 fn flatten() -> Arc<dyn Tool> {

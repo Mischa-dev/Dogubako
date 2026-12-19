@@ -1,4 +1,4 @@
-//! Whole-document rewrites on our own code: repair.
+//! Whole-document rewrites on our own code: repair and linearize.
 //! `DOGUBAKO_PDF_ENGINE=qpdf` brings back qpdf for one release.
 
 use crate::assemble::save;
@@ -9,7 +9,7 @@ use dogubako_core::prelude::*;
 use lopdf::{Document, EncryptionState};
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![repair()]
+    vec![linearize(), repair()]
 }
 
 #[cfg(not(target_os = "wasi"))]
@@ -207,4 +207,47 @@ fn repair_builtin(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
     let mut o = ToolOutput::files(arts).with_data(json!({"files": report}));
     o.warnings = warnings;
     Ok(o)
+}
+
+#[cfg(not(target_os = "wasi"))]
+async fn linearize_qpdf(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
+    crate::structure::batch_qpdf(ctx, p.files("input"), "web", &["--linearize"]).await
+}
+
+fn linearize() -> Arc<dyn Tool> {
+    let spec = ToolSpec::new("pdf.linearize", "Optimize for Web", Category::Pdf)
+        .describe("Linearize PDFs (fast web view) so the first page displays before the whole file has downloaded")
+        .keywords(&["linearize", "fast web view", "optimize", "web", "pdf"])
+        .param(pdf_inputs())
+        .optional_requires(&["qpdf"])
+        .output(OutputKind::Files)
+        .progress()
+        .timeout(1800);
+    async_tool(spec, |ctx, p| async move {
+        dispatch!(ctx, p, linearize_builtin, linearize_qpdf)
+    })
+}
+
+fn linearize_builtin(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
+    let files = p.files("input");
+    let mut arts = vec![];
+    let mut report = vec![];
+    for (i, f) in files.iter().enumerate() {
+        ctx.check_cancelled()?;
+        progress_files(ctx, i, files.len(), &f.name);
+        let (doc, enc) =
+            load_pdf_keeping_encryption(&f.path, "input").map_err(|e| prefix_err(e, &f.name))?;
+        let bytes =
+            crate::linearize::linearize(doc, enc.as_ref()).map_err(|e| prefix_err(e, &f.name))?;
+        let out = ctx.output_path(&suffixed(&f.name, "web", Some("pdf")));
+        std::fs::write(&out, &bytes)?;
+        report.push(json!({
+            "file": f.name,
+            "warnings": 0,
+            "input_size": f.size(),
+            "output_size": bytes.len(),
+        }));
+        arts.push(ctx.artifact(&out)?);
+    }
+    Ok(ToolOutput::files(arts).with_data(json!({"files": report})))
 }

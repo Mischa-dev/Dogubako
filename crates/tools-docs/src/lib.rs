@@ -14,6 +14,7 @@ mod crypt;
 mod engine;
 mod forms;
 mod images;
+mod linearize;
 mod meta;
 #[cfg(not(target_os = "wasi"))]
 mod ocr;

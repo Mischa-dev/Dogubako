@@ -10,7 +10,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Video | 27 | 0 | 27 | 0 | 0 |
 | Audio | 20 | 0 | 20 | 0 | 0 |
 | Speech & Voice | 10 | 2 | 3 | 4 | 1 |
-| PDF & Documents | 27 | 15 | 12 | 0 | 0 |
+| PDF & Documents | 27 | 16 | 11 | 0 | 0 |
 | Files | 19 | 19 | 0 | 0 | 0 |
 | Text | 24 | 24 | 0 | 0 | 0 |
 | Developer | 31 | 31 | 0 | 0 | 0 |
@@ -134,8 +134,8 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Reorder Pages | `pdf.reorder` | native | — | L M W | — |
 | Rotate Pages | `pdf.rotate` | native | — | L M W | — |
 | Delete Pages | `pdf.delete_pages` | native | — | L M W | — |
+| Optimize for Web | `pdf.linearize` | native | — | L M W | — |
 | Repair PDF | `pdf.repair` | native | — | L M W | — |
-| Optimize for Web | `pdf.linearize` | external | qpdf | L M W | — |
 | Flatten Forms & Annotations | `pdf.flatten` | external | qpdf | L M W | — |
 | Protect PDF | `pdf.protect` | native | — | L M W | — |
 | Remove PDF Password | `pdf.unlock` | native | — | L M W | — |
