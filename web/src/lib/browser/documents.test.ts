@@ -3,7 +3,7 @@ import { createQpdf } from '@mssio/qpdf-wasm';
 import { existsSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { textHandlers } from './text';
-import { refineDocuments } from './documents';
+import { documentsHandlers, refineDocuments } from './documents';
 import { pdfPages } from './pdfRanges';
 import { browserCatalog } from '../browserCatalog';
 
@@ -76,6 +76,16 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
       qpdf.terminate();
     }
   }
+
+  it('converts Markdown in the Rust engine without loading Pandoc', async () => {
+    const md = { file: () => new File(['# Hi\n\nSome *text* and $x^2$.'], 'notes.md') };
+    const rst = await documentsHandlers['pdf.convert_markup']({ input: ['md'], to: 'rst', standalone: false }, md);
+    expect(rst.artifacts![0].name).toBe('notes.rst');
+    expect(await rst.artifacts![0].blob.text()).toBe('Hi\n==\n\nSome *text* and :math:`x^2`.\n');
+    const html = await documentsHandlers['pdf.convert_markup']({ text: '# Hi', to: 'html' }, md);
+    expect(html.text).toContain('<h1 id="hi">Hi</h1>');
+    // The fetch stub throws for anything but the Rust engine, so Pandoc was never loaded.
+  });
 
   it('compresses losslessly in the Rust engine without qpdf', async () => {
     const out = await runPages('compress', { preset: 'lossless' });

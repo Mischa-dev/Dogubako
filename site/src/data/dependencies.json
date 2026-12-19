@@ -222,7 +222,7 @@
       "winget": "JohnMacFarlane.Pandoc",
       "url": "https://pandoc.org/installing.html"
     },
-    "tools": 2
+    "tools": 1
   },
   {
     "id": "7zip",

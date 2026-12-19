@@ -17441,7 +17441,7 @@
   {
    "id": "pdf.convert_markup",
    "name": "Convert Markup Documents",
-   "description": "Convert between Markdown, HTML, DOCX, ODT, EPUB, reStructuredText, LaTeX, Org and more with Pandoc",
+   "description": "Convert between Markdown, HTML, DOCX, ODT, EPUB, reStructuredText, LaTeX, Org and more",
    "category": "pdf",
    "pack": "pdf",
    "keywords": [
@@ -17453,6 +17453,7 @@
     "rst",
     "latex",
     "org",
+    "typst",
     "convert"
    ],
    "params": [
@@ -17651,13 +17652,14 @@
     "macos",
     "windows"
    ],
-   "requires": [
+   "requires": [],
+   "optional_requires": [
     "pandoc"
    ],
    "permissions": [],
    "timeout_secs": 1800,
    "reports_progress": true,
-   "execution": "external",
+   "execution": "native",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"

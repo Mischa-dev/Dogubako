@@ -81,6 +81,16 @@ export function refineDocuments(tool: ToolInfo): ToolInfo {
 }
 
 export const documentsHandlers: BrowserHandlers = {
-  'pdf.convert_markup': async (p, ctx) => (await import('./pandoc')).convertMarkup(p, ctx),
+  // Our own converter handles Markdown, HTML, CSV and notebooks into every text
+  // format; Pandoc (loaded only then) covers DOCX, ODT, EPUB and the other readers.
+  'pdf.convert_markup': async (p, ctx) => {
+    const { textHandlers } = await import('./text');
+    try {
+      return await textHandlers['pdf.convert_markup'](p, ctx);
+    } catch (e) {
+      if ((e as { code?: string }).code !== 'unsupported') throw e;
+    }
+    return (await import('./pandoc')).convertMarkup(p, ctx);
+  },
   'pdf.ocr': ocr,
 };

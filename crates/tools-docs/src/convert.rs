@@ -1,12 +1,18 @@
 //! Office (LibreOffice) and markup (Pandoc) document conversion.
 
 use crate::common::*;
+use crate::markup::{markup_inputs, markup_spec, stage_input};
 use dogubako_core::prelude::*;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![convert_document(), convert_markup(), markup_to_pdf()]
+    vec![convert_document()]
+}
+
+/// Listed after the markup converter, as before it moved to its own module.
+pub fn markup_pdf_tools() -> Vec<Arc<dyn Tool>> {
+    vec![markup_to_pdf()]
 }
 
 /// `file://` URL for a local path (percent-encoded).
@@ -26,16 +32,6 @@ pub fn file_url(p: &Path) -> String {
         }
     }
     out
-}
-
-/// Copy an input into a private directory under its (sanitized) original
-/// name: LibreOffice and Pandoc use the extension to pick an import filter.
-fn stage_input(ctx: &ToolContext, f: &InputFile, dir: &str) -> ToolResult<PathBuf> {
-    let d = ctx.temp_dir(dir)?;
-    let name = dogubako_core::policy::sanitize_filename(&f.name);
-    let dst = d.join(name);
-    std::fs::copy(&f.path, &dst)?;
-    Ok(dst)
 }
 
 /// Convert `input` with LibreOffice; returns the produced file.
@@ -255,85 +251,6 @@ fn convert_document() -> Arc<dyn Tool> {
     })
 }
 
-const MARKUP_FROM: &[(&str, &str)] = &[
-    ("auto", "Detect from extension"),
-    ("markdown", "Markdown (Pandoc)"),
-    ("gfm", "GitHub Markdown"),
-    ("commonmark", "CommonMark"),
-    ("html", "HTML"),
-    ("docx", "Word (DOCX)"),
-    ("odt", "OpenDocument (ODT)"),
-    ("epub", "EPUB"),
-    ("rst", "reStructuredText"),
-    ("latex", "LaTeX"),
-    ("org", "Org mode"),
-    ("textile", "Textile"),
-    ("mediawiki", "MediaWiki"),
-    ("docbook", "DocBook"),
-    ("rtf", "RTF"),
-    ("ipynb", "Jupyter notebook"),
-    ("csv", "CSV"),
-];
-
-const MARKUP_TO: &[(&str, &str)] = &[
-    ("html", "HTML"),
-    ("docx", "Word (DOCX)"),
-    ("odt", "OpenDocument (ODT)"),
-    ("epub", "EPUB"),
-    ("markdown", "Markdown (Pandoc)"),
-    ("gfm", "GitHub Markdown"),
-    ("rst", "reStructuredText"),
-    ("latex", "LaTeX"),
-    ("org", "Org mode"),
-    ("asciidoc", "AsciiDoc"),
-    ("mediawiki", "MediaWiki"),
-    ("textile", "Textile"),
-    ("rtf", "RTF"),
-    ("docbook", "DocBook"),
-    ("plain", "Plain text"),
-    ("typst", "Typst"),
-];
-
-fn ext_for_writer(w: &str) -> &'static str {
-    match w {
-        "html" => "html",
-        "docx" => "docx",
-        "odt" => "odt",
-        "epub" => "epub",
-        "markdown" | "gfm" => "md",
-        "rst" => "rst",
-        "latex" => "tex",
-        "org" => "org",
-        "asciidoc" => "adoc",
-        "mediawiki" => "wiki",
-        "textile" => "textile",
-        "rtf" => "rtf",
-        "docbook" => "xml",
-        "typst" => "typ",
-        _ => "txt",
-    }
-}
-
-fn reader_for_ext(ext: &str) -> Option<&'static str> {
-    Some(match ext {
-        "md" | "markdown" | "mkd" | "txt" => "markdown",
-        "html" | "htm" | "xhtml" => "html",
-        "docx" => "docx",
-        "odt" => "odt",
-        "epub" => "epub",
-        "rst" => "rst",
-        "tex" | "latex" => "latex",
-        "org" => "org",
-        "textile" => "textile",
-        "wiki" | "mediawiki" => "mediawiki",
-        "dbk" | "docbook" => "docbook",
-        "rtf" => "rtf",
-        "ipynb" => "ipynb",
-        "csv" => "csv",
-        _ => return None,
-    })
-}
-
 /// Metadata keys that make Pandoc writers read local files.
 const RISKY_META: &[&str] = &[
     "cover-image",
@@ -401,14 +318,7 @@ pub fn sanitize_ast(v: &mut Value) {
 /// work under `--sandbox` in some Pandoc builds (e.g. Debian's, which keep
 /// the data files on disk); for those the document is read in the sandbox
 /// into Pandoc's AST, sanitized, and then written.
-fn title_of(name: &str) -> String {
-    Path::new(name)
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default()
-}
-
-async fn pandoc(
+pub(crate) async fn pandoc(
     ctx: &ToolContext,
     input: &Path,
     from: &str,
@@ -477,113 +387,6 @@ fn writer_needs_data_files(to: &str) -> bool {
     matches!(to, "docx" | "odt" | "epub")
 }
 
-fn markup_inputs(ctx: &ToolContext, p: &Params) -> ToolResult<Vec<(String, PathBuf, String)>> {
-    let from = p.str_or("from", "auto");
-    let mut v = vec![];
-    let text = p.text("text");
-    if !text.trim().is_empty() {
-        let reader = if from == "auto" { "markdown" } else { from };
-        let path = ctx.temp_path("input.txt");
-        std::fs::write(&path, text)?;
-        v.push(("document".to_string(), path, reader.to_string()));
-    }
-    for (i, f) in p.files("input").iter().enumerate() {
-        let reader = if from == "auto" {
-            reader_for_ext(&f.extension()).ok_or_else(|| {
-                ToolError::invalid(
-                    "from",
-                    format!(
-                        "cannot detect the format of '{}'; choose the input format",
-                        f.name
-                    ),
-                )
-            })?
-        } else {
-            from
-        };
-        v.push((
-            f.name.clone(),
-            stage_input(ctx, f, &format!("in{i}"))?,
-            reader.to_string(),
-        ));
-    }
-    if v.is_empty() {
-        return Err(ToolError::invalid(
-            "input",
-            "provide input files or paste text",
-        ));
-    }
-    Ok(v)
-}
-
-fn markup_spec(id: &str, name: &str, desc: &str) -> ToolSpec {
-    ToolSpec::new(id, name, Category::Pdf)
-        .describe(desc)
-        .param(ParamSpec::files("input").label("Documents").primary())
-        .param(
-            ParamSpec::textarea("text")
-                .label("Or paste text")
-                .syntax("markdown"),
-        )
-        .param(
-            ParamSpec::choice("from", MARKUP_FROM)
-                .label("Input format")
-                .default_str("auto"),
-        )
-}
-
-fn convert_markup() -> Arc<dyn Tool> {
-    let spec = markup_spec("pdf.convert_markup", "Convert Markup Documents", "Convert between Markdown, HTML, DOCX, ODT, EPUB, reStructuredText, LaTeX, Org and more with Pandoc")
-        .keywords(&["pandoc", "markdown", "html", "docx", "epub", "rst", "latex", "org", "convert"])
-        .param(ParamSpec::choice("to", MARKUP_TO).label("Output format").default_str("html"))
-        .param(ParamSpec::boolean("standalone").label("Standalone document").describe("Produce a complete document with header (HTML/LaTeX/...)").default_bool(true).advanced())
-        .requires(&["pandoc"])
-        .output(OutputKind::Files)
-        .progress()
-        .timeout(1800);
-    async_tool(spec, |ctx, p| async move {
-        let to = p.str_or("to", "html").to_string();
-        let inputs = markup_inputs(&ctx, &p)?;
-        let mut arts = vec![];
-        let mut warnings = vec![];
-        let mut preview = None;
-        for (i, (name, path, reader)) in inputs.iter().enumerate() {
-            ctx.check_cancelled()?;
-            progress_files(&ctx, i, inputs.len(), name);
-            let out = ctx.output_path(&with_extension(name, ext_for_writer(&to)));
-            warnings.extend(
-                pandoc(
-                    &ctx,
-                    path,
-                    reader,
-                    &to,
-                    p.bool("standalone"),
-                    &out,
-                    &title_of(name),
-                )
-                .await?,
-            );
-            if inputs.len() == 1 && !matches!(to.as_str(), "docx" | "odt" | "epub") {
-                preview = std::fs::read_to_string(&out)
-                    .ok()
-                    .filter(|s| s.len() < 2 * 1024 * 1024);
-            }
-            arts.push(ctx.artifact(&out)?);
-        }
-        let mut o = ToolOutput::files(arts);
-        if let Some(t) = preview {
-            let mime = match to.as_str() {
-                "html" => "text/html",
-                "markdown" | "gfm" => "text/markdown",
-                _ => "text/plain",
-            };
-            o = o.with_text(t, mime);
-        }
-        o.warnings = warnings;
-        Ok(o)
-    })
-}
-
 fn markup_to_pdf() -> Arc<dyn Tool> {
     let spec = markup_spec("pdf.markup_to_pdf", "Markdown to PDF", "Turn Markdown, HTML, reStructuredText and other markup into PDF (Pandoc → DOCX → LibreOffice)")
         .keywords(&["markdown to pdf", "md to pdf", "html to pdf", "pandoc", "libreoffice", "convert"])
@@ -637,8 +440,8 @@ mod tests {
     #[test]
     fn urls() {
         assert_eq!(file_url(Path::new("/tmp/a b/lo")), "file:///tmp/a%20b/lo");
-        assert_eq!(reader_for_ext("md"), Some("markdown"));
-        assert_eq!(ext_for_writer("latex"), "tex");
+        assert_eq!(crate::markup::reader_for_ext("md"), Some("markdown"));
+        assert_eq!(crate::markup::ext_for_writer("latex"), "tex");
         for w in ["docx", "odt", "epub"] {
             assert!(writer_needs_data_files(w), "{w}");
         }
