@@ -48,27 +48,14 @@ function copyOutput(fs: FileSystem, tmp: Directory, prefix: string): void {
   }
 }
 
-async function inspectEncryption(inputs: Directory) {
-  const file = inputs.contents.values().next().value;
-  if (!(file instanceof WasiFile)) throw new Error('Choose a PDF file.');
-  const { createQpdf } = await import('@mssio/qpdf-wasm');
-  const qpdf = await createQpdf({ inline: true });
-  try {
-    return await qpdf.run(['--show-encryption', 'input.pdf'], { files: { 'input.pdf': file.data } });
-  } finally {
-    qpdf.terminate();
-  }
-}
-
 export async function preparePoppler(
   id: string, input: PreopenDirectory, _output: PreopenDirectory, tmp: PreopenDirectory, job: PreopenDirectory,
 ): Promise<() => number> {
   const fontsNeeded = id === 'pdf.to_images';
-  const [compiled, fonts, encryption] = await Promise.all([
+  const [compiled, fonts] = await Promise.all([
     loadAsset(wasmUrl).then(bytes => WebAssembly.compile(bytes)),
     fontsNeeded ? Promise.all(Object.entries(fontUrls).map(async ([name, url]) =>
       [name, new Uint8Array(await loadAsset(url))] as const)) : [],
-    id === 'pdf.info' ? inspectEncryption(input.dir) : undefined,
   ]);
 
   return () => {
@@ -76,11 +63,6 @@ export async function preparePoppler(
       const request = job.dir.contents.get('poppler.json');
       if (!(request instanceof WasiFile)) throw new Error('PDF command is missing');
       const { program, args } = JSON.parse(decoder.decode(request.data)) as { program: string; args: string[] };
-      if (program === 'qpdf' && encryption && args[0] === '--show-encryption') {
-        job.dir.contents.set('poppler.stdout', new WasiFile(encoder.encode(encryption.stdout)));
-        job.dir.contents.set('poppler.stderr', new WasiFile(encoder.encode(encryption.stderr)));
-        return encryption.exitCode;
-      }
       if (!utilities.has(program)) throw new Error('Unknown PDF utility');
 
       const stdout = new BufferWriter();

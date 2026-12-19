@@ -16,7 +16,6 @@ impl PopplerCommands for ToolContext {
     fn command(&self, id: &str) -> ToolResult<Command> {
         let program = match id {
             "poppler" => "pdftoppm",
-            "qpdf" => "qpdf",
             _ => return Err(ToolError::unsupported("unknown PDF program")),
         };
         Ok(Command::new(program))

@@ -16117,7 +16117,6 @@
     "windows"
    ],
    "requires": [
-    "qpdf",
     "poppler"
    ],
    "permissions": [],
@@ -16193,14 +16192,14 @@
     "macos",
     "windows"
    ],
-   "requires": [
-    "qpdf",
+   "requires": [],
+   "optional_requires": [
     "poppler"
    ],
    "permissions": [],
    "timeout_secs": 1800,
    "reports_progress": true,
-   "execution": "external",
+   "execution": "native",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"
@@ -16345,57 +16344,6 @@
    "source": "builtin"
   },
   {
-   "id": "pdf.info",
-   "name": "PDF Info",
-   "description": "Inspect a PDF: page count and sizes, PDF version, metadata, encryption, fonts, forms and more",
-   "category": "pdf",
-   "pack": "pdf",
-   "keywords": [
-    "properties",
-    "metadata",
-    "pages",
-    "fonts",
-    "encryption",
-    "version",
-    "inspect",
-    "pdfinfo"
-   ],
-   "params": [
-    {
-     "name": "input",
-     "label": "PDF",
-     "type": "file",
-     "accept": [
-      "application/pdf",
-      ".pdf"
-     ],
-     "multiple": false,
-     "required": true,
-     "advanced": false,
-     "primary": true
-    }
-   ],
-   "output": {
-    "kind": "data"
-   },
-   "platforms": [
-    "linux",
-    "macos",
-    "windows"
-   ],
-   "requires": [
-    "qpdf",
-    "poppler"
-   ],
-   "permissions": [],
-   "timeout_secs": 300,
-   "reports_progress": false,
-   "execution": "external",
-   "version": "1.0.0",
-   "destructive": false,
-   "source": "builtin"
-  },
-  {
    "id": "pdf.compare_text",
    "name": "Compare PDF Text",
    "description": "Show the textual differences between two PDFs (line by line)",
@@ -16446,7 +16394,6 @@
     "windows"
    ],
    "requires": [
-    "qpdf",
     "poppler"
    ],
    "permissions": [],
@@ -16455,6 +16402,54 @@
    "execution": "external",
    "version": "1.0.0",
    "ui": "diff",
+   "destructive": false,
+   "source": "builtin"
+  },
+  {
+   "id": "pdf.info",
+   "name": "PDF Info",
+   "description": "Inspect a PDF: page count and sizes, PDF version, metadata, encryption, fonts, forms and more",
+   "category": "pdf",
+   "pack": "pdf",
+   "keywords": [
+    "properties",
+    "metadata",
+    "pages",
+    "fonts",
+    "encryption",
+    "version",
+    "inspect",
+    "pdfinfo"
+   ],
+   "params": [
+    {
+     "name": "input",
+     "label": "PDF",
+     "type": "file",
+     "accept": [
+      "application/pdf",
+      ".pdf"
+     ],
+     "multiple": false,
+     "required": true,
+     "advanced": false,
+     "primary": true
+    }
+   ],
+   "output": {
+    "kind": "data"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "requires": [],
+   "permissions": [],
+   "timeout_secs": 300,
+   "reports_progress": false,
+   "execution": "native",
+   "version": "1.0.0",
    "destructive": false,
    "source": "builtin"
   },
@@ -16714,7 +16709,6 @@
     "windows"
    ],
    "requires": [
-    "qpdf",
     "poppler",
     "tesseract"
    ],

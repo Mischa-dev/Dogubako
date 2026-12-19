@@ -2,7 +2,7 @@
 
 use crate::common::*;
 #[cfg(target_os = "wasi")]
-use crate::poppler_bridge::{page_count, PopplerCommands};
+use crate::poppler_bridge::PopplerCommands;
 use dogubako_core::prelude::*;
 use std::path::{Path, PathBuf};
 
@@ -11,7 +11,6 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
         extract_text(),
         extract_images(),
         to_images(),
-        info(),
         compare_text(),
     ]
 }
@@ -80,7 +79,7 @@ fn extract_text() -> Arc<dyn Tool> {
         .param(pdf_inputs())
         .param(ParamSpec::boolean("layout").label("Preserve layout").describe("Keep the original column layout using spacing"))
         .params(page_params())
-        .requires(&["qpdf", "poppler"])
+        .requires(&["poppler"])
         .text_output("text/plain")
         .progress()
         .timeout(900);
@@ -119,11 +118,14 @@ fn extract_images() -> Arc<dyn Tool> {
         .param(pdf_input())
         .params(page_params())
         .param(ParamSpec::integer("min_size").label("Minimum size (px)").describe("Skip images smaller than this in both dimensions").default_int(0).min(0.0).advanced())
-        .requires(&["qpdf", "poppler"])
+        .optional_requires(&["poppler"])
         .output(OutputKind::Files)
         .progress()
         .timeout(1800);
     async_tool(spec, |ctx, p| async move {
+        if crate::render::Renderer::current() == crate::render::Renderer::Builtin {
+            return extract_images_builtin(&ctx, &p);
+        }
         const MAX_IMAGES: usize = 2000;
         let f = p.file("input")?;
         let n = page_count(&ctx, &f.path).await?;
@@ -484,153 +486,61 @@ fn to_images_builtin(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
     Ok(ToolOutput::files(arts).with_data(json!({"images": total, "dpi": dpi, "format": fmt})))
 }
 
-fn info() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("pdf.info", "PDF Info", Category::Pdf)
-        .describe("Inspect a PDF: page count and sizes, PDF version, metadata, encryption, fonts, forms and more")
-        .keywords(&["properties", "metadata", "pages", "fonts", "encryption", "version", "inspect", "pdfinfo"])
-        .param(pdf_input())
-        .requires(&["qpdf", "poppler"])
-        .output(OutputKind::Data)
-        .timeout(300);
-    async_tool(spec, |ctx, p| async move {
-        let f = p.file("input")?;
-        let enc_out = ctx
-            .command("qpdf")?
-            .arg("--show-encryption")
-            .arg(arg_path(&f.path))
-            .ok_codes(&[2, 3])
-            .run()
-            .await?;
-        let enc_text = format!("{}{}", enc_out.stdout_text(), enc_out.stderr);
-        if enc_text.to_ascii_lowercase().contains("invalid password") {
-            return Err(ToolError::invalid(
-                "input",
-                "the PDF requires a password to open; it cannot be inspected without it",
-            ));
-        }
-        if !enc_out.success() && enc_out.exit_code != Some(3) {
-            return Err(ToolError::invalid(
-                "input",
-                format!("not a readable PDF: {}", enc_out.stderr.trim()),
-            ));
-        }
-        let pdfinfo = ctx
-            .command_sibling("poppler", "pdfinfo")?
-            .arg("-isodates")
-            .arg(arg_path(&f.path))
-            .run()
-            .await?;
-        let mut info = serde_json::Map::new();
-        for line in pdfinfo.stdout_text().lines() {
-            if let Some((k, v)) = line.split_once(':') {
-                let key = k.trim().to_lowercase().replace([' ', '-'], "_");
-                if !key.is_empty() && !key.starts_with("page_") {
-                    info.insert(key, Value::String(v.trim().to_string()));
-                }
+/// `pdf.extract_images` on our own code (see `embedded.rs`).
+fn extract_images_builtin(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
+    const MAX_IMAGES: usize = 2000;
+    let f = p.file("input")?;
+    let doc = crate::render::Document::open(&f.path, &f.name)?;
+    let pdf = doc.load()?;
+    let n = pdf.pages().len() as u32;
+    let (first, last) = first_last(p, n)?;
+    let min = p.int_or("min_size", 0).max(0) as u32;
+    let stem = f.stem();
+    let (mut arts, mut rows, mut skipped) = (vec![], vec![], 0usize);
+    let span = (last - first + 1) as f32;
+    crate::embedded::extract(
+        &pdf,
+        first,
+        last,
+        |w, h| {
+            let small = min > 0 && w < min && h < min;
+            skipped += small as usize;
+            !small
+        },
+        |e| {
+            if arts.len() >= MAX_IMAGES {
+                return Err(ToolError::limit(format!(
+                    "more than {MAX_IMAGES} images; narrow the page range"
+                )));
             }
-        }
-        let pages: u32 = info
-            .get("pages")
-            .and_then(|v| v.as_str())
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(0);
-        let mut size_counts: Vec<(String, usize)> = vec![];
-        if pages > 0 {
-            for (_, w, h, rot) in page_sizes(&ctx, &f.path, 1, pages.min(5000)).await? {
-                let label = format!(
-                    "{:.0} × {:.0} pt ({:.0} × {:.0} mm){}",
-                    w,
-                    h,
-                    w / 72.0 * 25.4,
-                    h / 72.0 * 25.4,
-                    if rot != 0 {
-                        format!(", rotated {rot}°")
-                    } else {
-                        String::new()
-                    }
-                );
-                match size_counts.iter_mut().find(|(l, _)| *l == label) {
-                    Some(e) => e.1 += 1,
-                    None => size_counts.push((label, 1)),
-                }
-            }
-        }
-        let mut fonts = vec![];
-        if let Ok(fo) = ctx.command_sibling("poppler", "pdffonts") {
-            if let Ok(out) = fo.arg(arg_path(&f.path)).run().await {
-                fonts = parse_pdffonts(&out.stdout_text());
-            }
-        }
-        let encryption: Vec<String> = enc_text
-            .lines()
-            .map(|l| l.trim().to_string())
-            .filter(|l| !l.is_empty())
-            .collect();
-        let data = json!({
-            "file": f.name,
-            "file_size": human_size(f.size()),
-            "pages": pages,
-            "pdf_version": info.get("pdf_version"),
-            "title": info.get("title"),
-            "author": info.get("author"),
-            "subject": info.get("subject"),
-            "keywords": info.get("keywords"),
-            "creator": info.get("creator"),
-            "producer": info.get("producer"),
-            "created": info.get("creationdate"),
-            "modified": info.get("moddate"),
-            "encrypted": info.get("encrypted"),
-            "encryption": encryption,
-            "linearized": info.get("optimized"),
-            "tagged": info.get("tagged"),
-            "forms": info.get("form"),
-            "javascript": info.get("javascript"),
-            "page_sizes": size_counts.iter().map(|(l, c)| json!({"size": l, "pages": c})).collect::<Vec<_>>(),
-            "table": {"columns": ["Font", "Type", "Encoding", "Embedded", "Subset", "Unicode"], "rows": fonts},
-            "pdfinfo": info,
-        });
-        Ok(ToolOutput::data(data))
-    })
-}
-
-/// Parse `pdffonts` output using the dashed separator line for column widths.
-fn parse_pdffonts(text: &str) -> Vec<Value> {
-    let lines: Vec<&str> = text.lines().collect();
-    let Some(sep_idx) = lines.iter().position(|l| l.starts_with("---")) else {
-        return vec![];
-    };
-    let sep = lines[sep_idx];
-    let mut cols = vec![];
-    let mut start = None;
-    for (i, ch) in sep.char_indices() {
-        match (ch, start) {
-            ('-', None) => start = Some(i),
-            (' ', Some(s)) => {
-                cols.push((s, i));
-                start = None;
-            }
-            _ => {}
-        }
+            ctx.progress((e.page - first) as f32 / span, format!("page {}", e.page));
+            rows.push(json!([
+                e.page.to_string(),
+                e.num.to_string(),
+                e.kind,
+                e.width.to_string(),
+                e.height.to_string(),
+                e.color,
+                e.encoding,
+                if e.interpolate { "yes" } else { "no" },
+                crate::embedded::short_size(e.stored),
+            ]));
+            let name = format!("{stem}-{:03}-{:03}.{}", e.page, e.num, e.extension);
+            arts.push(ctx.write_output(&name, &e.bytes)?);
+            Ok(())
+        },
+        &|| ctx.check_cancelled(),
+    )?;
+    let count = arts.len();
+    let mut o = ToolOutput::files(arts).with_data(json!({
+        "count": count,
+        "skipped_small": skipped,
+        "table": {"columns": ["Page", "Num", "Type", "Width", "Height", "Color", "Encoding", "Interp", "Size"], "rows": rows},
+    }));
+    if count == 0 {
+        o = o.warn("No embedded images found in the selected pages");
     }
-    if let Some(s) = start {
-        cols.push((s, usize::MAX));
-    }
-    let cut = |l: &str, (a, b): (usize, usize)| -> String {
-        let end = b.min(l.len());
-        if a >= l.len() {
-            return String::new();
-        }
-        l.get(a..end).unwrap_or("").trim().to_string()
-    };
-    lines[sep_idx + 1..]
-        .iter()
-        .filter(|l| !l.trim().is_empty())
-        .take(500)
-        .map(|l| {
-            let v: Vec<String> = cols.iter().take(6).map(|c| cut(l, *c)).collect();
-            json!(v)
-        })
-        .collect()
+    Ok(o)
 }
 
 fn compare_text() -> Arc<dyn Tool> {
@@ -651,7 +561,7 @@ fn compare_text() -> Arc<dyn Tool> {
                 .required()
                 .primary(),
         )
-        .requires(&["qpdf", "poppler"])
+        .requires(&["poppler"])
         .text_output("text/x-diff")
         .ui("diff")
         .timeout(600);

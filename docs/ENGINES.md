@@ -23,8 +23,8 @@ Sizes are real numbers from the current lock (macOS, Apple silicon).
 | Engine | Tier | Version | Download | On disk | Why |
 |---|---|---|---:|---:|---|
 | FFmpeg + FFprobe | bundled | 9.0.2 | | | 38 video/audio tools |
-| qpdf | bundled | 12.4.2 | | | 25 PDF tools, small |
-| Poppler (pdftotext, pdfimages, pdfinfo, …) | bundled | 26.10.0 | | | PDF text, image extraction and info; page rendering is built in (below) |
+| qpdf | bundled | 12.4.2 | | | only for `DOGUBAKO_PDF_ENGINE=qpdf`; removed next release |
+| Poppler (pdftotext, pdfimages, pdfinfo, …) | bundled | 26.10.0 | | | PDF text extraction; page rendering, image extraction and PDF Info are built in (below) |
 | ExifTool | bundled | 13.55 | | | 11 metadata tools, tiny |
 | 7-Zip | bundled | 26.05 | | | 5 archive tools, one small binary |
 | **Bundled total** | | | **36 MB** (in the DMG) | **97 MB** | |
@@ -82,14 +82,16 @@ against the SHA-256 in the manifest, unpacked with path and link checks, and
 stored per version. Dependencies the manifest doesn't cover (LibreOffice,
 Piper, rembg) are still found on the system as before.
 
-PDF page rendering (`pdf.to_images`) no longer uses Poppler: it runs in
-Dogubako's own process on the pure-Rust hayro renderer.
-`DOGUBAKO_PDF_RENDERER=poppler` switches back to Poppler's `pdftoppm` for one
-release, while the built-in renderer settles.
+PDF page rendering (`pdf.to_images`) and image extraction
+(`pdf.extract_images`) no longer use Poppler: they run in Dogubako's own
+process on the pure-Rust hayro interpreter. `pdf.info` reads the document
+with lopdf instead of `pdfinfo` and `pdffonts`.
+`DOGUBAKO_PDF_RENDERER=poppler` switches rendering and image extraction back
+to Poppler's `pdftoppm` and `pdfimages` for one release.
 
 The page tools (`pdf.merge`, `pdf.split`, `pdf.extract_pages`, `pdf.reorder`,
-`pdf.rotate`, `pdf.delete_pages`), `pdf.protect` / `pdf.unlock`, `pdf.repair`, `pdf.linearize`, `pdf.flatten`, `pdf.form_fill` and the lossless step of `pdf.compress` no longer
-need qpdf either: they rebuild, encrypt and decrypt documents in-process with
+`pdf.rotate`, `pdf.delete_pages`), `pdf.protect` / `pdf.unlock`, `pdf.repair`, `pdf.linearize`, `pdf.flatten`, `pdf.form_fill` the lossless step of `pdf.compress`, the PDF that `pdf.ocr`
+assembles and the encryption report of `pdf.info` no longer need qpdf either: they rebuild, encrypt and decrypt documents in-process with
 lopdf. `DOGUBAKO_PDF_ENGINE=qpdf` switches these tools back to qpdf for one
 release.
 

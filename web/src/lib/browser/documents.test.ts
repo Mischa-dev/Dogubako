@@ -153,6 +153,42 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
     expect(await pagesOf(fixed.artifacts![0].blob)).toHaveLength(3);
     expect(fixed.warnings?.join(' ')).toMatch(/cross-reference/);
   });
+  it('extracts embedded images without Poppler', async () => {
+    // A 2x1 RGB image (red, blue) with a soft mask, drawn once.
+    const content = 'q 100 0 0 50 0 0 cm /Im0 Do Q';
+    const objects = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>',
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+      '<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask 6 0 R /Length 6 >>\nstream\n\xff\x00\x00\x00\x00\xff\nendstream',
+      '<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 2 >>\nstream\n\xff\x80\nendstream',
+    ];
+    let pdf = '%PDF-1.5\n';
+    const xref = ['0000000000 65535 f '];
+    for (const [i, obj] of objects.entries()) {
+      xref.push(String(pdf.length).padStart(10, '0') + ' 00000 n ');
+      pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+    }
+    const start = pdf.length;
+    pdf += `xref\n0 ${xref.length}\n${xref.join('\n')}\ntrailer\n<< /Size ${xref.length} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
+    const bytes = Uint8Array.from(pdf, c => c.charCodeAt(0));
+    const file = new File([bytes], 'pictures.pdf', { type: 'application/pdf' });
+    const reply = await textHandlers['pdf.extract_images']({ input: 'pdf' }, { file: () => file });
+    expect(reply.artifacts).toHaveLength(1);
+    expect(reply.artifacts![0].name).toBe('pictures-001-000.png');
+    const png = new Uint8Array(await reply.artifacts![0].blob.arrayBuffer());
+    expect(png[25]).toBe(6); // PNG colour type 6: RGB with alpha
+  });
+
+  it('inspects a PDF without Poppler or qpdf', async () => {
+    const reply = await runPages('info', {});
+    const data = reply.data as { pages: number; forms: string; encryption: string[]; table: { rows: string[][] } };
+    expect(data.pages).toBe(3);
+    expect(data.forms).toBe('AcroForm');
+    expect(data.encryption).toEqual(['File is not encrypted']);
+  });
+
   it('flattens form fields into the page', async () => {
     const flat = await runPages('flatten', { input: ['other'], which: 'all' }, input);
     expect((await pagesOf(flat.artifacts![0].blob))[0]['/Annots']).toBeUndefined();
