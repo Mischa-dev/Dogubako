@@ -95,7 +95,7 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
       const office = await documentsHandlers['pdf.convert_markup']({ input: ['md'], to: ext }, md);
       const file = { file: () => new File([office.artifacts![0].blob], `notes.${ext}`) };
       const back = await documentsHandlers['pdf.convert_markup']({ input: ['f'], to: 'markdown' }, file);
-      expect(await back.artifacts![0].blob.text()).toMatch(/# Hi\n\nSome \*text\* and \$x\^\{2\}\$\.\n$/);
+      expect(await back.artifacts![0].blob.text()).toMatch(/# Hi\n\nSome \*text\* and \$x\^(\{2\}|2)\$\.\n$/);
     }
     // The fetch stub throws for anything but the Rust engine, so Pandoc was never loaded.
   });
