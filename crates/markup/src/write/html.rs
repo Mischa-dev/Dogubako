@@ -20,32 +20,26 @@ ul.task-list { list-style: none; padding-left: 1em; }
 header { margin-bottom: 3em; text-align: center; }
 ";
 
+/// Body HTML with footnotes at the end. `xhtml` writes math as MathML and
+/// leaves raw HTML out, so the result is well-formed XML (for EPUB).
+pub(crate) fn body(blocks: &[Block], xhtml: bool) -> String {
+    let mut w = W {
+        notes: Notes::new(),
+        xhtml,
+    };
+    w.body(blocks)
+}
+
 pub fn write(doc: &Doc, opts: &Options) -> String {
     let mut w = W {
         notes: Notes::new(),
+        xhtml: false,
     };
-    let mut body = w.blocks(&doc.blocks);
-    if !w.notes.items.is_empty() {
-        body.push_str("<section id=\"footnotes\" class=\"footnotes footnotes-end-of-document\" role=\"doc-endnotes\">\n<hr />\n<ol>\n");
-        let items = std::mem::take(&mut w.notes.items);
-        for (i, note) in items.iter().enumerate() {
-            let n = i + 1;
-            let mut inner = w.blocks(note);
-            let back = format!(
-                "<a href=\"#fnref{n}\" class=\"footnote-back\" role=\"doc-backlink\">↩︎</a>"
-            );
-            if let Some(pos) = inner.rfind("</p>") {
-                inner.insert_str(pos, &back);
-            } else {
-                inner.push_str(&back);
-            }
-            body.push_str(&format!("<li id=\"fn{n}\">{inner}</li>\n"));
-        }
-        body.push_str("</ol>\n</section>\n");
-    }
+    let body = w.body(&doc.blocks);
     if !opts.standalone {
         return body;
     }
+
     let title = doc
         .meta
         .title
@@ -89,6 +83,7 @@ pub fn write(doc: &Doc, opts: &Options) -> String {
 
 struct W {
     notes: Notes,
+    xhtml: bool,
 }
 
 fn align_attr(a: Align) -> &'static str {
@@ -101,6 +96,29 @@ fn align_attr(a: Align) -> &'static str {
 }
 
 impl W {
+    fn body(&mut self, blocks: &[Block]) -> String {
+        let mut body = self.blocks(blocks);
+        if !self.notes.items.is_empty() {
+            body.push_str("<section id=\"footnotes\" class=\"footnotes footnotes-end-of-document\" role=\"doc-endnotes\">\n<hr />\n<ol>\n");
+            let items = std::mem::take(&mut self.notes.items);
+            for (i, note) in items.iter().enumerate() {
+                let n = i + 1;
+                let mut inner = self.blocks(note);
+                let back = format!(
+                    "<a href=\"#fnref{n}\" class=\"footnote-back\" role=\"doc-backlink\">↩︎</a>"
+                );
+                if let Some(pos) = inner.rfind("</p>") {
+                    inner.insert_str(pos, &back);
+                } else {
+                    inner.push_str(&back);
+                }
+                body.push_str(&format!("<li id=\"fn{n}\">{inner}</li>\n"));
+            }
+            body.push_str("</ol>\n</section>\n");
+        }
+        body
+    }
+
     fn blocks(&mut self, blocks: &[Block]) -> String {
         let mut s = String::new();
         for b in blocks {
@@ -246,7 +264,7 @@ impl W {
             }
             Block::Rule => s.push_str("<hr />\n"),
             Block::Raw { format, text } => {
-                if format == "html" {
+                if format == "html" && !self.xhtml {
                     s.push_str(text);
                     if !text.ends_with('\n') {
                         s.push('\n');
@@ -319,6 +337,9 @@ impl W {
                 title_attr(title),
                 esc(&stringify(alt))
             )),
+            Inline::Math { display, tex } if self.xhtml => {
+                s.push_str(&crate::mathtree::tex_to_mathml(tex, *display));
+            }
             Inline::Math { display, tex } => {
                 if *display {
                     s.push_str(&format!(
@@ -339,7 +360,7 @@ impl W {
                 ));
             }
             Inline::Raw { format, text } => {
-                if format == "html" {
+                if format == "html" && !self.xhtml {
                     s.push_str(text);
                 }
             }

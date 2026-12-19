@@ -11,6 +11,7 @@ pub mod read;
 pub mod write;
 
 pub mod math;
+pub mod mathtree;
 mod util;
 
 /// A whole document.
@@ -188,6 +189,9 @@ pub enum Writer {
     DocBook,
     Rtf,
     Typst,
+    Docx,
+    Odt,
+    Epub,
 }
 
 impl Writer {
@@ -207,6 +211,9 @@ impl Writer {
             "docbook" => Writer::DocBook,
             "rtf" => Writer::Rtf,
             "typst" => Writer::Typst,
+            "docx" => Writer::Docx,
+            "epub" | "epub3" => Writer::Epub,
+            "odt" => Writer::Odt,
             _ => return None,
         })
     }
@@ -249,8 +256,18 @@ pub fn read(input: &[u8], reader: Reader) -> Result<Doc, Error> {
     })
 }
 
-/// Render `doc` with `writer`.
-pub fn write(doc: &Doc, writer: Writer, opts: &Options) -> String {
+/// Render `doc` with `writer`: text formats as UTF-8, packages as ZIP bytes.
+pub fn write(doc: &Doc, writer: Writer, opts: &Options) -> Vec<u8> {
+    match writer {
+        Writer::Docx => write::docx::write(doc, opts),
+        Writer::Epub => write::epub::write(doc, opts),
+        Writer::Odt => write::odt::write(doc, opts),
+        _ => write_text(doc, writer, opts).into_bytes(),
+    }
+}
+
+/// Render `doc` with a text `writer`.
+pub fn write_text(doc: &Doc, writer: Writer, opts: &Options) -> String {
     let mut out = match writer {
         Writer::Html => write::html::write(doc, opts),
         Writer::Markdown => write::markdown::write(doc, write::markdown::Flavor::Pandoc, opts),
@@ -268,6 +285,7 @@ pub fn write(doc: &Doc, writer: Writer, opts: &Options) -> String {
         Writer::DocBook => write::docbook::write(doc, opts),
         Writer::Rtf => write::rtf::write(doc, opts),
         Writer::Typst => write::typst::write(doc, opts),
+        Writer::Docx | Writer::Odt | Writer::Epub => panic!("{writer:?} is a package, not text"),
     };
     if !out.ends_with('\n') {
         out.push('\n');
@@ -281,6 +299,6 @@ pub fn convert(
     reader: Reader,
     writer: Writer,
     opts: &Options,
-) -> Result<String, Error> {
+) -> Result<Vec<u8>, Error> {
     Ok(write(&read(input, reader)?, writer, opts))
 }

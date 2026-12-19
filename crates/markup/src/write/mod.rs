@@ -2,10 +2,14 @@
 
 pub mod asciidoc;
 pub mod docbook;
+pub mod docx;
+pub mod epub;
 pub mod html;
 pub mod latex;
 pub mod markdown;
+mod media;
 pub mod mediawiki;
+pub mod odt;
 pub mod org;
 pub mod plain;
 pub mod rst;

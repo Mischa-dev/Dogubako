@@ -11,7 +11,7 @@ pub fn tex_to_typst(tex: &str) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-enum T {
+pub(crate) enum T {
     Cmd(String),
     Open,
     Close,
@@ -23,7 +23,7 @@ enum T {
     Ch(char),
 }
 
-fn tokenize(s: &str) -> Vec<T> {
+pub(crate) fn tokenize(s: &str) -> Vec<T> {
     let mut v = vec![];
     let cs: Vec<char> = s.chars().collect();
     let mut i = 0;

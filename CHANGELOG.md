@@ -15,9 +15,15 @@ All notable changes to Dogubako are recorded here. The format follows
   Pandoc, and the browser no longer downloads the 56 MB Pandoc module for
   them. Converting this repository's documentation to each format and back
   through Pandoc keeps 99.8% or more of the words. Pandoc is still used for
-  DOCX, ODT and EPUB output and for the other input formats;
-  `DOGUBAKO_MARKUP_ENGINE=pandoc` restores Pandoc for everything for one
-  release.
+  the other input formats; `DOGUBAKO_MARKUP_ENGINE=pandoc` restores Pandoc
+  for everything for one release.
+
+- **Word (DOCX), OpenDocument (ODT) and EPUB output no longer need Pandoc.**
+  Dogubako writes these packages itself, with headings, lists, tables,
+  footnotes, links and embedded images. Formulas become real equations:
+  Office Math in Word, MathML in ODT (editable in LibreOffice Math) and EPUB.
+  EPUB files get one chapter per top-level heading and a table of contents,
+  and pass EPUBCheck 5.2 for every page of this repository's documentation.
 
 - **OCR PDF no longer needs Poppler.** Pages are rendered for Tesseract on
   Dogubako's own renderer; on a 3-page test the recognized text matches the
