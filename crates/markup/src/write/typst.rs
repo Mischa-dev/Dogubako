@@ -37,7 +37,7 @@ pub fn write(doc: &Doc, opts: &Options) -> String {
             head.push_str(&format!("#set text(lang: \"{l}\")\n"));
         }
     }
-    head.push_str("#set page(paper: \"a4\", margin: 2.5cm, numbering: \"1\")\n#set par(justify: true)\n#set heading(numbering: none)\n#show link: underline\n\n");
+    head.push_str("#set page(paper: \"a4\", margin: 2.5cm, numbering: \"1\")\n#set par(justify: true)\n#show table.cell: set par(justify: false)\n#set heading(numbering: none)\n#show link: underline\n\n");
     if let Some(t) = title {
         head.push_str(&format!(
             "#align(center, text(size: 17pt, weight: \"bold\")[{t}])\n\n"

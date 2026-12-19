@@ -38,7 +38,7 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 | [Fill PDF Form](#fill-pdf-form) | `pdf.form_fill` | — |
 | [Convert Office Documents](#convert-office-documents) | `pdf.convert_document` | LibreOffice |
 | [Convert Markup Documents](#convert-markup-documents) | `pdf.convert_markup` | — |
-| [Markdown to PDF](#markdown-to-pdf) | `pdf.markup_to_pdf` | Pandoc, LibreOffice |
+| [Markdown to PDF](#markdown-to-pdf) | `pdf.markup_to_pdf` | — |
 
 ## Merge PDFs
 
@@ -584,9 +584,9 @@ Also found by: pandoc, markdown, html, docx, epub, rst, latex, org, typst, conve
 
 ## Markdown to PDF
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>Pandoc</span><span>LibreOffice</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
 
-Turn Markdown, HTML, reStructuredText and other markup into PDF (Pandoc → DOCX → LibreOffice).
+Typeset Markdown, HTML and other markup into PDF.
 
 ```sh
 dogubako pdf markup-to-pdf [files…] [options]
@@ -594,7 +594,7 @@ dogubako pdf markup-to-pdf [files…] [options]
 
 Id `pdf.markup_to_pdf` · MCP `pdf_markup_to_pdf` · Output: files · Timeout 60 min
 
-Also found by: markdown to pdf, md to pdf, html to pdf, pandoc, libreoffice, convert
+Also found by: markdown to pdf, md to pdf, html to pdf, typst, pandoc, convert
 
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|

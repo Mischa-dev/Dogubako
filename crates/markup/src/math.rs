@@ -330,7 +330,8 @@ impl P<'_> {
                 }
                 s
             }
-            Some(_) => self.atom(),
+            // A lone token: scripts after it belong to the outer atom.
+            Some(_) => self.atom_with(false),
             None => String::new(),
         }
     }
@@ -361,6 +362,10 @@ impl P<'_> {
     }
 
     fn atom(&mut self) -> String {
+        self.atom_with(true)
+    }
+
+    fn atom_with(&mut self, scripts: bool) -> String {
         let Some(t) = self.peek().cloned() else {
             return String::new();
         };
@@ -398,6 +403,9 @@ impl P<'_> {
             },
             T::Cmd(name) => self.command(&name),
         };
+        if !scripts {
+            return base;
+        }
         // Scripts bind to the atom just read.
         let mut s = base;
         loop {
@@ -645,5 +653,7 @@ mod tests {
         assert_eq!(t(r"\text{if } x"), "\"if \" x");
         assert_eq!(t(r"\left( x \right)"), "(x)");
         assert_eq!(t(r"12"), "12");
+        assert_eq!(t(r"\int_0^\infty x"), "integral_(0)^(infinity) x");
+        assert_eq!(t(r"x_i^2"), "x_(i)^(2)");
     }
 }

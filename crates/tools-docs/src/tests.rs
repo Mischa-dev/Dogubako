@@ -1963,3 +1963,47 @@ async fn a_page_placed_twice_gets_its_own_form_fields() {
         assert!(st.status.success());
     }
 }
+
+/// Markdown to PDF runs on our converter and Typst, with no external engine;
+/// HTML blocks are typeset, inlined images embedded, and files never read.
+#[tokio::test]
+async fn markup_to_pdf_in_process() {
+    let h = harness();
+    let secret = h.write("secret.typ", b"TOPSECRETVALUE");
+    let dot = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC";
+    let md = format!(
+        "---\ntitle: Field Notes\n---\n\n<h2 align=\"center\">From HTML</h2>\n\n# Heading\n\nBody with $x^2$ and a note.[^1]\n\n| Tool | Id |\n|---|---|\n| Merge | `pdf.merge_and_more_words` |\n\n![dot]({dot})\n\n![secret]({})\n\n[^1]: The note.\n",
+        secret.display()
+    );
+    let out = h
+        .run("pdf.markup_to_pdf", json!({"text": md}))
+        .await
+        .unwrap();
+    let pdf = &out.artifacts[0].path;
+    let text = text_of(&h, pdf);
+    for want in [
+        "Field Notes",
+        "From HTML",
+        "Heading",
+        "Body with",
+        "The note",
+        "Merge",
+    ] {
+        assert!(text.contains(want), "{want} in {text}");
+    }
+    assert!(!text.contains("TOPSECRET"));
+    let doc = Document::load(pdf).unwrap();
+    let images = doc
+        .objects
+        .values()
+        .filter(|o| {
+            o.as_stream().is_ok_and(|s| {
+                s.dict
+                    .get(b"Subtype")
+                    .and_then(|v| v.as_name())
+                    .is_ok_and(|n| n == b"Image")
+            })
+        })
+        .count();
+    assert_eq!(images, 1, "the inlined image only");
+}

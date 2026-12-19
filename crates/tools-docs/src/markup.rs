@@ -1,7 +1,8 @@
 //! Markup conversion (Markdown, HTML, reStructuredText, LaTeX, …) on our own
-//! converter (`dogubako-markup`). Pandoc stays for the formats we do not read
-//! or write yet (DOCX, ODT, EPUB, and the wiki/LaTeX readers) and when
-//! `DOGUBAKO_MARKUP_ENGINE=pandoc` asks for it, for one release.
+//! converter (`dogubako-markup`), and Markdown to PDF through it and Typst
+//! (`dogubako-typeset`). Pandoc stays for the formats we do not read yet (the
+//! office, wiki and LaTeX readers) and when `DOGUBAKO_MARKUP_ENGINE=pandoc`
+//! asks for it, for one release.
 
 use crate::common::*;
 use dogubako_core::prelude::*;
@@ -275,4 +276,73 @@ fn convert_markup() -> Arc<dyn Tool> {
         o.warnings = warnings;
         Ok(o)
     })
+}
+
+/// Listed after the markup converter, as it always was.
+#[cfg(not(target_os = "wasi"))]
+pub fn pdf_tools() -> Vec<Arc<dyn Tool>> {
+    vec![markup_to_pdf()]
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn markup_to_pdf() -> Arc<dyn Tool> {
+    let spec = markup_spec(
+        "pdf.markup_to_pdf",
+        "Markdown to PDF",
+        "Typeset Markdown, HTML and other markup into PDF",
+    )
+    .keywords(&[
+        "markdown to pdf",
+        "md to pdf",
+        "html to pdf",
+        "typst",
+        "pandoc",
+        "convert",
+    ])
+    .optional_requires(&["pandoc", "libreoffice"])
+    .output(OutputKind::Files)
+    .progress()
+    .timeout(3600);
+    async_tool(spec, |ctx, p| async move {
+        let inputs = markup_inputs(&ctx, &p)?;
+        let mut arts = vec![];
+        let mut warnings = vec![];
+        for (i, (name, path, reader)) in inputs.iter().enumerate() {
+            ctx.check_cancelled()?;
+            progress_files(&ctx, i, inputs.len(), name);
+            let out = ctx.output_path(&with_extension(name, "pdf"));
+            let ours = dogubako_markup::Reader::named(reader).filter(|_| !pandoc_asked(&ctx));
+            if let Some(r) = ours {
+                let input = std::fs::read(path)?;
+                let pdf = ctx
+                    .blocking(move || typeset(&input, r))
+                    .await
+                    .map_err(|e| crate::pages::prefix_err(e, name))?;
+                std::fs::write(&out, pdf)?;
+            } else {
+                warnings
+                    .extend(crate::convert::pandoc_pdf(&ctx, i, name, path, reader, &out).await?);
+            }
+            arts.push(ctx.artifact(&out)?);
+        }
+        let mut o = ToolOutput::files(arts);
+        o.warnings = warnings;
+        Ok(o)
+    })
+}
+
+/// Our reader, the Typst writer and Typst itself, all in-process.
+#[cfg(not(target_os = "wasi"))]
+fn typeset(input: &[u8], reader: dogubako_markup::Reader) -> ToolResult<Vec<u8>> {
+    let mut doc =
+        dogubako_markup::read(input, reader).map_err(|e| ToolError::input(e.to_string()))?;
+    dogubako_markup::prepare_for_print(&mut doc);
+    let files = dogubako_markup::detach_images(&mut doc, "/img/");
+    let opts = dogubako_markup::Options {
+        standalone: true,
+        fallback_title: String::new(),
+    };
+    let source = dogubako_markup::write_text(&doc, dogubako_markup::Writer::Typst, &opts);
+    dogubako_typeset::pdf(&source, files)
+        .map_err(|e| ToolError::failed(format!("typesetting failed: {e}")))
 }

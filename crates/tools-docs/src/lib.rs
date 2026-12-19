@@ -58,6 +58,6 @@ pub fn tools() -> Vec<Arc<dyn Tool>> {
     v.extend(convert::tools());
     v.extend(markup::tools());
     #[cfg(not(target_os = "wasi"))]
-    v.extend(convert::markup_pdf_tools());
+    v.extend(markup::pdf_tools());
     v
 }

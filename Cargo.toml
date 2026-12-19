@@ -17,6 +17,7 @@ dogubako-tools-image = { path = "crates/tools-image" }
 dogubako-tools-media = { path = "crates/tools-media" }
 dogubako-pdf-text = { path = "crates/pdf-text" }
 dogubako-markup = { path = "crates/markup" }
+dogubako-typeset = { path = "crates/typeset" }
 dogubako-tools-docs = { path = "crates/tools-docs" }
 dogubako-tools-files = { path = "crates/tools-files" }
 dogubako-tools-text = { path = "crates/tools-text" }

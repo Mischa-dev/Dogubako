@@ -17667,15 +17667,15 @@
   {
    "id": "pdf.markup_to_pdf",
    "name": "Markdown to PDF",
-   "description": "Turn Markdown, HTML, reStructuredText and other markup into PDF (Pandoc → DOCX → LibreOffice)",
+   "description": "Typeset Markdown, HTML and other markup into PDF",
    "category": "pdf",
    "pack": "pdf",
    "keywords": [
     "markdown to pdf",
     "md to pdf",
     "html to pdf",
+    "typst",
     "pandoc",
-    "libreoffice",
     "convert"
    ],
    "params": [
@@ -17788,14 +17788,15 @@
     "macos",
     "windows"
    ],
-   "requires": [
+   "requires": [],
+   "optional_requires": [
     "pandoc",
     "libreoffice"
    ],
    "permissions": [],
    "timeout_secs": 3600,
    "reports_progress": true,
-   "execution": "external",
+   "execution": "native",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"

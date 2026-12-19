@@ -41,6 +41,8 @@ INPUTS = ROOT / "packaging" / "engines" / "source-inputs.json"
 # SourceForge drops older ExifTool releases; CPAN keeps every one, byte-identical.
 MIRRORS = {
     "https://downloads.sourceforge.net/project/exiftool/": ["https://cpan.metacpan.org/authors/id/E/EX/EXIFTOOL/"],
+    # ftpmirror.gnu.org redirects to a random mirror, some with broken TLS chains.
+    "https://ftpmirror.gnu.org/": ["https://ftp.gnu.org/gnu/", "https://mirrors.kernel.org/gnu/"],
 }
 
 

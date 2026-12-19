@@ -18,6 +18,18 @@ All notable changes to Dogubako are recorded here. The format follows
   the other input formats; `DOGUBAKO_MARKUP_ENGINE=pandoc` restores Pandoc
   for everything for one release.
 
+- **Markdown to PDF no longer needs Pandoc or LibreOffice.** Documents are
+  typeset in-process with Typst and its bundled fonts (Libertinus Serif, New
+  Computer Modern for formulas, DejaVu Sans Mono for code), in about 0.1 s per
+  document instead of a LibreOffice start-up. HTML blocks inside Markdown
+  (centered headings, logos) are typeset instead of dropped, long code in
+  table cells wraps inside its column, and scripts the bundled fonts lack
+  (CJK, Arabic, ...) use the system's fonts. Images inlined as data URLs are
+  embedded; the document still cannot read any other file. Pandoc with
+  LibreOffice is used only for input formats Dogubako does not read yet, or
+  with `DOGUBAKO_MARKUP_ENGINE=pandoc`. The browser edition gets this tool
+  later, as a separate download.
+
 - **Word (DOCX), OpenDocument (ODT) and EPUB output no longer need Pandoc.**
   Dogubako writes these packages itself, with headings, lists, tables,
   footnotes, links and embedded images. Formulas become real equations:
