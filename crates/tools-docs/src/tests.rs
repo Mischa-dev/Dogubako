@@ -2008,42 +2008,41 @@ async fn markup_to_pdf_in_process() {
     assert_eq!(images, 1, "the inlined image only");
 }
 
-/// Word documents are read in-process: to Markdown and typeset to PDF.
+/// Word, OpenDocument and EPUB files are read in-process: to Markdown and typeset to PDF.
 #[tokio::test]
-async fn docx_reads_in_process() {
+async fn office_documents_read_in_process() {
     if std::env::var("DOGUBAKO_MARKUP_ENGINE").is_ok() {
         return;
     }
     let h = harness();
-    let out = h
-        .run(
-            "pdf.convert_markup",
-            json!({"text": "# Notes\n\nSome *text*, $x^2$ and a [link](https://example.com).\n\n1. one\n2. two\n", "to": "docx"}),
-        )
-        .await
-        .unwrap();
-    let docx = h.path("notes.docx");
-    std::fs::copy(&out.artifacts[0].path, &docx).unwrap();
-    let md = h
-        .run(
-            "pdf.convert_markup",
-            json!({"input": [s(&docx)], "to": "markdown"}),
-        )
-        .await
-        .unwrap();
-    let text = std::fs::read_to_string(&md.artifacts[0].path).unwrap();
-    assert_eq!(
-        text,
-        "# Notes\n\nSome *text*, $x^{2}$ and a [link](https://example.com).\n\n1. one\n2. two\n"
-    );
-    #[cfg(not(target_os = "wasi"))]
-    {
-        let pdf = h
-            .run("pdf.markup_to_pdf", json!({"input": [s(&docx)]}))
+    let src =
+        "# Notes\n\nSome *text*, $x^{2}$ and a [link](https://example.com).\n\n1. one\n2. two\n";
+    for ext in ["docx", "odt", "epub"] {
+        let out = h
+            .run("pdf.convert_markup", json!({"text": src, "to": ext}))
             .await
             .unwrap();
-        let text = text_of(&h, &pdf.artifacts[0].path);
-        assert!(text.contains("Some text"), "{text}");
+        let file = h.path(&format!("notes.{ext}"));
+        std::fs::copy(&out.artifacts[0].path, &file).unwrap();
+        let md = h
+            .run(
+                "pdf.convert_markup",
+                json!({"input": [s(&file)], "to": "markdown"}),
+            )
+            .await
+            .unwrap();
+        let text = std::fs::read_to_string(&md.artifacts[0].path).unwrap();
+        // EPUB carries a title (the file name) that comes back as metadata.
+        assert!(text.ends_with(src), "{ext}: {text}");
+        #[cfg(not(target_os = "wasi"))]
+        {
+            let pdf = h
+                .run("pdf.markup_to_pdf", json!({"input": [s(&file)]}))
+                .await
+                .unwrap();
+            let text = text_of(&h, &pdf.artifacts[0].path);
+            assert!(text.contains("Some text"), "{ext}: {text}");
+        }
     }
 }
 

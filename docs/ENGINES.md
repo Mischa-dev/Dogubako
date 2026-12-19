@@ -102,11 +102,13 @@ release.
 `pdf.convert_markup` converts on Dogubako's own document model
 (`crates/markup`) whenever it can read the input and write the output:
 Markdown (Pandoc's, GitHub's, CommonMark), HTML, CSV, Jupyter notebooks and
-Word (DOCX, with Office Math read back as TeX by `read/omml.rs`) into HTML, Markdown, plain text, reStructuredText, LaTeX, Org, AsciiDoc,
+Word (DOCX, with Office Math read back as TeX by `read/omml.rs`) and
+OpenDocument text (ODT, formula objects read from MathML by `read/mathml.rs`)
+and EPUB (chapters in reading order through the HTML reader) into HTML, Markdown, plain text, reStructuredText, LaTeX, Org, AsciiDoc,
 MediaWiki, Textile, DocBook, RTF, Typst, DOCX, ODT and EPUB. TeX formulas
 become Office Math in DOCX and MathML in ODT and EPUB (`mathtree.rs`).
-Pandoc is used, and needed, only for the other readers (ODT, EPUB,
-reStructuredText, LaTeX, Org, Textile, MediaWiki, DocBook, RTF).
+Pandoc is used, and needed, only for the other readers (reStructuredText,
+LaTeX, Org, Textile, MediaWiki, DocBook, RTF).
 `pdf.markup_to_pdf` writes the same document as Typst and typesets it with
 the Typst compiler linked into Dogubako (`crates/typeset`): bundled fonts
 first, then the system's fonts for other scripts, and no access to files,
