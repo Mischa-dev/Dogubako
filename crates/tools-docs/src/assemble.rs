@@ -216,7 +216,11 @@ pub fn assemble(sources: &[&Source], picks: &[Pick], keep: Keep) -> ToolResult<D
         let id = if placed.insert(id) {
             id
         } else {
-            duplicate_page(&mut out, id)?
+            let (copy, fields) = duplicate_page(&mut out, id)?;
+            if keep == Keep::Pages || si == 0 {
+                forms.add_copies(&mut out, fields);
+            }
+            copy
         };
         kids.push(Object::Reference(id));
         if any_labels {
@@ -325,7 +329,10 @@ fn inherited_raw<'a>(doc: &'a Document, page: ObjectId, key: &[u8]) -> Option<&'
 /// Place a page a second time: a new page object sharing content and
 /// resources, with its own copies of the annotations (an annotation may
 /// appear on one page only).
-fn duplicate_page(out: &mut Document, id: ObjectId) -> ToolResult<ObjectId> {
+/// Copy a page that is placed more than once. Its widgets get copies of
+/// their fields (the whole chain up to the top-level field, as qpdf does),
+/// returned so they can join the form under new names.
+fn duplicate_page(out: &mut Document, id: ObjectId) -> ToolResult<(ObjectId, Vec<ObjectId>)> {
     let mut page = out.get_dictionary(id).ctx("copying a page")?.clone();
     let new_id = out.new_object_id();
     let annots: Vec<Object> = match page.get(b"Annots") {
@@ -337,6 +344,8 @@ fn duplicate_page(out: &mut Document, id: ObjectId) -> ToolResult<ObjectId> {
             .unwrap_or_default(),
         _ => vec![],
     };
+    let mut parents: HashMap<ObjectId, ObjectId> = HashMap::new();
+    let mut tops = vec![];
     if !annots.is_empty() {
         let mut copies = Vec::with_capacity(annots.len());
         for a in annots {
@@ -347,15 +356,77 @@ fn duplicate_page(out: &mut Document, id: ObjectId) -> ToolResult<ObjectId> {
                 continue;
             };
             d.set("P", Object::Reference(new_id));
-            // A copied widget is shown but does not join the original field.
-            d.remove(b"Parent");
             d.remove(b"Popup");
-            copies.push(Object::Reference(out.add_object(Object::Dictionary(d))));
+            let is_widget = d.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Widget");
+            let parent = d.get(b"Parent").and_then(Object::as_reference).ok();
+            let n = out.add_object(Object::Dictionary(Dictionary::new()));
+            match (is_widget, parent) {
+                (true, Some(p)) => {
+                    let np = copy_field_chain(out, p, &mut parents, &mut tops, 0);
+                    d.set("Parent", Object::Reference(np));
+                    add_kid(out, np, n);
+                }
+                (true, None) if d.has(b"T") => tops.push(n),
+                _ => {
+                    d.remove(b"Parent");
+                }
+            }
+            out.objects.insert(n, Object::Dictionary(d));
+            copies.push(Object::Reference(n));
         }
         page.set("Annots", Object::Array(copies));
     }
     out.objects.insert(new_id, Object::Dictionary(page));
-    Ok(new_id)
+    Ok((new_id, tops))
+}
+
+/// Copy a field and its ancestors (once each), with empty /Kids.
+fn copy_field_chain(
+    out: &mut Document,
+    field: ObjectId,
+    copies: &mut HashMap<ObjectId, ObjectId>,
+    tops: &mut Vec<ObjectId>,
+    depth: u32,
+) -> ObjectId {
+    if let Some(n) = copies.get(&field) {
+        return *n;
+    }
+    let mut d = out.get_dictionary(field).cloned().unwrap_or_default();
+    d.set("Kids", Object::Array(vec![]));
+    let n = out.add_object(Object::Dictionary(Dictionary::new()));
+    copies.insert(field, n);
+    match d.get(b"Parent").and_then(Object::as_reference) {
+        Ok(gp) if depth < 32 => {
+            let ngp = copy_field_chain(out, gp, copies, tops, depth + 1);
+            d.set("Parent", Object::Reference(ngp));
+            add_kid(out, ngp, n);
+        }
+        _ => {
+            d.remove(b"Parent");
+            tops.push(n);
+        }
+    }
+    out.objects.insert(n, Object::Dictionary(d));
+    n
+}
+
+/// A field name with "+k" appended, in the name's own encoding.
+fn with_suffix(t: &[u8], k: u32) -> Vec<u8> {
+    let suffix = format!("+{k}");
+    if t.starts_with(&[0xFE, 0xFF]) {
+        let wide: Vec<u8> = suffix.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        [t, wide.as_slice()].concat()
+    } else {
+        [t, suffix.as_bytes()].concat()
+    }
+}
+
+fn add_kid(out: &mut Document, parent: ObjectId, kid: ObjectId) {
+    if let Ok(Object::Dictionary(p)) = out.get_object_mut(parent) {
+        if let Ok(Object::Array(k)) = p.get_mut(b"Kids") {
+            k.push(Object::Reference(kid));
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -398,7 +469,7 @@ impl FormMerge {
                     let mut k = 1;
                     while self.names.contains(&name) {
                         k += 1;
-                        name = [t.as_slice(), format!("+{k}").as_bytes()].concat();
+                        name = with_suffix(&t, k);
                     }
                     if si > 0 && name != t {
                         d.set("T", Object::String(name.clone(), fmt));
@@ -415,6 +486,26 @@ impl FormMerge {
             if let Object::Dictionary(d) = c.copy(out, &Object::Dictionary(base)) {
                 self.base = Some(d);
             }
+        }
+    }
+
+    /// Fields copied along with a page placed twice: rename them apart
+    /// from the originals and add them to the form.
+    fn add_copies(&mut self, out: &mut Document, tops: Vec<ObjectId>) {
+        for n in tops {
+            if let Ok(Object::Dictionary(d)) = out.get_object_mut(n) {
+                if let Ok(Object::String(t, fmt)) = d.get(b"T").cloned() {
+                    let mut name = t.clone();
+                    let mut k = 1;
+                    while self.names.contains(&name) {
+                        k += 1;
+                        name = with_suffix(&t, k);
+                    }
+                    d.set("T", Object::String(name.clone(), fmt));
+                    self.names.insert(name);
+                }
+            }
+            self.fields.push(Object::Reference(n));
         }
     }
 
@@ -679,29 +770,10 @@ pub fn save(
     path: &Path,
     encryption: Option<&EncryptionState>,
 ) -> ToolResult<()> {
-    doc.compress();
-    if let Some(state) = encryption {
-        ensure_id(doc);
-        doc.encrypt(state).ctx("encrypting PDF")?;
-        complete_encrypt_dict(doc);
-    }
-    let mut buf = Vec::new();
-    doc.save_modern(&mut buf).ctx("writing PDF")?;
-    compress_xref_stream(&mut buf);
-    std::fs::write(path, buf)?;
+    let doc = std::mem::replace(doc, Document::with_version("1.7"));
+    let bytes = crate::writer::write_compact(doc, encryption)?;
+    std::fs::write(path, bytes)?;
     Ok(())
-}
-
-/// lopdf leaves out the key lengths of AES encryption dictionaries, which
-/// are optional but expected: qpdf 12 warns about each such file. Add them the
-/// way qpdf and Acrobat write them.
-fn complete_encrypt_dict(doc: &mut Document) {
-    let Ok(id) = doc.trailer.get(b"Encrypt").and_then(Object::as_reference) else {
-        return;
-    };
-    if let Ok(Object::Dictionary(enc)) = doc.get_object_mut(id) {
-        complete_encrypt(enc);
-    }
 }
 
 /// Add the key lengths lopdf leaves out of an AES encryption dictionary.
@@ -739,105 +811,6 @@ pub fn ensure_id(doc: &mut Document) {
     doc.trailer.set("ID", Object::Array(vec![s.clone(), s]));
 }
 
-/// lopdf writes its cross-reference stream uncompressed (7 bytes per object,
-/// half a megabyte for a big tagged PDF). Re-encode it with Flate and the PNG
-/// Up predictor, the way qpdf does. The stream is the last object, so only the
-/// file's tail changes; anything unexpected leaves the file as it is.
-fn compress_xref_stream(buf: &mut Vec<u8>) {
-    fn find_last(hay: &[u8], needle: &[u8]) -> Option<usize> {
-        hay.windows(needle.len()).rposition(|w| w == needle)
-    }
-    fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
-        hay.windows(needle.len()).position(|w| w == needle)
-    }
-    let tail_from = buf.len().saturating_sub(64);
-    let Some(sx) = find_last(&buf[tail_from..], b"startxref").map(|i| i + tail_from) else {
-        return;
-    };
-    let Some(off) = std::str::from_utf8(&buf[sx + 9..])
-        .ok()
-        .and_then(|t| t.split_whitespace().next())
-        .and_then(|n| n.parse::<usize>().ok())
-    else {
-        return;
-    };
-    if off >= sx {
-        return;
-    }
-    let obj = &buf[off..sx];
-    let (Some(d0), Some(st)) = (find(obj, b"<<"), find(obj, b">>stream")) else {
-        return;
-    };
-    let dict = String::from_utf8_lossy(&obj[d0 + 2..st]).to_string();
-    if !dict.contains("/Type/XRef") || dict.contains("/Filter") {
-        return;
-    }
-    let num = |key: &str| -> Option<usize> {
-        let i = dict.find(key)? + key.len();
-        dict[i..]
-            .split(|c: char| !c.is_ascii_digit())
-            .find(|t| !t.is_empty())?
-            .parse()
-            .ok()
-    };
-    let Some(len) = num("/Length") else { return };
-    let Some(w) = dict
-        .find("/W[")
-        .and_then(|i| dict[i + 3..].split(']').next())
-        .map(|ws| {
-            ws.split_whitespace()
-                .filter_map(|x| x.parse::<usize>().ok())
-                .sum::<usize>()
-        })
-    else {
-        return;
-    };
-    let mut data_at = st + b">>stream".len();
-    while matches!(obj.get(data_at), Some(b'\r' | b'\n')) {
-        data_at += 1;
-    }
-    let Some(rows) = obj.get(data_at..data_at + len) else {
-        return;
-    };
-    if w == 0 || rows.len() % w != 0 {
-        return;
-    }
-    let mut predicted = Vec::with_capacity(rows.len() + rows.len() / w);
-    let mut prev = vec![0u8; w];
-    for row in rows.chunks(w) {
-        predicted.push(2); // PNG "Up"
-        predicted.extend(row.iter().zip(&prev).map(|(a, b)| a.wrapping_sub(*b)));
-        prev.copy_from_slice(row);
-    }
-    use std::io::Write;
-    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
-    if z.write_all(&predicted).is_err() {
-        return;
-    }
-    let Ok(packed) = z.finish() else { return };
-    let head = String::from_utf8_lossy(&obj[..d0]).to_string();
-    let new_dict = dict.replacen(
-        &format!("/Length {len}"),
-        &format!(
-            "/Length {}/Filter/FlateDecode/DecodeParms<</Columns {w}/Predictor 12>>",
-            packed.len()
-        ),
-        1,
-    );
-    if new_dict == dict {
-        return;
-    }
-    let mut tail = Vec::with_capacity(packed.len() + 256);
-    tail.extend_from_slice(head.as_bytes());
-    tail.extend_from_slice(b"<<");
-    tail.extend_from_slice(new_dict.as_bytes());
-    tail.extend_from_slice(b">>stream\n");
-    tail.extend_from_slice(&packed);
-    tail.extend_from_slice(format!("\nendstream\nendobj\nstartxref\n{off}\n%%EOF\n").as_bytes());
-    buf.truncate(off);
-    buf.extend_from_slice(&tail);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -851,7 +824,7 @@ mod tests {
     }
 
     #[test]
-    fn xref_stream_is_compressed_and_still_parses() {
+    fn compact_writer_packs_objects_also_when_encrypted() {
         let mut doc = Document::with_version("1.7");
         let pages = doc.new_object_id();
         let mut kids = vec![];
@@ -877,8 +850,7 @@ mod tests {
         doc.trailer.set("Root", Object::Reference(root));
         let mut plain = Vec::new();
         doc.clone().save_modern(&mut plain).unwrap();
-        let mut packed = plain.clone();
-        compress_xref_stream(&mut packed);
+        let packed = crate::writer::write_compact(doc.clone(), None).unwrap();
         assert!(
             packed.len() < plain.len(),
             "{} !< {}",
@@ -887,7 +859,12 @@ mod tests {
         );
         let back = Document::load_mem(&packed).unwrap();
         assert_eq!(back.get_pages().len(), 50);
-        assert!(String::from_utf8_lossy(&packed).contains("/Predictor 12"));
+        // Encrypted files keep their object streams.
+        let state = crate::crypt::aes256("", "owner", &[]).unwrap();
+        let locked = crate::writer::write_compact(doc, Some(&state)).unwrap();
+        assert!(String::from_utf8_lossy(&locked).contains("/ObjStm"));
+        let back = Document::load_mem(&locked).unwrap();
+        assert_eq!(back.get_pages().len(), 50);
     }
 
     #[test]

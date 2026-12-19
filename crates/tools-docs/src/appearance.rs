@@ -430,7 +430,7 @@ fn num(o: &Object) -> Option<f64> {
 // Content tokens
 
 #[derive(Debug, PartialEq, Clone, Copy)]
-enum Tok {
+pub(crate) enum Tok {
     Space,
     Comment,
     Number,
@@ -440,7 +440,7 @@ enum Tok {
 }
 
 /// Split content into raw tokens, keeping every byte.
-fn tokenize(data: &[u8]) -> Vec<(Tok, &[u8])> {
+pub(crate) fn tokenize(data: &[u8]) -> Vec<(Tok, &[u8])> {
     let mut out = vec![];
     let mut i = 0;
     let is_ws = |c: u8| matches!(c, b' ' | b'\t' | b'\r' | b'\n' | b'\x0c' | b'\0');

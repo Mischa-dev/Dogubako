@@ -27,6 +27,18 @@ All notable changes to Dogubako are recorded here. The format follows
   password and still refuses a wrong one. `DOGUBAKO_PDF_ENGINE=qpdf` switches
   them back for one release.
 
+- **Compress PDF's lossless step runs on Dogubako's own code** instead of
+  qpdf, and no longer needs Ghostscript for the lossless preset. It drops page
+  resources the page never uses, recompresses streams at the highest level,
+  merges identical streams and packs objects into compressed streams. Files
+  come out smaller than with qpdf (the 756-page PDF specification: 7.5 MB
+  instead of 8.7 MB, in 2.0 s instead of 3.3 s). `DOGUBAKO_PDF_ENGINE=qpdf`
+  switches it back for one release. Image downsampling still uses Ghostscript.
+
+- **Smaller encrypted PDFs.** Files written with a password or with
+  restrictions (protect, and page tools on restricted files) now pack their
+  objects into compressed streams too.
+
 - **Flatten Forms & Annotations and Fill PDF Form run on Dogubako's own code**
   instead of qpdf, in the browser too. Field appearances are generated and
   annotations drawn into the page the same way as before (a filled IRS 1040
@@ -98,6 +110,13 @@ All notable changes to Dogubako are recorded here. The format follows
 - **Faster tool listing**: `dogubako tools list`, `dogubako deps` and the
   catalog probe the installed engines side by side instead of one after
   another (0.43 s → 0.19 s here). They run the same probes as before.
+
+### Fixed
+
+- A page placed twice (Reorder with a repeated page, Merge with repeated
+  ranges) gets its own copy of its form fields, named apart from the
+  originals (`name+2`), instead of fields that belonged to no form. Field
+  names stored as UTF-16 get the suffix in UTF-16 too.
 
 ## [0.1.0-alpha.3] - unreleased
 

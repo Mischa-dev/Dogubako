@@ -72,7 +72,7 @@
       "winget": "QPDF.QPDF",
       "url": "https://github.com/qpdf/qpdf/releases"
     },
-    "tools": 6
+    "tools": 5
   },
   {
     "id": "poppler",
@@ -102,7 +102,7 @@
       "winget": "ArtifexSoftware.GhostScript",
       "url": "https://ghostscript.com/releases/"
     },
-    "tools": 1
+    "tools": 0
   },
   {
     "id": "tesseract",

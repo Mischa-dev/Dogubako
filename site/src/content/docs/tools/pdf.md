@@ -23,7 +23,7 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 | [Flatten Forms & Annotations](#flatten-forms--annotations) | `pdf.flatten` | — |
 | [Protect PDF](#protect-pdf) | `pdf.protect` | — |
 | [Remove PDF Password](#remove-pdf-password) | `pdf.unlock` | — |
-| [Compress PDF](#compress-pdf) | `pdf.compress` | qpdf, Ghostscript |
+| [Compress PDF](#compress-pdf) | `pdf.compress` | — |
 | [Extract Text](#extract-text) | `pdf.extract_text` | qpdf, Poppler utilities |
 | [Extract Images](#extract-images) | `pdf.extract_images` | qpdf, Poppler utilities |
 | [PDF to Images](#pdf-to-images) | `pdf.to_images` | — |
@@ -257,9 +257,9 @@ Also found by: decrypt, unlock, password, unprotect, pdf
 
 ## Compress PDF
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span><span>Ghostscript</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
 
-Shrink PDFs by downsampling images (Ghostscript) and packing objects into compressed streams (qpdf); keeps the smallest result.
+Shrink PDFs by downsampling images (Ghostscript) and packing objects into compressed streams; keeps the smallest result.
 
 ```sh
 dogubako pdf compress <files…> [options]

@@ -7,11 +7,10 @@
 //! tells viewers where every page starts. Objects are written uncompressed
 //! (no object streams), each stream keeping its own filters.
 
+use crate::writer::{header_bytes, write_object, zlib, OBJECTS_PER_STREAM};
 use dogubako_core::prelude::*;
-use flate2::{write::ZlibEncoder, Compression};
-use lopdf::{Dictionary, Document, EncryptionState, Object, ObjectId, Stream, StringFormat};
+use lopdf::{Dictionary, Document, EncryptionState, Object, ObjectId, Stream};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::Write;
 
 /// Placement categories, in priority order (lower wins), as in qpdf.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -947,20 +946,6 @@ pub fn linearize(mut doc: Document, encryption: Option<&EncryptionState>) -> Too
     Ok(out)
 }
 
-/// Objects per object stream, as qpdf.
-const OBJECTS_PER_STREAM: usize = 100;
-
-fn zlib(data: &[u8]) -> ToolResult<Vec<u8>> {
-    let mut z = ZlibEncoder::new(Vec::with_capacity(data.len() / 2), Compression::default());
-    z.write_all(data)?;
-    Ok(z.finish()?)
-}
-
-/// The header's binary marker must be raw bytes, not UTF-8.
-fn header_bytes(s: &str) -> Vec<u8> {
-    s.chars().map(|c| c as u32 as u8).collect()
-}
-
 fn nbits(v: u64) -> u32 {
     64 - v.leading_zeros()
 }
@@ -992,80 +977,6 @@ impl BitWriter {
             self.bytes.push(self.cur);
             self.cur = 0;
             self.used = 0;
-        }
-    }
-}
-
-/// Serialize one PDF object.
-fn write_object(out: &mut Vec<u8>, o: &Object) {
-    match o {
-        Object::Null => out.extend_from_slice(b"null"),
-        Object::Boolean(b) => out.extend_from_slice(if *b { b"true" } else { b"false" }),
-        Object::Integer(i) => out.extend_from_slice(i.to_string().as_bytes()),
-        Object::Real(r) => {
-            let r = if r.is_finite() { *r } else { 0.0 };
-            out.extend_from_slice(format!("{r}").as_bytes());
-        }
-        Object::Name(n) => write_name(out, n),
-        Object::String(s, StringFormat::Hexadecimal) => {
-            out.push(b'<');
-            for b in s {
-                out.extend_from_slice(format!("{b:02X}").as_bytes());
-            }
-            out.push(b'>');
-        }
-        Object::String(s, StringFormat::Literal) => {
-            out.push(b'(');
-            for &b in s {
-                match b {
-                    b'(' | b')' | b'\\' => {
-                        out.push(b'\\');
-                        out.push(b);
-                    }
-                    b'\r' => out.extend_from_slice(b"\\r"),
-                    _ => out.push(b),
-                }
-            }
-            out.push(b')');
-        }
-        Object::Array(a) => {
-            out.push(b'[');
-            for (i, x) in a.iter().enumerate() {
-                if i > 0 {
-                    out.push(b' ');
-                }
-                write_object(out, x);
-            }
-            out.push(b']');
-        }
-        Object::Dictionary(d) => write_dict(out, d),
-        Object::Stream(s) => {
-            write_dict(out, &s.dict);
-            out.extend_from_slice(b"\nstream\n");
-            out.extend_from_slice(&s.content);
-            out.extend_from_slice(b"\nendstream");
-        }
-        Object::Reference((n, g)) => out.extend_from_slice(format!("{n} {g} R").as_bytes()),
-    }
-}
-
-fn write_dict(out: &mut Vec<u8>, d: &Dictionary) {
-    out.extend_from_slice(b"<<");
-    for (k, v) in d.iter() {
-        write_name(out, k);
-        out.push(b' ');
-        write_object(out, v);
-    }
-    out.extend_from_slice(b">>");
-}
-
-fn write_name(out: &mut Vec<u8>, n: &[u8]) {
-    out.push(b'/');
-    for &b in n {
-        if b" \t\n\r\x0C()<>[]{}/%#".contains(&b) || !(33..=126).contains(&b) {
-            out.extend_from_slice(format!("#{b:02X}").as_bytes());
-        } else {
-            out.push(b);
         }
     }
 }
