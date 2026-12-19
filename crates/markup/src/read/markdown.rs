@@ -74,8 +74,14 @@ pub fn read(text: &str, flavor: Flavor) -> Doc {
     let mut stack = vec![Frame::Root(vec![])];
     let mut notes: HashMap<String, Vec<Block>> = HashMap::new();
     let mut yaml = None;
+    // Starts past MAX_NESTING are dropped with their ends (their content
+    // joins the innermost kept frame), so the document stays shallow enough
+    // for every recursive pass and writer.
+    let mut skipped = 0usize;
     for ev in Parser::new_ext(text, options(flavor)) {
         match ev {
+            Event::Start(_) if stack.len() >= crate::MAX_NESTING => skipped += 1,
+            Event::End(_) if skipped > 0 => skipped -= 1,
             Event::Start(tag) => stack.push(match tag {
                 Tag::Paragraph => Frame::Para(vec![]),
                 Tag::Heading { level, id, .. } => Frame::Heading(

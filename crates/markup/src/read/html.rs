@@ -68,8 +68,47 @@ fn is_block(name: &str) -> bool {
         )
 }
 
+thread_local! {
+    static DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How deep the reader has recursed; past MAX_NESTING levels, elements are
+/// read as plain text, so the document stays shallow for every later pass.
+struct Depth;
+
+impl Depth {
+    fn enter() -> Option<Depth> {
+        DEPTH.with(|d| {
+            // Each element level passes through about two of these calls.
+            if d.get() >= 2 * crate::MAX_NESTING {
+                return None;
+            }
+            d.set(d.get() + 1);
+            Some(Depth)
+        })
+    }
+}
+
+impl Drop for Depth {
+    fn drop(&mut self) {
+        DEPTH.with(|d| d.set(d.get() - 1));
+    }
+}
+
+fn text_block(el: ElementRef) -> Vec<Block> {
+    let v = trim(normalize(vec![Inline::Text(el.text().collect())]));
+    if v.is_empty() {
+        vec![]
+    } else {
+        vec![Block::Plain(v)]
+    }
+}
+
 /// The blocks inside `el`. Loose inline content becomes `Plain` blocks.
 fn blocks_of(el: ElementRef) -> Vec<Block> {
+    let Some(_depth) = Depth::enter() else {
+        return text_block(el);
+    };
     let mut out = vec![];
     let mut loose: Vec<Inline> = vec![];
     let flush = |out: &mut Vec<Block>, loose: &mut Vec<Inline>| {
@@ -104,6 +143,10 @@ fn blocks_of(el: ElementRef) -> Vec<Block> {
 }
 
 fn block(el: ElementRef, out: &mut Vec<Block>) {
+    let Some(_depth) = Depth::enter() else {
+        out.extend(text_block(el));
+        return;
+    };
     let name = el.value().name();
     match name {
         "p" => {
@@ -289,6 +332,9 @@ fn table(el: ElementRef) -> Table {
 }
 
 fn inlines_of(el: ElementRef) -> Vec<Inline> {
+    let Some(_depth) = Depth::enter() else {
+        return vec![Inline::Text(el.text().collect())];
+    };
     let mut v = vec![];
     for child in el.children() {
         match child.value() {
@@ -305,6 +351,9 @@ fn inlines_of(el: ElementRef) -> Vec<Inline> {
 }
 
 fn inline(el: ElementRef) -> Vec<Inline> {
+    let Some(_depth) = Depth::enter() else {
+        return vec![Inline::Text(el.text().collect())];
+    };
     let name = el.value().name();
     if SKIP.contains(&name) {
         return vec![];

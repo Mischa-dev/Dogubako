@@ -155,6 +155,8 @@ pub enum Reader {
     Html,
     Csv,
     Ipynb,
+    /// Word documents.
+    Docx,
 }
 
 impl Reader {
@@ -167,6 +169,7 @@ impl Reader {
             "html" => Reader::Html,
             "csv" => Reader::Csv,
             "ipynb" => Reader::Ipynb,
+            "docx" => Reader::Docx,
             _ => return None,
         })
     }
@@ -243,6 +246,11 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// How deeply readers nest blocks and inlines. Deeper input is flattened, so
+/// hostile documents cannot exhaust the stack in the recursive passes and
+/// writers (tool workers run on 2 MiB stacks).
+pub(crate) const MAX_NESTING: usize = 64;
+
 /// Parse `input` with `reader`.
 pub fn read(input: &[u8], reader: Reader) -> Result<Doc, Error> {
     let text = || String::from_utf8_lossy(input).into_owned();
@@ -253,6 +261,7 @@ pub fn read(input: &[u8], reader: Reader) -> Result<Doc, Error> {
         Reader::Html => read::html::read(&text()),
         Reader::Csv => read::csv::read(input)?,
         Reader::Ipynb => read::ipynb::read(input)?,
+        Reader::Docx => read::docx::read(input)?,
     })
 }
 
