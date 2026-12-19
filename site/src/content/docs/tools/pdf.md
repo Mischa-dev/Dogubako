@@ -21,8 +21,8 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 | [Repair PDF](#repair-pdf) | `pdf.repair` | qpdf |
 | [Optimize for Web](#optimize-for-web) | `pdf.linearize` | qpdf |
 | [Flatten Forms & Annotations](#flatten-forms--annotations) | `pdf.flatten` | qpdf |
-| [Protect PDF](#protect-pdf) | `pdf.protect` | qpdf |
-| [Remove PDF Password](#remove-pdf-password) | `pdf.unlock` | qpdf |
+| [Protect PDF](#protect-pdf) | `pdf.protect` | — |
+| [Remove PDF Password](#remove-pdf-password) | `pdf.unlock` | — |
 | [Compress PDF](#compress-pdf) | `pdf.compress` | qpdf, Ghostscript |
 | [Extract Text](#extract-text) | `pdf.extract_text` | qpdf, Poppler utilities |
 | [Extract Images](#extract-images) | `pdf.extract_images` | qpdf, Poppler utilities |
@@ -217,7 +217,7 @@ Also found by: flatten, forms, annotations, comments, burn in, pdf
 
 ## Protect PDF
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
 
 Encrypt PDFs with AES-256: require a password to open and/or restrict printing, copying and editing.
 
@@ -238,7 +238,7 @@ Also found by: encrypt, password, lock, secure, permissions, aes, pdf
 
 ## Remove PDF Password
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>qpdf</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
 
 Remove password protection from a document you are authorized to open (the correct password is required).
 

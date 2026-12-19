@@ -1,12 +1,13 @@
 //! Structural PDF operations backed by qpdf.
 
 use crate::common::*;
+use crate::crypt::check_password;
 use crate::pages::prefix_err;
 use dogubako_core::prelude::*;
 use std::path::Path;
 
 pub fn tools() -> Vec<Arc<dyn Tool>> {
-    vec![repair(), linearize(), flatten(), protect(), unlock()]
+    vec![repair(), linearize(), flatten()]
 }
 
 fn pdf_name(f: &InputFile, suffix: &str) -> String {
@@ -141,103 +142,72 @@ fn flatten() -> Arc<dyn Tool> {
     })
 }
 
-const PERMS: &[(&str, &str)] = &[
-    ("print", "Print"),
-    ("modify", "Modify content"),
-    ("copy", "Copy text & images"),
-    ("annotate", "Add comments"),
-    ("forms", "Fill in forms"),
-    ("assemble", "Assemble (insert, rotate, delete pages)"),
-];
-
-fn check_password(param: &str, s: &str) -> ToolResult<()> {
-    if s.contains(['\n', '\r', '\0']) {
+/// The qpdf version of `pdf.protect`, kept for one release.
+pub(crate) async fn protect_qpdf(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
+    let user = p.text("user_password").to_string();
+    let owner = p.str("owner_password")?.to_string();
+    check_password("user_password", &user)?;
+    check_password("owner_password", &owner)?;
+    if owner == user {
         return Err(ToolError::invalid(
-            param,
-            "password must not contain line breaks",
+            "owner_password",
+            "must differ from the open password",
         ));
     }
-    Ok(())
-}
-
-fn protect() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("pdf.protect", "Protect PDF", Category::Pdf)
-        .describe("Encrypt PDFs with AES-256: require a password to open and/or restrict printing, copying and editing")
-        .keywords(&["encrypt", "password", "lock", "secure", "permissions", "aes", "pdf"])
-        .param(pdf_inputs())
-        .param(ParamSpec::secret("user_password").label("Open password").describe("Required to open the document (leave empty to allow opening without a password)"))
-        .param(ParamSpec::secret("owner_password").label("Permissions password").describe("Required to change permissions or remove the protection").required())
-        .param(ParamSpec::multi_choice("allow", PERMS).label("Allowed actions").default_value(json!(["print", "copy"])))
-        .requires(&["qpdf"])
-        .output(OutputKind::Files)
-        .progress()
-        .timeout(1800);
-    async_tool(spec, |ctx, p| async move {
-        let user = p.text("user_password").to_string();
-        let owner = p.str("owner_password")?.to_string();
-        check_password("user_password", &user)?;
-        check_password("owner_password", &owner)?;
-        if owner == user {
-            return Err(ToolError::invalid(
-                "owner_password",
-                "must differ from the open password",
-            ));
+    let allow = p.list("allow");
+    let yn = |k: &str| {
+        if allow.iter().any(|a| a == k) {
+            "y"
+        } else {
+            "n"
         }
-        let allow = p.list("allow");
-        let yn = |k: &str| {
-            if allow.iter().any(|a| a == k) {
-                "y"
-            } else {
-                "n"
-            }
-        };
-        let files = p.files("input");
-        let mut arts = vec![];
-        let mut warnings = vec![];
-        for (i, f) in files.iter().enumerate() {
-            ctx.check_cancelled()?;
-            progress_files(&ctx, i, files.len(), &f.name);
-            let out = ctx.output_path(&pdf_name(f, "protected"));
-            // Options go through a private qpdf job-JSON file so passwords
-            // never appear in the process list (`--job-json-file` is part of
-            // qpdf's stable interface, unlike @argfile expansion which some
-            // builds lack).
-            let argfile = ctx.temp_path(&format!("encrypt-{i}.json"));
-            let job = serde_json::json!({
-                "inputFile": f.path.to_string_lossy(),
-                "outputFile": out.to_string_lossy(),
-                "warningExit0": "",
-                "encrypt": {
-                    "userPassword": user,
-                    "ownerPassword": owner,
-                    "256bit": {
-                        "print": if allow.iter().any(|a| a == "print") { "full" } else { "none" },
-                        "modifyOther": yn("modify"),
-                        "extract": yn("copy"),
-                        "annotate": yn("annotate"),
-                        "form": yn("forms"),
-                        "assemble": yn("assemble"),
-                    }
+    };
+    let files = p.files("input");
+    let mut arts = vec![];
+    let mut warnings = vec![];
+    for (i, f) in files.iter().enumerate() {
+        ctx.check_cancelled()?;
+        progress_files(ctx, i, files.len(), &f.name);
+        let out = ctx.output_path(&pdf_name(f, "protected"));
+        // Options go through a private qpdf job-JSON file so passwords
+        // never appear in the process list (`--job-json-file` is part of
+        // qpdf's stable interface, unlike @argfile expansion which some
+        // builds lack).
+        let argfile = ctx.temp_path(&format!("encrypt-{i}.json"));
+        let job = serde_json::json!({
+            "inputFile": f.path.to_string_lossy(),
+            "outputFile": out.to_string_lossy(),
+            "warningExit0": "",
+            "encrypt": {
+                "userPassword": user,
+                "ownerPassword": owner,
+                "256bit": {
+                    "print": if allow.iter().any(|a| a == "print") { "full" } else { "none" },
+                    "modifyOther": yn("modify"),
+                    "extract": yn("copy"),
+                    "annotate": yn("annotate"),
+                    "form": yn("forms"),
+                    "assemble": yn("assemble"),
                 }
-            });
-            write_private(&argfile, job.to_string().as_bytes())?;
-            let res = ctx
-                .command("qpdf")?
-                .arg(format!("--job-json-file={}", argfile.display()))
-                .run()
-                .await
-                .map_err(map_qpdf_err("input"));
-            let _ = std::fs::remove_file(&argfile);
-            let res = res.map_err(|e| prefix_err(e, &f.name))?;
-            warnings.extend(qpdf_warnings(&res));
-            arts.push(ctx.artifact(&out)?);
-        }
-        let mut o = ToolOutput::files(arts).with_data(
-            json!({"encryption": "AES-256", "open_password": !user.is_empty(), "allowed": allow}),
-        );
-        o.warnings = warnings;
-        Ok(o)
-    })
+            }
+        });
+        write_private(&argfile, job.to_string().as_bytes())?;
+        let res = ctx
+            .command("qpdf")?
+            .arg(format!("--job-json-file={}", argfile.display()))
+            .run()
+            .await
+            .map_err(map_qpdf_err("input"));
+        let _ = std::fs::remove_file(&argfile);
+        let res = res.map_err(|e| prefix_err(e, &f.name))?;
+        warnings.extend(qpdf_warnings(&res));
+        arts.push(ctx.artifact(&out)?);
+    }
+    let mut o = ToolOutput::files(arts).with_data(
+        json!({"encryption": "AES-256", "open_password": !user.is_empty(), "allowed": allow}),
+    );
+    o.warnings = warnings;
+    Ok(o)
 }
 
 fn write_private(path: &Path, bytes: &[u8]) -> ToolResult<()> {
@@ -254,52 +224,42 @@ fn write_private(path: &Path, bytes: &[u8]) -> ToolResult<()> {
     Ok(())
 }
 
-fn unlock() -> Arc<dyn Tool> {
-    let spec = ToolSpec::new("pdf.unlock", "Remove PDF Password", Category::Pdf)
-        .describe("Remove password protection from a document you are authorized to open (the correct password is required)")
-        .keywords(&["decrypt", "unlock", "password", "unprotect", "pdf"])
-        .param(pdf_inputs())
-        .param(ParamSpec::secret("password").label("Password").describe("The document's open or permissions password").required())
-        .requires(&["qpdf"])
-        .output(OutputKind::Files)
-        .progress()
-        .timeout(1800);
-    async_tool(spec, |ctx, p| async move {
-        let pw = p.str("password")?.to_string();
-        check_password("password", &pw)?;
-        let files = p.files("input");
-        let mut arts = vec![];
-        let mut warnings = vec![];
-        for (i, f) in files.iter().enumerate() {
-            ctx.check_cancelled()?;
-            progress_files(&ctx, i, files.len(), &f.name);
-            let out = ctx.output_path(&pdf_name(f, "unlocked"));
-            // The password goes through a private qpdf job-JSON file, never argv
-            // (`--job-json-file` is supported by every current qpdf build,
-            // unlike `--password-file`).
-            let job = serde_json::json!({
-                "inputFile": f.path.to_string_lossy(),
-                "outputFile": out.to_string_lossy(),
-                "password": pw,
-                "decrypt": "",
-                "warningExit0": "",
-            });
-            let pwfile = ctx.temp_path(&format!("decrypt-{i}.json"));
-            write_private(&pwfile, job.to_string().as_bytes())?;
-            let res = ctx
-                .command("qpdf")?
-                .arg(format!("--job-json-file={}", pwfile.display()))
-                .run()
-                .await;
-            let _ = std::fs::remove_file(&pwfile);
-            let res = res
-                .map_err(map_qpdf_err("password"))
-                .map_err(|e| prefix_err(e, &f.name))?;
-            warnings.extend(qpdf_warnings(&res));
-            arts.push(ctx.artifact(&out)?);
-        }
-        let mut o = ToolOutput::files(arts);
-        o.warnings = warnings;
-        Ok(o)
-    })
+/// The qpdf version of `pdf.unlock`, kept for one release.
+pub(crate) async fn unlock_qpdf(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
+    let pw = p.str("password")?.to_string();
+    check_password("password", &pw)?;
+    let files = p.files("input");
+    let mut arts = vec![];
+    let mut warnings = vec![];
+    for (i, f) in files.iter().enumerate() {
+        ctx.check_cancelled()?;
+        progress_files(ctx, i, files.len(), &f.name);
+        let out = ctx.output_path(&pdf_name(f, "unlocked"));
+        // The password goes through a private qpdf job-JSON file, never argv
+        // (`--job-json-file` is supported by every current qpdf build,
+        // unlike `--password-file`).
+        let job = serde_json::json!({
+            "inputFile": f.path.to_string_lossy(),
+            "outputFile": out.to_string_lossy(),
+            "password": pw,
+            "decrypt": "",
+            "warningExit0": "",
+        });
+        let pwfile = ctx.temp_path(&format!("decrypt-{i}.json"));
+        write_private(&pwfile, job.to_string().as_bytes())?;
+        let res = ctx
+            .command("qpdf")?
+            .arg(format!("--job-json-file={}", pwfile.display()))
+            .run()
+            .await;
+        let _ = std::fs::remove_file(&pwfile);
+        let res = res
+            .map_err(map_qpdf_err("password"))
+            .map_err(|e| prefix_err(e, &f.name))?;
+        warnings.extend(qpdf_warnings(&res));
+        arts.push(ctx.artifact(&out)?);
+    }
+    let mut o = ToolOutput::files(arts);
+    o.warnings = warnings;
+    Ok(o)
 }

@@ -99,11 +99,9 @@ pub fn progress_files(ctx: &ToolContext, i: usize, total: usize, name: &str) {
 /// Error message for encrypted input (callers may match on it).
 pub const ENCRYPTED: &str = "the PDF is encrypted; remove the protection with pdf.unlock first";
 
-/// Whether `e` is `load_pdf`'s refusal of an encrypted file.
-#[cfg(not(target_os = "wasi"))]
-pub fn is_encrypted_error(e: &ToolError) -> bool {
-    matches!(e, ToolError::InvalidInput { message, .. } if message.ends_with(ENCRYPTED))
-}
+/// Error message for a file that needs a password to open.
+pub const PASSWORD_PROTECTED: &str =
+    "the PDF is password protected; remove the password with pdf.unlock first";
 
 /// Load a PDF with lopdf, rejecting encrypted documents (so protection is
 /// never silently stripped) and bounding stream decompression.
@@ -118,6 +116,26 @@ pub fn load_pdf(path: &Path, param: &str) -> ToolResult<Document> {
         return Err(ToolError::invalid(param, ENCRYPTED));
     }
     Ok(doc)
+}
+
+/// Load a PDF that may be encrypted with an empty open password (permission
+/// restrictions only). Returns the encryption so the caller can apply it to
+/// what it writes; files that need a password are refused.
+pub fn load_pdf_keeping_encryption(
+    path: &Path,
+    param: &str,
+) -> ToolResult<(Document, Option<lopdf::EncryptionState>)> {
+    let opts = lopdf::LoadOptions {
+        max_decompressed_size: Some(512 * 1024 * 1024),
+        ..Default::default()
+    };
+    let doc = Document::load_with_options(path, opts)
+        .map_err(|e| ToolError::invalid(param, format!("cannot parse PDF: {e}")))?;
+    if doc.is_encrypted() {
+        return Err(ToolError::invalid(param, PASSWORD_PROTECTED));
+    }
+    let state = doc.encryption_state.clone();
+    Ok((doc, state))
 }
 
 pub fn save_pdf(doc: &mut Document, path: &Path) -> ToolResult<()> {

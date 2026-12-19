@@ -82,19 +82,6 @@ describe('local qpdf tools with the shipped WASM engine', () => {
     expect((await pages(flat.artifacts![0].blob))[0]['/Annots']).toBeUndefined();
   });
 
-  it('round-trips a password-protected PDF including owner and user permissions', async () => {
-    const output = await run('protect', { owner_password: 'owner', user_password: 'reader', allow: ['copy'] });
-    const file = new File([output.artifacts![0].blob], 'protected.pdf');
-    const report = await inspect.run(['--password=reader', '--json', '--json-key=encrypt', 'protected.pdf'], { files: { 'protected.pdf': file } });
-    const { encrypt } = JSON.parse(report.stdout);
-    expect(encrypt.encrypted).toBe(true);
-    expect(encrypt.parameters.bits).toBe(256);
-    expect(encrypt.capabilities.extract).toBe(true);
-    expect(encrypt.capabilities.printlow).toBe(false);
-    await expect(run('unlock', { input: [file], password: 'wrong' })).rejects.toMatchObject({ param: 'password' });
-    const unlocked = await run('unlock', { input: [file], password: 'reader' });
-    expect(await pages(unlocked.artifacts![0].blob)).toHaveLength(3);
-  });
 });
 
 const rustAsset = 'src/lib/browser/assets/dogubako.wasm';
@@ -110,8 +97,16 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
   // Page tools run in the Rust engine since it replaced qpdf for them.
   function runPages(id: string, params: Record<string, unknown>, other?: File) {
     const refs = (Array.isArray(params.input) ? params.input : null) ?? ['pdf'];
-    return textHandlers['pdf.' + id]({ ...params, input: id === 'rotate' || id === 'merge' ? refs : refs[0] },
+    return textHandlers['pdf.' + id]({ ...params, input: ['rotate', 'merge', 'protect', 'unlock'].includes(id) ? refs : refs[0] },
       { file: (ref: unknown) => (ref === 'other' && other) || input });
+  }
+  async function qpdfRun(args: string[], options: Parameters<Awaited<ReturnType<typeof createQpdf>>['run']>[1]) {
+    const qpdf = await createQpdf({ inline: true });
+    try {
+      return await qpdf.run(args, options);
+    } finally {
+      qpdf.terminate();
+    }
   }
   async function pagesOf(blob: Blob) {
     const qpdf = await createQpdf({ inline: true });
@@ -155,6 +150,19 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
     expect((await pagesOf(absolute.artifacts![0].blob))[1]['/Rotate']).toEqual(90);
   });
 
+  it('round-trips a password-protected PDF including owner and user permissions', async () => {
+    const output = await runPages('protect', { input: ['pdf'], owner_password: 'owner', user_password: 'reader', allow: ['copy'] });
+    const file = new File([output.artifacts![0].blob], 'protected.pdf');
+    const report = await qpdfRun(['--password=reader', '--json', '--json-key=encrypt', 'protected.pdf'], { files: { 'protected.pdf': file } });
+    const { encrypt } = JSON.parse(report.stdout);
+    expect(encrypt.encrypted).toBe(true);
+    expect(encrypt.parameters.bits).toBe(256);
+    expect(encrypt.capabilities.extract).toBe(true);
+    expect(encrypt.capabilities.printlow).toBe(false);
+    await expect(runPages('unlock', { input: ['other'], password: 'wrong' }, file)).rejects.toThrow(/incorrect/);
+    const unlocked = await runPages('unlock', { input: ['other'], password: 'reader' }, file);
+    expect(await pagesOf(unlocked.artifacts![0].blob)).toHaveLength(3);
+  });
   it('edits and completely removes metadata', async () => {
     const edited = await textHandlers['pdf.metadata_edit']({ input: ['pdf'], author: 'Café', title: 'Local' }, { file: () => input });
     expect(edited.data).toMatchObject({ metadata: { Author: 'Café', Title: 'Local' } });
