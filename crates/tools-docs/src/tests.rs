@@ -601,8 +601,34 @@ async fn from_images_and_extract_images() {
             .run("pdf.extract_images", json!({"input": s(&pdf)}))
             .await
             .unwrap();
-        assert!(out.artifacts.len() >= 2, "{:?}", out.artifacts);
-        assert!(out.artifacts.iter().any(|a| a.name.ends_with(".jpg")));
+        // Poppler writes the soft mask as its own file.
+        let poppler = std::env::var("DOGUBAKO_PDF_RENDERER").is_ok();
+        assert_eq!(
+            out.artifacts.len(),
+            2 + poppler as usize,
+            "{:?}",
+            out.artifacts
+        );
+        let jpeg = out
+            .artifacts
+            .iter()
+            .find(|a| a.name.ends_with(".jpg"))
+            .unwrap();
+        assert_eq!(
+            std::fs::read(&jpeg.path).unwrap(),
+            std::fs::read(&jpg).unwrap(),
+            "JPEG written as stored"
+        );
+        if !poppler {
+            // Our extractor merges the soft mask back in as alpha.
+            let png = out
+                .artifacts
+                .iter()
+                .find(|a| a.name.ends_with(".png"))
+                .unwrap();
+            let img = image::open(&png.path).unwrap();
+            assert!(img.color().has_alpha(), "{:?}", img.color());
+        }
     }
 }
 

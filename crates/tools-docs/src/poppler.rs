@@ -118,11 +118,14 @@ fn extract_images() -> Arc<dyn Tool> {
         .param(pdf_input())
         .params(page_params())
         .param(ParamSpec::integer("min_size").label("Minimum size (px)").describe("Skip images smaller than this in both dimensions").default_int(0).min(0.0).advanced())
-        .requires(&["poppler"])
+        .optional_requires(&["poppler"])
         .output(OutputKind::Files)
         .progress()
         .timeout(1800);
     async_tool(spec, |ctx, p| async move {
+        if crate::render::Renderer::current() == crate::render::Renderer::Builtin {
+            return extract_images_builtin(&ctx, &p);
+        }
         const MAX_IMAGES: usize = 2000;
         let f = p.file("input")?;
         let n = page_count(&ctx, &f.path).await?;
@@ -481,6 +484,63 @@ fn to_images_builtin(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
         Ok(())
     })?;
     Ok(ToolOutput::files(arts).with_data(json!({"images": total, "dpi": dpi, "format": fmt})))
+}
+
+/// `pdf.extract_images` on our own code (see `embedded.rs`).
+fn extract_images_builtin(ctx: &ToolContext, p: &Params) -> ToolResult<ToolOutput> {
+    const MAX_IMAGES: usize = 2000;
+    let f = p.file("input")?;
+    let doc = crate::render::Document::open(&f.path, &f.name)?;
+    let pdf = doc.load()?;
+    let n = pdf.pages().len() as u32;
+    let (first, last) = first_last(p, n)?;
+    let min = p.int_or("min_size", 0).max(0) as u32;
+    let stem = f.stem();
+    let (mut arts, mut rows, mut skipped) = (vec![], vec![], 0usize);
+    let span = (last - first + 1) as f32;
+    crate::embedded::extract(
+        &pdf,
+        first,
+        last,
+        |w, h| {
+            let small = min > 0 && w < min && h < min;
+            skipped += small as usize;
+            !small
+        },
+        |e| {
+            if arts.len() >= MAX_IMAGES {
+                return Err(ToolError::limit(format!(
+                    "more than {MAX_IMAGES} images; narrow the page range"
+                )));
+            }
+            ctx.progress((e.page - first) as f32 / span, format!("page {}", e.page));
+            rows.push(json!([
+                e.page.to_string(),
+                e.num.to_string(),
+                e.kind,
+                e.width.to_string(),
+                e.height.to_string(),
+                e.color,
+                e.encoding,
+                if e.interpolate { "yes" } else { "no" },
+                crate::embedded::short_size(e.stored),
+            ]));
+            let name = format!("{stem}-{:03}-{:03}.{}", e.page, e.num, e.extension);
+            arts.push(ctx.write_output(&name, &e.bytes)?);
+            Ok(())
+        },
+        &|| ctx.check_cancelled(),
+    )?;
+    let count = arts.len();
+    let mut o = ToolOutput::files(arts).with_data(json!({
+        "count": count,
+        "skipped_small": skipped,
+        "table": {"columns": ["Page", "Num", "Type", "Width", "Height", "Color", "Encoding", "Interp", "Size"], "rows": rows},
+    }));
+    if count == 0 {
+        o = o.warn("No embedded images found in the selected pages");
+    }
+    Ok(o)
 }
 
 fn compare_text() -> Arc<dyn Tool> {

@@ -100,7 +100,7 @@ async function runRust(
   const needsVad = ['speech.vad', 'speech.extract_segments', 'speech.split_by_speech'].includes(id);
   const usesMedia = id.startsWith('video.') || id.startsWith('audio.') || needsVad;
   // pdf.to_images renders inside the Rust engine (hayro); only these still call Poppler.
-  const usesPoppler = ['pdf.extract_text', 'pdf.compare_text', 'pdf.extract_images'].includes(id);
+  const usesPoppler = ['pdf.extract_text', 'pdf.compare_text'].includes(id);
   if (id === 'pdf.to_images') engineUsage.heavy = true;
   const imageJob = /^(image\.|design\.|dev\.(qr|barcode)_)/.test(id) && fileFields.length > 0;
   if (usesMedia || usesPoppler || extractingPdf || imageJob || id === 'image.ocr') engineUsage.heavy = true;

@@ -25,7 +25,7 @@ Merge, split, OCR, protect and convert documents. 27 tools. Run any of them from
 | [Remove PDF Password](#remove-pdf-password) | `pdf.unlock` | — |
 | [Compress PDF](#compress-pdf) | `pdf.compress` | — |
 | [Extract Text](#extract-text) | `pdf.extract_text` | Poppler utilities |
-| [Extract Images](#extract-images) | `pdf.extract_images` | Poppler utilities |
+| [Extract Images](#extract-images) | `pdf.extract_images` | — |
 | [PDF to Images](#pdf-to-images) | `pdf.to_images` | — |
 | [Compare PDF Text](#compare-pdf-text) | `pdf.compare_text` | Poppler utilities |
 | [PDF Info](#pdf-info) | `pdf.info` | — |
@@ -299,7 +299,7 @@ Also found by: text, pdftotext, copy, content, txt, pdf
 
 ## Extract Images
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>Poppler utilities</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
 
 Save the images embedded in a PDF in their original formats (JPEG, PNG, JPEG 2000, ...).
 

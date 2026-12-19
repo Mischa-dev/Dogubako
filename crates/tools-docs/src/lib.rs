@@ -12,6 +12,7 @@ mod compress;
 #[cfg(not(target_os = "wasi"))]
 mod convert;
 mod crypt;
+mod embedded;
 mod engine;
 mod forms;
 mod images;
