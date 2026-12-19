@@ -1163,3 +1163,297 @@ fn which(name: &str) -> Result<std::path::PathBuf, ()> {
         })
         .ok_or(())
 }
+
+/// Three pages in a nested page tree that inherit their box, rotation and
+/// fonts; an outline entry pointing at page 2, page labels i, ii, 5, and a
+/// text field on page 3.
+fn make_structured(path: &Path) {
+    let mut doc = Document::with_version("1.6");
+    let root = doc.new_object_id();
+    let node = doc.new_object_id();
+    let font = doc.add_object(
+        dictionary! {"Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica"},
+    );
+    let page = |doc: &mut Document, parent, i: u32, annots: Option<Vec<Object>>| {
+        let c = doc.add_object(Stream::new(
+            dictionary! {},
+            format!("BT /F1 24 Tf 40 300 Td (Page {i}) Tj ET").into_bytes(),
+        ));
+        let mut d = dictionary! {"Type" => "Page", "Parent" => parent, "Contents" => c};
+        if let Some(a) = annots {
+            d.set("Annots", a);
+        }
+        doc.add_object(d)
+    };
+    let p1 = page(&mut doc, node, 1, None);
+    let p2 = page(&mut doc, node, 2, None);
+    let field = doc.new_object_id();
+    let p3 = page(&mut doc, root, 3, Some(vec![field.into()]));
+    doc.objects.insert(
+        field,
+        Object::Dictionary(dictionary! {
+            "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "T" => Object::string_literal("name"),
+            "Rect" => vec![10.into(), 10.into(), 200.into(), 30.into()], "P" => p3,
+        }),
+    );
+    doc.objects.insert(
+        node,
+        Object::Dictionary(dictionary! {"Type" => "Pages", "Parent" => root, "Kids" => vec![p1.into(), p2.into()], "Count" => 2}),
+    );
+    doc.objects.insert(
+        root,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages", "Kids" => vec![node.into(), p3.into()], "Count" => 3,
+            "MediaBox" => vec![0.into(), 0.into(), 300.into(), 400.into()], "Rotate" => 90,
+            "Resources" => dictionary! {"Font" => dictionary! {"F1" => font}},
+        }),
+    );
+    let outlines = doc.new_object_id();
+    let item = doc.add_object(dictionary! {
+        "Title" => Object::string_literal("Second"), "Parent" => outlines,
+        "Dest" => vec![p2.into(), "Fit".into()],
+    });
+    doc.objects.insert(
+        outlines,
+        Object::Dictionary(
+            dictionary! {"Type" => "Outlines", "First" => item, "Last" => item, "Count" => 1},
+        ),
+    );
+    let cat = doc.add_object(dictionary! {
+        "Type" => "Catalog", "Pages" => root, "Outlines" => outlines,
+        "PageLabels" => dictionary! {"Nums" => vec![0.into(), dictionary! {"S" => "r"}.into(), 2.into(), dictionary! {"S" => "D", "St" => 5}.into()]},
+        "AcroForm" => dictionary! {"Fields" => vec![field.into()]},
+    });
+    doc.trailer.set("Root", cat);
+    doc.save(path).unwrap();
+}
+
+/// `(style, start)` of each page-label range, by output page index.
+fn labels(doc: &Document) -> Vec<(usize, String, i64)> {
+    let Ok(tree) = doc.catalog().unwrap().get(b"PageLabels") else {
+        return vec![];
+    };
+    let tree = match tree {
+        Object::Reference(r) => doc.get_dictionary(*r).unwrap(),
+        o => o.as_dict().unwrap(),
+    };
+    let nums = tree.get(b"Nums").unwrap().as_array().unwrap();
+    nums.chunks(2)
+        .map(|c| {
+            let d = match &c[1] {
+                Object::Reference(r) => doc.get_dictionary(*r).unwrap(),
+                o => o.as_dict().unwrap(),
+            };
+            let style = d
+                .get(b"S")
+                .map(|s| String::from_utf8_lossy(s.as_name().unwrap()).to_string())
+                .unwrap_or_default();
+            let st = d.get(b"St").ok().and_then(|s| s.as_i64().ok()).unwrap_or(1);
+            (c[0].as_i64().unwrap() as usize, style, st)
+        })
+        .collect()
+}
+
+fn field_names(doc: &Document) -> Vec<String> {
+    let Ok(acro) = doc.catalog().unwrap().get(b"AcroForm") else {
+        return vec![];
+    };
+    let acro = match acro {
+        Object::Reference(r) => doc.get_dictionary(*r).unwrap(),
+        o => o.as_dict().unwrap(),
+    };
+    acro.get(b"Fields")
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            let d = doc.get_dictionary(f.as_reference().unwrap()).unwrap();
+            String::from_utf8_lossy(d.get(b"T").unwrap().as_str().unwrap()).to_string()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn page_tools_keep_document_structure() {
+    // The default engine is ours; qpdf is used only when asked for.
+    if std::env::var("DOGUBAKO_PDF_ENGINE").is_ok() {
+        return;
+    }
+    let h = harness();
+    let a = h.path("structured.pdf");
+    make_structured(&a);
+
+    // Extract 3,1: inherited attributes are made explicit, labels follow
+    // the pages, the outline entry for the dropped page 2 loses its target.
+    let out = h
+        .run("pdf.extract_pages", json!({"input": s(&a), "pages": "3,1"}))
+        .await
+        .unwrap();
+    let doc = Document::load(&out.artifacts[0].path).unwrap();
+    let ids: Vec<_> = doc.get_pages().into_values().collect();
+    assert_eq!(ids.len(), 2);
+    for id in &ids {
+        let p = doc.get_dictionary(*id).unwrap();
+        assert_eq!(p.get(b"Rotate").unwrap().as_i64().unwrap(), 90);
+        let mb: Vec<i64> = p
+            .get(b"MediaBox")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o.as_i64().unwrap())
+            .collect();
+        assert_eq!(mb, [0, 0, 300, 400]);
+        assert!(p.get(b"Resources").is_ok());
+    }
+    let content = |id| String::from_utf8_lossy(&doc.get_page_content(id)).to_string();
+    assert!(content(ids[0]).contains("Page 3"));
+    assert!(content(ids[1]).contains("Page 1"));
+    assert_eq!(labels(&doc), vec![(0, "D".into(), 5), (1, "r".into(), 1)]);
+    assert_eq!(field_names(&doc), ["name"]);
+    let outlines = doc
+        .catalog()
+        .unwrap()
+        .get(b"Outlines")
+        .unwrap()
+        .as_reference()
+        .unwrap();
+    let first = doc
+        .get_dictionary(outlines)
+        .unwrap()
+        .get(b"First")
+        .unwrap()
+        .as_reference()
+        .unwrap();
+    let dest = doc
+        .get_dictionary(first)
+        .unwrap()
+        .get(b"Dest")
+        .unwrap()
+        .as_array()
+        .unwrap();
+    assert!(matches!(dest[0], Object::Null), "{dest:?}");
+    // Nothing of page 2 survives.
+    let bytes = std::fs::read(&out.artifacts[0].path).unwrap();
+    let all = Document::load_mem(&bytes).unwrap();
+    assert!(!all.objects.values().any(|o| o.as_stream().is_ok_and(|s| {
+        s.decompressed_content()
+            .unwrap_or_else(|_| s.content.clone())
+            .windows(6)
+            .any(|w| w == b"Page 2")
+    })));
+
+    // Deleting page 3 drops the form with it.
+    let out = h
+        .run("pdf.delete_pages", json!({"input": s(&a), "pages": "3"}))
+        .await
+        .unwrap();
+    let doc = Document::load(&out.artifacts[0].path).unwrap();
+    assert_eq!(doc.get_pages().len(), 2);
+    assert!(field_names(&doc).is_empty());
+    assert_eq!(labels(&doc), vec![(0, "r".into(), 1)]);
+
+    // A repeated page becomes its own page object with its own widgets.
+    let out = h
+        .run("pdf.reorder", json!({"input": s(&a), "order": "3,3"}))
+        .await
+        .unwrap();
+    let doc = Document::load(&out.artifacts[0].path).unwrap();
+    let ids: Vec<_> = doc.get_pages().into_values().collect();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
+    let annot = |id| {
+        doc.get_dictionary(id)
+            .unwrap()
+            .get(b"Annots")
+            .unwrap()
+            .as_array()
+            .unwrap()[0]
+            .as_reference()
+            .unwrap()
+    };
+    assert_ne!(annot(ids[0]), annot(ids[1]));
+    assert_eq!(
+        doc.get_dictionary(annot(ids[1]))
+            .unwrap()
+            .get(b"P")
+            .unwrap()
+            .as_reference()
+            .unwrap(),
+        ids[1]
+    );
+
+    // Merging two copies keeps both forms, with distinct field names, and
+    // carries each file's page labels.
+    let out = h
+        .run(
+            "pdf.merge",
+            json!({"input": [s(&a), s(&a)], "ranges": "1-3\n3"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out.data["pages"], 4);
+    let doc = Document::load(&out.artifacts[0].path).unwrap();
+    assert_eq!(doc.get_pages().len(), 4);
+    assert_eq!(field_names(&doc), ["name", "name+2"]);
+    assert_eq!(
+        labels(&doc),
+        vec![(0, "r".into(), 1), (2, "D".into(), 5), (3, "D".into(), 5)]
+    );
+
+    // Split into fixed-size parts, named like before.
+    let out = h
+        .run("pdf.split", json!({"input": s(&a), "every": 2}))
+        .await
+        .unwrap();
+    let names: Vec<_> = out.artifacts.iter().map(|a| a.name.clone()).collect();
+    assert_eq!(names, ["structured-p1-2.pdf", "structured-p3-3.pdf"]);
+
+    // Rotation adds to the inherited angle.
+    let out = h
+        .run(
+            "pdf.rotate",
+            json!({"input": [s(&a)], "angle": "90", "pages": "2"}),
+        )
+        .await
+        .unwrap();
+    let doc = Document::load(&out.artifacts[0].path).unwrap();
+    let rot: Vec<i64> = doc
+        .get_pages()
+        .into_values()
+        .map(|id| {
+            crate::common::inherited(&doc, id, b"Rotate")
+                .unwrap()
+                .as_i64()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(rot, [90, 180, 90]);
+}
+
+#[tokio::test]
+async fn page_tools_open_encrypted_files_with_qpdf() {
+    let h = harness();
+    if which("qpdf").is_err() || std::env::var("DOGUBAKO_PDF_ENGINE").is_ok() {
+        return;
+    }
+    let a = h.path("a.pdf");
+    make_pdf(&a, 3, None);
+    let locked = h.path("locked.pdf");
+    let st = std::process::Command::new("qpdf")
+        .args(["--encrypt", "", "owner", "256", "--"])
+        .arg(&a)
+        .arg(&locked)
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let out = h
+        .run(
+            "pdf.extract_pages",
+            json!({"input": s(&locked), "pages": "2"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pages(&out.artifacts[0].path), 1);
+}

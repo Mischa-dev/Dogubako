@@ -4,6 +4,7 @@
 
 use dogubako_core::prelude::*;
 
+mod assemble;
 mod common;
 #[cfg(not(target_os = "wasi"))]
 mod compress;
@@ -14,6 +15,7 @@ mod images;
 mod meta;
 #[cfg(not(target_os = "wasi"))]
 mod ocr;
+mod pages;
 mod poppler;
 #[cfg(target_os = "wasi")]
 mod poppler_bridge;
@@ -29,6 +31,7 @@ mod tests;
 /// All tools provided by this crate.
 pub fn tools() -> Vec<Arc<dyn Tool>> {
     let mut v = Vec::new();
+    v.extend(pages::tools());
     #[cfg(not(target_os = "wasi"))]
     v.extend(structure::tools());
     #[cfg(not(target_os = "wasi"))]

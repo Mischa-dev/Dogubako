@@ -10,7 +10,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Video | 27 | 0 | 27 | 0 | 0 |
 | Audio | 20 | 0 | 20 | 0 | 0 |
 | Speech & Voice | 10 | 2 | 3 | 4 | 1 |
-| PDF & Documents | 27 | 6 | 21 | 0 | 0 |
+| PDF & Documents | 27 | 12 | 15 | 0 | 0 |
 | Files | 19 | 19 | 0 | 0 | 0 |
 | Text | 24 | 24 | 0 | 0 | 0 |
 | Developer | 31 | 31 | 0 | 0 | 0 |
@@ -128,12 +128,12 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 
 | Tool | Id | Engine | Requires | Platforms | Permissions |
 |---|---|---|---|---|---|
-| Merge PDFs | `pdf.merge` | external | qpdf | L M W | — |
-| Split PDF | `pdf.split` | external | qpdf | L M W | — |
-| Extract Pages | `pdf.extract_pages` | external | qpdf | L M W | — |
-| Reorder Pages | `pdf.reorder` | external | qpdf | L M W | — |
-| Rotate Pages | `pdf.rotate` | external | qpdf | L M W | — |
-| Delete Pages | `pdf.delete_pages` | external | qpdf | L M W | — |
+| Merge PDFs | `pdf.merge` | native | — | L M W | — |
+| Split PDF | `pdf.split` | native | — | L M W | — |
+| Extract Pages | `pdf.extract_pages` | native | — | L M W | — |
+| Reorder Pages | `pdf.reorder` | native | — | L M W | — |
+| Rotate Pages | `pdf.rotate` | native | — | L M W | — |
+| Delete Pages | `pdf.delete_pages` | native | — | L M W | — |
 | Repair PDF | `pdf.repair` | external | qpdf | L M W | — |
 | Optimize for Web | `pdf.linearize` | external | qpdf | L M W | — |
 | Flatten Forms & Annotations | `pdf.flatten` | external | qpdf | L M W | — |

@@ -56,34 +56,7 @@ describe('local qpdf tools with the shipped WASM engine', () => {
     }
   });
 
-  it('extracts, reorders and deletes the requested pages', async () => {
-    const extracted = await run('extract_pages', { pages: '2-z' });
-    expect((await pages(extracted.artifacts![0].blob)).map(p => p['/MediaBox'][2])).toEqual([101, 102]);
-    const reversed = await run('reorder', { order: '2,1,2', reverse: true });
-    expect((await pages(reversed.artifacts![0].blob)).map(p => p['/MediaBox'][2])).toEqual([101, 100, 101]);
-    const deleted = await run('delete_pages', { pages: '1,1,3' });
-    expect(deleted.data).toEqual({ deleted: 2, remaining: 1 });
-    await expect(run('delete_pages', { pages: '1-z' })).rejects.toMatchObject({ param: 'pages' });
-  });
-
-  it('merges selected pages and splits at intervals and at selected ranges', async () => {
-    const merged = await run('merge', { input: [input, input], ranges: '\n3-2', output_name: 'joined' });
-    expect(merged.artifacts![0].name).toBe('joined.pdf');
-    expect((await pages(merged.artifacts![0].blob)).map(p => p['/MediaBox'][2])).toEqual([100, 101, 102, 102, 101]);
-    const split = await run('split', { mode: 'every', every: 2 });
-    expect(split.artifacts?.map(a => a.name)).toEqual(['sample-p1-2.pdf', 'sample-p3-3.pdf']);
-    const custom = await run('split', { mode: 'ranges', ranges: '3-1:odd;2' });
-    expect(custom.data).toEqual({ pages: 3, parts: 2 });
-    expect(await pages(custom.artifacts![0].blob)).toHaveLength(2);
-    await expect(run('merge', { input: [input] })).rejects.toMatchObject({ param: 'input' });
-  });
-
-  it('rotates selected pages with relative and absolute rotation, and produces linearized files', async () => {
-    const rotated = await run('rotate', { pages: '2', angle: '270' });
-    expect((await pages(rotated.artifacts![0].blob)).map(p => p['/Rotate'] ?? 0)).toEqual([0, 270, 0]);
-    const file = new File([rotated.artifacts![0].blob], 'rotated.pdf');
-    const absolute = await run('rotate', { input: [file], pages: '2', angle: '90', absolute: true });
-    expect((await pages(absolute.artifacts![0].blob))[1]['/Rotate']).toEqual(90);
+  it('produces linearized files', async () => {
     const web = await run('linearize', {});
     expect(await web.artifacts![0].blob.slice(0, 512).text()).toContain('/Linearized');
   });
@@ -133,6 +106,54 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
     }));
   });
   afterAll(() => vi.unstubAllGlobals());
+
+  // Page tools run in the Rust engine since it replaced qpdf for them.
+  function runPages(id: string, params: Record<string, unknown>, other?: File) {
+    const refs = (Array.isArray(params.input) ? params.input : null) ?? ['pdf'];
+    return textHandlers['pdf.' + id]({ ...params, input: id === 'rotate' || id === 'merge' ? refs : refs[0] },
+      { file: (ref: unknown) => (ref === 'other' && other) || input });
+  }
+  async function pagesOf(blob: Blob) {
+    const qpdf = await createQpdf({ inline: true });
+    try {
+      const result = await qpdf.run(['--json', '--json-key=pages', '--json-key=qpdf', 'doc.pdf'], { files: { 'doc.pdf': blob } });
+      expect(result.exitCode).toBe(0);
+      const data = JSON.parse(result.stdout);
+      return (data.pages as { object: string }[]).map(page => data.qpdf[1]['obj:' + page.object].value);
+    } finally {
+      qpdf.terminate();
+    }
+  }
+
+  it('extracts, reorders and deletes the requested pages', async () => {
+    const extracted = await runPages('extract_pages', { pages: '2-z' });
+    expect((await pagesOf(extracted.artifacts![0].blob)).map(p => p['/MediaBox'][2])).toEqual([101, 102]);
+    const reversed = await runPages('reorder', { order: '2,1,2', reverse: true });
+    expect((await pagesOf(reversed.artifacts![0].blob)).map(p => p['/MediaBox'][2])).toEqual([101, 100, 101]);
+    const deleted = await runPages('delete_pages', { pages: '1,1,3' });
+    expect(deleted.data).toEqual({ deleted: 2, remaining: 1 });
+    await expect(runPages('delete_pages', { pages: '1-z' })).rejects.toThrow(/delete every page/);
+  });
+
+  it('merges selected pages and splits at intervals and at selected ranges', async () => {
+    const merged = await runPages('merge', { input: ['a', 'b'], ranges: '\n3-2', output_name: 'joined' });
+    expect(merged.artifacts![0].name).toBe('joined.pdf');
+    expect((await pagesOf(merged.artifacts![0].blob)).map(p => p['/MediaBox'][2])).toEqual([100, 101, 102, 102, 101]);
+    const split = await runPages('split', { mode: 'every', every: 2 });
+    expect(split.artifacts?.map(a => a.name)).toEqual(['sample-p1-2.pdf', 'sample-p3-3.pdf']);
+    const custom = await runPages('split', { mode: 'ranges', ranges: '3-1:odd;2' });
+    expect(custom.data).toEqual({ pages: 3, parts: 2 });
+    expect(await pagesOf(custom.artifacts![0].blob)).toHaveLength(2);
+    await expect(runPages('merge', { input: ['a'] })).rejects.toThrow(/at least two/);
+  });
+
+  it('rotates selected pages with relative and absolute rotation', async () => {
+    const rotated = await runPages('rotate', { pages: '2', angle: '270' });
+    expect((await pagesOf(rotated.artifacts![0].blob)).map(p => p['/Rotate'] ?? 0)).toEqual([0, 270, 0]);
+    const file = new File([rotated.artifacts![0].blob], 'rotated.pdf');
+    const absolute = await runPages('rotate', { input: ['other'], pages: '2', angle: '90', absolute: true }, file);
+    expect((await pagesOf(absolute.artifacts![0].blob))[1]['/Rotate']).toEqual(90);
+  });
 
   it('edits and completely removes metadata', async () => {
     const edited = await textHandlers['pdf.metadata_edit']({ input: ['pdf'], author: 'Café', title: 'Local' }, { file: () => input });

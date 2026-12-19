@@ -8,6 +8,18 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Changed
 
+- **Merge, Split, Extract Pages, Reorder, Rotate and Delete Pages run on
+  Dogubako's own code** instead of qpdf, on the desktop, the server, the CLI
+  and in the browser (which no longer loads qpdf for them). Every page of a
+  990-page test set comes out the same as before. They are faster (reversing
+  the 756-page PDF specification: 1.4 s instead of 1.9 s) and the files are
+  smaller (7.3 MB instead of 21 MB for that reversal), because only what the
+  chosen pages use is copied and objects are packed into compressed streams.
+  Outlines, page labels, forms, tags and document info are kept as before;
+  merged copies of the same form keep separate fields. Encrypted files still
+  go to qpdf until Dogubako's own encryption support lands, and for one release
+  `DOGUBAKO_PDF_ENGINE=qpdf` switches all six tools back to qpdf.
+
 - **PDF to Images renders pages with Dogubako's own code** instead of
   Poppler, on the desktop, the server, the CLI and in the browser. It needs no
   engine, renders pages in parallel and is much faster: the 756-page PDF

@@ -1791,6 +1791,7 @@ name = "dogubako-tools-docs"
 version = "0.1.0-alpha.3"
 dependencies = [
  "dogubako-core",
+ "flate2",
  "hayro",
  "image",
  "lopdf",
