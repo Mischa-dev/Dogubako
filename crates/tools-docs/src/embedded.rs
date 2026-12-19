@@ -104,8 +104,8 @@ fn png_gray(data: &[u8], w: u32, h: u32) -> ToolResult<Vec<u8>> {
         image::codecs::png::CompressionType::Default,
         image::codecs::png::FilterType::Adaptive,
     )
-        .write_image(data, w, h, image::ExtendedColorType::L8)
-        .map_err(|e| ToolError::failed(format!("writing PNG: {e}")))?;
+    .write_image(data, w, h, image::ExtendedColorType::L8)
+    .map_err(|e| ToolError::failed(format!("writing PNG: {e}")))?;
     Ok(out)
 }
 
@@ -117,7 +117,9 @@ fn png_image(img: &ImageData, alpha: Option<&[u8]>) -> ToolResult<Vec<u8>> {
         (ImageData::Luma(d), None) => (d.data.clone(), image::ExtendedColorType::L8),
         (ImageData::Rgb(d), Some(a)) => (
             d.data
-                .chunks_exact(3)
+                .as_chunks::<3>()
+                .0
+                .iter()
                 .zip(a)
                 .flat_map(|(c, &a)| [c[0], c[1], c[2], a])
                 .collect(),
@@ -134,8 +136,8 @@ fn png_image(img: &ImageData, alpha: Option<&[u8]>) -> ToolResult<Vec<u8>> {
         image::codecs::png::CompressionType::Default,
         image::codecs::png::FilterType::Adaptive,
     )
-        .write_image(&buf, w, h, kind)
-        .map_err(|e| ToolError::failed(format!("writing PNG: {e}")))?;
+    .write_image(&buf, w, h, kind)
+    .map_err(|e| ToolError::failed(format!("writing PNG: {e}")))?;
     Ok(out)
 }
 
