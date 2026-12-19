@@ -962,9 +962,6 @@ async fn markup_conversion() {
         std::fs::read_to_string(&out.artifacts[0].path).unwrap(),
         "## Head\n\nA **b**\n"
     );
-    if which("pandoc").is_err() {
-        return;
-    }
     let out = h
         .run(
             "pdf.convert_markup",
@@ -1009,6 +1006,41 @@ async fn markup_conversion() {
     assert!(odt
         .windows(39)
         .any(|w| w == b"application/vnd.oasis.opendocument.text"));
+    // Packages too: images inlined as data URLs are embedded, formulas become
+    // equations, and the EPUB is one chapter per top-level heading.
+    let dot = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC";
+    let md = format!("![dot]({dot})\n\n$$\\frac{{1}}{{2}}$$\n\n# One\n\n# Two\n");
+    for (to, needles) in [
+        ("docx", &["word/media/image1.png", "<m:f>"][..]),
+        ("odt", &["Pictures/image1.png", "Object 1/content.xml"][..]),
+        (
+            "epub",
+            &["EPUB/media/file0.png", "EPUB/text/ch003.xhtml"][..],
+        ),
+    ] {
+        let out = h
+            .run("pdf.convert_markup", json!({"text": md, "to": to}))
+            .await
+            .unwrap();
+        let path = &out.artifacts[0].path;
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+        let mut all = String::new();
+        for i in 0..zip.len() {
+            let mut f = zip.by_index(i).unwrap();
+            let name = f.name().unwrap().to_string();
+            all.push_str(&name);
+            all.push('\n');
+            if name.ends_with(".xml") {
+                std::io::Read::read_to_string(&mut f, &mut all).unwrap();
+            }
+        }
+        for n in needles {
+            assert!(all.contains(n), "{to}: {n}");
+        }
+    }
+    if which("pandoc").is_err() {
+        return;
+    }
     // --sandbox: documents cannot pull in other files.
     let secret = h.write("secret.txt", b"TOPSECRETVALUE");
     let tex = format!("\\input{{{}}}\n", secret.display());

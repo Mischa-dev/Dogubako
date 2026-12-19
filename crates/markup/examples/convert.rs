@@ -9,7 +9,10 @@ fn main() {
         fallback_title: "doc".into(),
     };
     match dogubako_markup::convert(&input, r, w, &opts) {
-        Ok(s) => print!("{s}"),
+        Ok(s) => {
+            use std::io::Write;
+            std::io::stdout().write_all(&s).unwrap()
+        }
         Err(e) => {
             eprintln!("{e}");
             std::process::exit(1)

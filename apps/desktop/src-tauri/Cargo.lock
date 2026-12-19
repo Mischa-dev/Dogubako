@@ -1763,10 +1763,12 @@ dependencies = [
 name = "dogubako-markup"
 version = "0.1.0-alpha.3"
 dependencies = [
+ "base64 0.22.1",
  "csv",
  "pulldown-cmark",
  "scraper",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

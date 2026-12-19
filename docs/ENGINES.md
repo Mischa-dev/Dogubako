@@ -103,9 +103,10 @@ release.
 (`crates/markup`) whenever it can read the input and write the output:
 Markdown (Pandoc's, GitHub's, CommonMark), HTML, CSV and Jupyter notebooks
 into HTML, Markdown, plain text, reStructuredText, LaTeX, Org, AsciiDoc,
-MediaWiki, Textile, DocBook, RTF and Typst. Pandoc is used, and needed,
-only for DOCX, ODT and EPUB output and for the other readers (DOCX, ODT,
-EPUB, reStructuredText, LaTeX, Org, Textile, MediaWiki, DocBook, RTF).
+MediaWiki, Textile, DocBook, RTF, Typst, DOCX, ODT and EPUB. TeX formulas
+become Office Math in DOCX and MathML in ODT and EPUB (`mathtree.rs`).
+Pandoc is used, and needed, only for the other readers (DOCX, ODT, EPUB,
+reStructuredText, LaTeX, Org, Textile, MediaWiki, DocBook, RTF).
 `DOGUBAKO_MARKUP_ENGINE=pandoc` sends every conversion to Pandoc for one
 release. The browser edition loads its Pandoc module only for those cases.
 

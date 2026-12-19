@@ -77,13 +77,19 @@ describe.skipIf(!existsSync(rustAsset))('native document tools in the bundled WA
     }
   }
 
-  it('converts Markdown in the Rust engine without loading Pandoc', async () => {
+  it('converts Markdown to text and office formats in the Rust engine without loading Pandoc', async () => {
     const md = { file: () => new File(['# Hi\n\nSome *text* and $x^2$.'], 'notes.md') };
     const rst = await documentsHandlers['pdf.convert_markup']({ input: ['md'], to: 'rst', standalone: false }, md);
     expect(rst.artifacts![0].name).toBe('notes.rst');
     expect(await rst.artifacts![0].blob.text()).toBe('Hi\n==\n\nSome *text* and :math:`x^2`.\n');
     const html = await documentsHandlers['pdf.convert_markup']({ text: '# Hi', to: 'html' }, md);
     expect(html.text).toContain('<h1 id="hi">Hi</h1>');
+    for (const to of ['docx', 'odt', 'epub']) {
+      const out = await documentsHandlers['pdf.convert_markup']({ input: ['md'], to }, md);
+      expect(out.artifacts![0].name).toBe(`notes.${to}`);
+      const head = new Uint8Array(await out.artifacts![0].blob.slice(0, 2).arrayBuffer());
+      expect(String.fromCharCode(...head)).toBe('PK');
+    }
     // The fetch stub throws for anything but the Rust engine, so Pandoc was never loaded.
   });
 
