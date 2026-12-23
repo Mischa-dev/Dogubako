@@ -361,6 +361,143 @@
     };
   });
 
+  /* ------------------------------------------------ image.remove_background */
+  tile('cutout', () => {
+    const photo = $('#coPhoto'), bg = $('#coBg'), sweep = $('#coSweep'), subj = $('#coSubj'), fill = $('#coFill'), info = $('#coInfo');
+    const sw = Array.from($('#coSw').children);
+    // [time, swatch index, fill color, label]
+    const LOOKS = [[0, -1, null, 'plant.jpg'], [2300, 0, null, 'plant.png · transparent'], [3900, 1, '#f4efe6', 'plant.jpg · on #f4efe6'], [5200, 2, '#a9c3d3', 'plant.jpg · on #a9c3d3'], [6500, 0, null, 'plant.png · transparent']];
+    const PERIOD = 8000;
+    let W = 0, lastLook = -1;
+    return {
+      period: PERIOD, still: 3200,
+      measure() { W = photo.clientWidth; },
+      render(t) {
+        const back = prog(t, PERIOD - 800, PERIOD - 200, EASE.inOut);
+        const p = prog(t, 700, 2300, EASE.inOut);
+        // the background is cut away behind the sweep; at the end it fades back in whole
+        bg.style.clipPath = back > 0 ? 'none' : `inset(0 0 0 ${(p * 100).toFixed(2)}%)`;
+        bg.style.opacity = back > 0 ? back.toFixed(3) : '';
+        sweep.style.transform = `translateX(${(p * W).toFixed(2)}px)`;
+        sweep.style.opacity = (prog(t, 600, 800) * (1 - prog(t, 2250, 2500))).toFixed(3);
+        const lift = prog(t, 2300, 2900, EASE.back) * (1 - back);
+        subj.style.transform = `translateY(${(-5 * lift).toFixed(2)}px) scale(${(1 + 0.035 * lift).toFixed(4)})`;
+        let k = 0;
+        LOOKS.forEach((l, i) => { if (t >= l[0]) k = i; });
+        if (back > 0) k = 0;
+        if (k !== lastLook) {
+          lastLook = k;
+          const l = LOOKS[k];
+          sw.forEach((s, i) => s.classList.toggle('on', i === l[1]));
+          if (l[2]) fill.style.background = l[2];
+          info.textContent = l[3];
+        }
+        // the fill color crossfades in and out between looks
+        const fo = Math.min(prog(t, 3900, 4300), 1 - prog(t, 6500, 6900));
+        fill.style.opacity = fo.toFixed(3);
+      },
+    };
+  });
+
+  /* ------------------------------------------------ pdf.ocr */
+  tile('ocr', () => {
+    const page = $('#ocPage'), scan = $('#ocScan'), q = $('#ocQ'), caret = $('#ocCaret'), n = $('#ocN');
+    const words = Array.from(page.querySelectorAll('.oc-l span')).map((el) => ({ el, y: 0, on: false }));
+    const total = words.find((w) => w.el.textContent === 'Total');
+    const QUERY = 'total', PERIOD = 8400, S0 = 500, S1 = 2800;
+    let H = 0, last = {};
+    const set = (k, v, fn) => { if (last[k] !== v) { last[k] = v; fn(v); } };
+    return {
+      period: PERIOD, still: 5600,
+      measure() {
+        H = page.offsetHeight;
+        words.forEach((w) => { w.y = w.el.parentElement.offsetTop + w.el.parentElement.offsetHeight / 2; });
+      },
+      render(t) {
+        const reset = t > PERIOD - 600;
+        const p = prog(t, S0, S1, EASE.inOut);
+        const sy = -26 + p * (H + 26);
+        scan.style.transform = `translateY(${sy.toFixed(2)}px)`;
+        scan.style.opacity = (prog(t, S0 - 100, S0 + 100) * (1 - prog(t, S1 - 100, S1 + 150))).toFixed(3);
+        words.forEach((w) => { const on = !reset && t >= S0 && sy + 22 >= w.y; if (on !== w.on) { w.on = on; w.el.classList.toggle('on', on); } });
+        set('done', !reset && t >= S1 + 300, (v) => page.classList.toggle('is-done', v));
+        const typed = reset ? 0 : Math.floor(clamp((t - 3500) / 130, 0, QUERY.length));
+        set('q', typed, (v) => { q.textContent = QUERY.slice(0, v); });
+        const blink = !reset && t > 3200 && t < 4800 && Math.floor(t / 420) % 2 === 0;
+        set('caret', blink, (v) => { caret.style.opacity = v ? '1' : '0'; });
+        const hit = !reset && t >= 4300;
+        set('hit', hit, (v) => { total.el.classList.toggle('hit', v); n.classList.toggle('hit', v); });
+        const label = reset || t < S1 + 300 ? (t >= S0 && !reset ? 'Reading…' : 'Not searchable') : hit ? '1 match · page 1' : 'Text layer added';
+        set('n', label, (v) => { n.textContent = v; });
+      },
+    };
+  });
+
+  /* ------------------------------------------------ files.duplicates */
+  tile('dupes', () => {
+    const field = $('#dpField'), st = $('#dpSt'), sum = $('#dpSum'), free = $('#dpFree');
+    // [picture, name, group]; same picture = same bytes, whatever the name
+    const FILES = [['dune', 'IMG_2041.jpg', 0], ['beach', 'IMG_2042.jpg', -1], ['harbor', 'harbor.jpg', 1], ['doc', 'notes.pdf', -1],
+      ['dune', 'IMG_2041 (1).jpg', 0], ['lake', 'lake.jpg', -1], ['harbor', 'harbor-edit.jpg', 1], ['dune', 'copy of IMG_2041.jpg', 0]];
+    const GROUPS = [{ c: '#e0533d', label: '×3 · 6.2 MB each' }, { c: '#2f5f8a', label: '×2 · 4.8 MB each' }];
+    const FREE = 17.2;
+    const files = FILES.map(([pic, name, g], i) => {
+      const el = document.createElement('div');
+      el.className = 'dp-f';
+      el.innerHTML = (pic === 'doc' ? '<span class="doc"><i></i><i></i><i></i><i style="width:70%"></i><i></i></span>' : `<svg viewBox="0 0 224 150" preserveAspectRatio="xMidYMid slice"><use href="#ph-${pic}"/></svg>`) + `<b>${name}</b>`;
+      if (g >= 0) el.style.setProperty('--dp-c', GROUPS[g].c);
+      field.appendChild(el);
+      return { el, name: el.querySelector('b'), g, i, k: g >= 0 ? FILES.slice(0, i).filter((f) => f[2] === g).length : 0, scan: false, mark: false };
+    });
+    const tags = GROUPS.map((g) => { const el = document.createElement('span'); el.className = 'dp-tag'; el.style.background = g.c; el.textContent = g.label; field.appendChild(el); return el; });
+    const PERIOD = 8600, SCAN0 = 300, SCAN_STEP = 290, MARK = SCAN0 + 8 * SCAN_STEP + 200;
+    let W = 0, H = 0, cw = 80, ch = 70, gap = 10, last = {};
+    const set = (k, v, fn) => { if (last[k] !== v) { last[k] = v; fn(v); } };
+    const grid = (f) => { const c = f.i % 4, r = Math.floor(f.i / 4); const x0 = (W - (4 * cw + 3 * gap)) / 2, y0 = (H - (2 * ch + gap)) / 2; return { x: x0 + c * (cw + gap), y: y0 + r * (ch + gap), r: 0 }; };
+    const pile = (f) => { const cx = W * (f.g === 0 ? 0.3 : 0.7), n = f.g === 0 ? 3 : 2; const off = f.k - (n - 1) / 2; return { x: cx - cw / 2 + off * 14, y: H * 0.42 - ch / 2 - Math.abs(off) * 3, r: off * 6 }; };
+    return {
+      period: PERIOD, still: 6200,
+      measure() {
+        W = field.clientWidth; H = field.clientHeight;
+        gap = Math.max(6, Math.min(12, W * 0.03));
+        cw = Math.min((W - 3 * gap) / 4, ((H - gap) / 2 - 18) * 224 / 150 + 8);
+        files.forEach((f) => { f.el.style.width = cw.toFixed(1) + 'px'; });
+        ch = (cw - 8) * 150 / 224 + 4 + 17; // thumb, padding, name line (fonts may not be in yet)
+      },
+      render(t) {
+        const back = prog(t, PERIOD - 1100, PERIOD - 300, EASE.inOut);
+        const gather = prog(t, MARK + 500, MARK + 1300, EASE.inOut) * (1 - back);
+        files.forEach((f) => {
+          const a = grid(f);
+          let x = a.x, y = a.y, r = 0, s = 1, o = 1;
+          if (f.g >= 0) {
+            const b = pile(f), u = prog(t, MARK + 500 + f.k * 90, MARK + 1300 + f.k * 90, EASE.inOut) * (1 - back);
+            x = lerp(a.x, b.x, u); y = lerp(a.y, b.y, u) - Math.sin(Math.PI * u) * 10; r = lerp(0, b.r, u);
+            f.name.style.opacity = u > 0 ? (1 - u).toFixed(3) : ''; // piled names would print over each other
+          } else { o = 1 - gather; s = 1 - 0.08 * gather; }
+          f.el.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${r.toFixed(2)}deg) scale(${s.toFixed(3)})`;
+          f.el.style.opacity = o === 1 ? '' : o.toFixed(3);
+          f.el.style.zIndex = f.g >= 0 ? String(10 + f.k) : '1';
+          const sc = t >= SCAN0 + f.i * SCAN_STEP && t < SCAN0 + (f.i + 1) * SCAN_STEP;
+          if (sc !== f.scan) { f.scan = sc; f.el.classList.toggle('scan', sc); }
+          const mk = f.g >= 0 && t >= MARK && back < 0.5;
+          if (mk !== f.mark) { f.mark = mk; f.el.classList.toggle('mark', mk); }
+        });
+        tags.forEach((el, g) => {
+          const o = prog(t, MARK + 1300 + g * 150, MARK + 1700 + g * 150) * (1 - prog(t, PERIOD - 1200, PERIOD - 900));
+          const cx = W * (g === 0 ? 0.3 : 0.7);
+          el.style.transform = `translate(${(cx - el.offsetWidth / 2).toFixed(2)}px, ${(H * 0.42 + ch / 2 + 14 + (1 - o) * 6).toFixed(2)}px)`;
+          el.style.opacity = o.toFixed(3);
+        });
+        const checked = clamp(Math.floor((t - SCAN0) / SCAN_STEP) + 1, 0, 8);
+        set('st', back > 0 || t < SCAN0 ? '8 files' : checked < 8 ? `${checked} of 8` : '2 groups', (v) => { st.textContent = v; });
+        set('sum', t >= MARK && back < 0.5 ? '3 extra copies' : 'Comparing sizes, then BLAKE3', (v) => { sum.textContent = v; });
+        const mb = FREE * prog(t, MARK + 1300, MARK + 2300, EASE.out) * (1 - back);
+        set('free', mb.toFixed(1), (v) => { free.textContent = (v === '0.0' ? '0' : v) + ' MB'; });
+      },
+    };
+  });
+
   /* ------------------------------------------------ one button pauses every tile on its finished frame */
   const btn = $('#tilesPlay');
   if (btn && tiles.length) {
