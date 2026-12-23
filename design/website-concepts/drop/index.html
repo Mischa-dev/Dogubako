@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dogubako, drop anything</title>
+<meta name="claude:search" content="A homepage redesign concept for Dogubako, a free and open-source app of 225 file tools. The hero is a black workbench where files fly in and the tools that fit them burst out around each file; you can drop your own file to see its tools. Below are twelve tool drawers, four ways to run a tool, privacy, self-hosting and the alpha download.">
+<style>
+@font-face { font-family: "Instrument Sans"; src: url("assets/instrument-sans-latin-wght-normal.woff2") format("woff2-variations"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "DM Mono"; src: url("assets/dm-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "DM Mono"; src: url("assets/dm-mono-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f7f6f3, #151412); --surface: light-dark(#fff, #1f1e1b); --sunken: light-dark(#efece6, #1a1917);
+  --ink: light-dark(#161616, #edeae4); --ink-2: light-dark(#4d4a45, #c9c5bd); --ink-3: light-dark(#76726b, #a29e96);
+  --line: light-dark(#e4e1da, #2e2c28); --red: #e0533d; --bench: #141311; --bench-2: #1e1c19; --paper: #fff;
+  --sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; --mono: "DM Mono", ui-monospace, Menlo, monospace;
+  --ease: cubic-bezier(.2,0,0,1); --out: cubic-bezier(.16,1,.3,1);
+}
+:root[data-theme=light] { color-scheme: light } :root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+html { scroll-padding-top: 72px }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--sans); overflow-x: clip; -webkit-font-smoothing: antialiased }
+a { color: inherit }
+h1, h2, h3, p { margin: 0 }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 max(24px, env(safe-area-inset-left)) }
+.mono { font-family: var(--mono) }
+.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 20px; border-radius: 999px; font-weight: 600; font-size: 15px; text-decoration: none; transition: transform .16s var(--ease), background .16s }
+.btn:active { transform: scale(.97) }
+.btn-ink { background: var(--ink); color: var(--bg) }
+.btn-line { box-shadow: inset 0 0 0 1.5px var(--line); }
+.btn-line:hover { box-shadow: inset 0 0 0 1.5px var(--ink-3) }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 3px }
+
+/* nav */
+.nav { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line) }
+.nav .wrap { display: flex; align-items: center; gap: 28px; height: 64px }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 17px; text-decoration: none; letter-spacing: -.01em }
+.logo svg { width: 26px; height: 26px }
+.nav nav { display: flex; gap: 22px; font-size: 15px; color: var(--ink-2) }
+.nav nav a { text-decoration: none } .nav nav a:hover { color: var(--ink) }
+.nav .btn { margin-left: auto; min-height: 40px; font-size: 14px }
+@media (max-width: 760px) { .nav nav { display: none } }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); min-height: min(820px, calc(100svh - 64px)) }
+.hero-copy { display: flex; flex-direction: column; justify-content: center; gap: 22px; padding: 56px clamp(24px, 4vw, 56px) 56px max(24px, calc((100vw - 1240px) / 2 + 24px)) }
+h1 { font-size: clamp(40px, 5.2vw, 72px); line-height: 1.02; letter-spacing: -.035em; font-weight: 650 }
+.lede { font-size: 18px; color: var(--ink-2); max-width: 34em }
+.ctas { display: flex; flex-wrap: wrap; gap: 10px }
+.facts { font-size: 14px; color: var(--ink-3); max-width: 36em }
+.bench { position: relative; background: var(--bench); color: #edeae4; overflow: hidden; isolation: isolate }
+.bench::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1.2px); background-size: 22px 22px; z-index: -1 }
+.bench-cap { position: absolute; left: 24px; right: 24px; bottom: 20px; display: flex; justify-content: space-between; gap: 16px; font: 13px/1.4 var(--mono); color: #a29e96 }
+.bench-cap b { color: #edeae4; font-weight: 500 }
+.bench.over { box-shadow: inset 0 0 0 3px var(--red) }
+.stage { position: absolute; inset: 0 0 56px }
+.card { position: absolute; left: 0; top: 0; width: 168px; border-radius: 14px; background: var(--paper); color: #161616; padding: 8px 8px 10px; box-shadow: 0 2px 4px rgba(0,0,0,.3), 0 30px 60px -20px rgba(0,0,0,.7); will-change: transform }
+.card .vis { aspect-ratio: 224 / 150; border-radius: 8px; overflow: hidden; background: #efece6; display: grid; place-items: center }
+.card .vis svg { width: 100%; height: 100% }
+.card .nm { margin-top: 8px; font: 500 12.5px/1.3 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.card .sz { font: 12px/1.3 var(--mono); color: #76726b; font-variant-numeric: tabular-nums }
+.card .ring { position: absolute; inset: -6px; border-radius: 18px; border: 2px solid var(--red); opacity: 0; clip-path: inset(0 100% 0 0) }
+.wave { display: flex; align-items: center; gap: 2px; height: 60%; width: 86% }
+.wave i { flex: 1; background: #2a2a28; border-radius: 1px }
+.page { width: 58%; height: 88%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); padding: 10px 9px; display: flex; flex-direction: column; gap: 5px }
+.page i { height: 2px; background: #d9d5cd } .page i:first-child { height: 4px; width: 60%; background: #2a2a28 }
+.chip { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px; padding: 0 14px; height: 38px; border-radius: 999px; background: var(--bench-2); color: #edeae4; box-shadow: inset 0 0 0 1px #3d3a35; font-size: 14px; font-weight: 550; white-space: nowrap; text-decoration: none; will-change: transform, opacity; opacity: 0 }
+.chip.pick { background: var(--red); box-shadow: none; color: #fff }
+.cur { position: absolute; left: 0; top: 0; width: 22px; height: 22px; z-index: 9; will-change: transform; filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)) }
+.shelf { position: absolute; left: 24px; top: 20px; display: flex; gap: 6px; flex-wrap: wrap; max-width: calc(100% - 48px) }
+.shelf span { font: 12px/1 var(--mono); padding: 7px 10px; border-radius: 999px; background: #262420; color: #c9c5bd; animation: pop .5s var(--out) both }
+.shelf span b { color: #5fcb8e; font-weight: 500 }
+@keyframes pop { from { transform: translateY(-8px); opacity: 0 } }
+.pick-own { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); cursor: pointer; }
+.pick-own u { text-decoration-color: var(--ink-3); text-underline-offset: 3px }
+#own { position: absolute; width: 1px; height: 1px; opacity: 0 }
+@media (max-width: 900px) {
+  .hero { grid-template-columns: minmax(0, 1fr) }
+  .hero-copy { padding: 40px 24px 32px }
+  .bench { min-height: 520px }
+}
+
+/* sections */
+section.band { padding: clamp(64px, 9vw, 120px) 0 }
+h2 { font-size: clamp(32px, 4vw, 52px); line-height: 1.05; letter-spacing: -.03em; font-weight: 650; max-width: 18em }
+.sub { margin-top: 14px; font-size: 18px; color: var(--ink-2); max-width: 40em }
+
+/* drawers */
+.drawers { margin-top: 44px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line) }
+.dw { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 22px 22px 20px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); text-decoration: none; overflow: hidden; min-height: 190px; background: var(--bg); transition: background .2s }
+.dw:hover { background: var(--surface) }
+.dw .n { font: 500 13px var(--mono); color: var(--ink-3) }
+.dw h3 { font-size: 21px; letter-spacing: -.02em; font-weight: 620 }
+.dw ul { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; color: var(--ink-2); display: grid; gap: 2px }
+.dw li { transform: translateY(8px); opacity: 0; transition: transform .5s var(--out), opacity .4s }
+.dw.in li { transform: none; opacity: 1 }
+.dw .handle { position: absolute; right: 18px; top: 24px; width: 34px; height: 8px; border-radius: 4px; background: var(--line); transition: background .2s, width .3s var(--out) }
+.dw:hover .handle { background: var(--red); width: 44px }
+@media (max-width: 900px) { .drawers { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@media (max-width: 480px) { .dw { padding: 18px 16px; min-height: 170px } .dw h3 { font-size: 18px } }
+
+/* ways */
+.ways { margin-top: 40px; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 24px; align-items: stretch }
+.ways-tabs { display: flex; flex-direction: column; gap: 6px }
+.ways-tabs button { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 2px; padding: 16px 18px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); transition: background .2s }
+.ways-tabs button b { font-size: 17px; font-weight: 600 }
+.ways-tabs button span { font-size: 14px; color: var(--ink-3) }
+.ways-tabs button[aria-selected=true] { background: var(--ink); color: var(--bg); box-shadow: none }
+.ways-tabs button[aria-selected=true] span { color: color-mix(in srgb, var(--bg) 70%, transparent) }
+.ways-tabs button:focus-visible { outline: 2px solid var(--red) }
+.term { position: relative; min-height: 340px; border-radius: 18px; background: var(--bench); color: #edeae4; padding: 26px 28px; font: 14px/1.7 var(--mono); overflow-x: auto; white-space: pre }
+.term .p { color: #e0533d } .term .c { color: #8c877e } .term .k { color: #c9c5bd } .term .s { color: #e8c48f }
+.term .car { display: inline-block; width: 8px; height: 17px; background: #edeae4; vertical-align: -3px; animation: blink 1s steps(1) infinite }
+@keyframes blink { 50% { opacity: 0 } }
+.form { font-family: var(--sans); white-space: normal; display: grid; gap: 16px; max-width: 460px }
+.form .row { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: 12px; font-size: 14.5px; color: #a29e96 }
+.form .val { color: #edeae4; background: #262420; border-radius: 9px; padding: 9px 12px; font-size: 14.5px }
+.form .bar { height: 6px; border-radius: 3px; background: #3d3a35; position: relative } .form .bar i { position: absolute; inset: 0 25% 0 0; background: #edeae4; border-radius: 3px }
+.form .run { justify-self: start; background: var(--red); color: #fff; border-radius: 999px; padding: 10px 22px; font-weight: 600 }
+@media (max-width: 800px) { .ways { grid-template-columns: minmax(0, 1fr) } .ways-tabs { flex-direction: row; overflow-x: auto } .ways-tabs button { flex: none } }
+
+/* privacy */
+.priv { background: var(--red); color: #fff }
+.priv h2 { max-width: 15em }
+.priv .sub { color: rgba(255,255,255,.88) }
+.route { margin-top: 48px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px }
+.rt { position: relative; border-radius: 20px; background: rgba(0,0,0,.14); padding: 24px; display: grid; gap: 14px; overflow: hidden }
+.rt h3 { font-size: 20px; font-weight: 620 }
+.rt p { color: rgba(255,255,255,.88); font-size: 15.5px }
+.track { position: relative; height: 64px; display: flex; align-items: center; justify-content: space-between }
+.track::before { content: ""; position: absolute; left: 40px; right: 40px; top: 50%; border-top: 2px dashed rgba(255,255,255,.45) }
+.node { position: relative; z-index: 1; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 16px; background: #fff; color: var(--red) }
+.node svg { width: 30px; height: 30px }
+.dot { position: absolute; top: 50%; left: 40px; width: 22px; height: 28px; margin-top: -14px; border-radius: 4px; background: #fff; box-shadow: 0 4px 10px rgba(0,0,0,.2); animation: travel 3.2s var(--ease) infinite }
+@keyframes travel { 0%, 10% { transform: translateX(0) } 55%, 100% { transform: translateX(var(--d)) } 0% { opacity: 0 } 8%, 80% { opacity: 1 } 100% { opacity: 0 } }
+.notes { margin-top: 28px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; font-size: 14.5px; color: rgba(255,255,255,.85) }
+@media (max-width: 760px) { .route, .notes { grid-template-columns: minmax(0, 1fr) } }
+
+/* teasers */
+.tz { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px }
+.tz a { display: grid; gap: 12px; padding: 28px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); text-decoration: none; transition: transform .3s var(--out) }
+.tz a:hover { transform: translateY(-3px) }
+.tz h3 { font-size: 24px; letter-spacing: -.02em; font-weight: 620 }
+.tz p { color: var(--ink-2) }
+.tz .go { font-weight: 600; color: var(--red) }
+.mini { font: 13px/1.7 var(--mono); background: var(--sunken); border-radius: 12px; padding: 14px 16px; color: var(--ink-2); overflow-x: auto; white-space: pre }
+.mini .ok { color: #1f7a45 } .mini .no { color: #b8382b }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .mini .ok { color: #5fcb8e } :root:not([data-theme=light]) .mini .no { color: #f2857a } }
+:root[data-theme=dark] .mini .ok { color: #5fcb8e } :root[data-theme=dark] .mini .no { color: #f2857a }
+@media (max-width: 760px) { .tz { grid-template-columns: minmax(0, 1fr) } }
+
+/* download */
+.dl { background: var(--bench); color: #edeae4; text-align: center }
+.dl .wrap { display: flex; flex-direction: column; align-items: center; gap: 18px }
+.dl h2 { max-width: none }
+.dl .sub { color: #c9c5bd; margin: 0 auto }
+.boxbig { width: 120px; height: 120px; perspective: 160px; position: relative; margin-bottom: 8px }
+.boxbig svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible }
+.boxbig .lid { transform-origin: 50% 46%; transition: transform 1s var(--out) }
+.dl.open .boxbig .lid { transform: translate3d(0, -16px, -22px) rotateX(36deg) }
+.plats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: min(820px, 100%); margin-top: 12px }
+.plats div { padding: 14px 16px; border-radius: 14px; background: #1e1c19; text-align: left; display: grid }
+.plats b { font-weight: 600 } .plats span { font-size: 13.5px; color: #a29e96 }
+.dl .btn-ink { background: #edeae4; color: #161616 }
+.dl .btn-line { box-shadow: inset 0 0 0 1.5px #3d3a35 }
+@media (max-width: 700px) { .plats { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+footer { padding: 48px 0 64px; font-size: 14px; color: var(--ink-3) }
+footer .wrap { display: grid; grid-template-columns: 2fr repeat(3, 1fr); gap: 24px }
+footer b { display: block; color: var(--ink); margin-bottom: 6px; font-weight: 600 }
+footer a { display: block; text-decoration: none; line-height: 1.9 } footer a:hover { color: var(--ink) }
+@media (max-width: 700px) { footer .wrap { grid-template-columns: 1fr 1fr } }
+@media (prefers-reduced-motion: reduce) { .dot { animation: none; opacity: 1; transform: translateX(var(--d)) } .dw li { transition: none } .term .car { animation: none } .shelf span { animation: none } }
+.nav .btn { white-space: nowrap }
+@media (max-width: 420px) { .nav .btn { padding: 0 14px; font-size: 13px } .logo { font-size: 16px } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="g-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b5079"/><stop offset=".55" stop-color="#b98a9c"/><stop offset=".78" stop-color="#e2b4a6"/></linearGradient>
+    <radialGradient id="g-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff1dc" stop-opacity=".95"/><stop offset="1" stop-color="#ffe3cc" stop-opacity="0"/></radialGradient>
+  </defs>
+  <symbol id="ph-dune" viewBox="0 0 224 150" preserveAspectRatio="xMidYMid slice">
+    <rect width="224" height="150" fill="url(#g-sky)"/><circle cx="98" cy="84" r="36" fill="url(#g-glow)"/><circle cx="98" cy="84" r="8.5" fill="#fff4e4"/>
+    <path d="M0 98 C30 92 52 84 78 88 S120 80 148 86 S196 92 224 88 V150 H0Z" fill="#c4898a"/><path d="M0 112 C40 104 70 108 104 102 S170 98 224 108 V150 H0Z" fill="#9c6873"/>
+    <path d="M0 124 C50 118 92 126 140 120 S200 118 224 122 V150 H0Z" fill="#5e3e4f"/><path d="M0 138 C60 132 120 136 224 134 V150 H0Z" fill="#2f2028"/>
+  </symbol>
+  <symbol id="logo" viewBox="0 0 100 100"><rect x="10" y="24" width="80" height="58" rx="10" fill="none" stroke="currentColor" stroke-width="8"/><line x1="10" y1="46" x2="90" y2="46" stroke="currentColor" stroke-width="8"/><rect x="41" y="39" width="18" height="14" rx="2" fill="#e0533d"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="logo" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>Dogubako</a>
+    <nav aria-label="Main"><a href="https://dogubako.app/tools/">Tools</a><a href="https://dogubako.app/self-hosting/">Self-hosting</a><a href="https://dogubako.app/agents/">Agents</a><a href="https://docs.dogubako.app/">Docs</a></nav>
+    <a class="btn btn-ink" href="https://dogubako.app/download/">Download alpha release</a>
+  </div>
+</header>
+
+<main id="top">
+<section class="hero" aria-labelledby="h1">
+  <div class="hero-copy">
+    <h1 id="h1">The file tools you keep googling, in one app.</h1>
+    <p class="lede">Drop a file and Dogubako shows the tools that fit it: compress a photo, transcribe an interview, merge PDFs, format JSON. 225 tools, free and open source, on your computer or your own server.</p>
+    <div class="ctas">
+      <a class="btn btn-ink" href="https://dogubako.app/download/">Download alpha release</a>
+      <a class="btn btn-line" href="https://demo.dogubako.app/">Try it in your browser</a>
+    </div>
+    <label class="pick-own" for="own"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg><span>Or drop one of your files on the bench, or <u>pick one</u>. Only its name and size are read; it stays on this page.</span></label>
+    <input type="file" id="own">
+    <p class="facts">No account. For Macs with Apple silicon and Linux today, and any Linux server.</p>
+  </div>
+  <div class="bench" id="bench" aria-label="Animated demo: files land on the bench and the tools that fit each one appear around it">
+    <div class="shelf" id="shelf" aria-hidden="true"></div>
+    <div class="stage" id="stage" aria-hidden="true"></div>
+    <div class="bench-cap"><span id="capL">IMG_2041.heic</span><span id="capR"><b>Drop a file</b></span></div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="h-dr">
+  <div class="wrap">
+    <h2 id="h-dr">Twelve drawers, <span id="total">225</span> tools.</h2>
+    <p class="sub">Grouped the way you look for them. Open a drawer to see what's in it, or search all of them with ⌘K in the app.</p>
+    <div class="drawers" id="drawers"></div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" aria-labelledby="h-ways">
+  <div class="wrap">
+    <h2 id="h-ways">One tool, four ways in.</h2>
+    <p class="sub">Each tool is described once. The app's form, the command, the HTTP call and the MCP call come from that description and run on the same engine.</p>
+    <div class="ways">
+      <div class="ways-tabs" role="tablist" aria-label="Ways to run Compress Images" id="tabs">
+        <button role="tab" aria-selected="true" aria-controls="term" id="t-app"><b>Desktop and web app</b><span>Mac app, or your server in a browser</span></button>
+        <button role="tab" aria-selected="false" aria-controls="term" id="t-cli"><b>Command line</b><span>dogubako image compress</span></button>
+        <button role="tab" aria-selected="false" aria-controls="term" id="t-api"><b>HTTP API</b><span>/api/v1/tools/…/run</span></button>
+        <button role="tab" aria-selected="false" aria-controls="term" id="t-mcp"><b>MCP, for agents</b><span>dogubako_run_tool</span></button>
+      </div>
+      <div class="term" id="term" role="tabpanel" aria-live="polite"></div>
+    </div>
+  </div>
+</section>
+
+<section class="band priv" aria-labelledby="h-priv">
+  <div class="wrap">
+    <h2 id="h-priv">Your files go where Dogubako runs, and nowhere else.</h2>
+    <p class="sub">Nothing to sign up for: no account with us, no Dogubako cloud, no telemetry.</p>
+    <div class="route">
+      <div class="rt">
+        <div class="track" aria-hidden="true"><span class="node"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l6 6v12a2 2 0 0 1-2 2z"/></svg></span><span class="dot"></span><span class="node"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 5a2 2 0 0 1 2 2v8.5l1.3 2.5a1 1 0 0 1-.9 1.5H3.6a1 1 0 0 1-.9-1.5L4 15.5V7a2 2 0 0 1 2-2z"/></svg></span></div>
+        <h3>In the desktop app</h3>
+        <p>Files are processed on your computer, by engines that run on it.</p>
+      </div>
+      <div class="rt">
+        <div class="track" aria-hidden="true"><span class="node"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg></span><span class="dot"></span><span class="node"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/></svg></span></div>
+        <h3>On your own server</h3>
+        <p>Files go to your server and stay there. You decide who gets an account.</p>
+      </div>
+    </div>
+    <div class="notes">
+      <p>Network &amp; Web tools go online, because that is their job. Optional extras, such as speech recognition and voices, download only when you ask for them.</p>
+      <p>Typing a sentence instead of picking a tool is off until you turn it on. Then your request, the file names and what the tools report back go to the service you connect; the files themselves don't.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-label="Self-hosting and agents">
+  <div class="wrap tz">
+    <a href="https://dogubako.app/self-hosting/">
+      <div class="mini"><span class="ok">$</span> docker compose up -d --build
+mischa      admin
+sam         user
+media-bot   agent</div>
+      <h3>Run it on your own server</h3>
+      <p>Build it with Docker Compose on any Linux machine. The web UI works on phones, and everyone gets an account of their own.</p>
+      <span class="go">Self-hosting →</span>
+    </a>
+    <a href="https://dogubako.app/agents/">
+      <div class="mini">media-bot   video.*, speech.*
+video.compress      <span class="ok">allowed</span>
+speech.transcribe   <span class="ok">allowed</span>
+pdf.merge           <span class="no">denied</span></div>
+      <h3>Give your agents the same tools</h3>
+      <p>MCP, an HTTP API and a CLI, with one token per agent that only opens the tools you list.</p>
+      <span class="go">Agents →</span>
+    </a>
+  </div>
+</section>
+
+<section class="band dl" id="dl" aria-labelledby="h-dl">
+  <div class="wrap">
+    <div class="boxbig" aria-hidden="true">
+      <svg viewBox="0 0 100 100"><path d="M10 46 V72 a10 10 0 0 0 10 10 H80 a10 10 0 0 0 10-10 V46" fill="none" stroke="#edeae4" stroke-width="7"/></svg>
+      <svg class="lid" viewBox="0 0 100 100"><path d="M10 46 V34 a10 10 0 0 1 10-10 H80 a10 10 0 0 1 10 10 V46 Z" fill="none" stroke="#edeae4" stroke-width="7" stroke-linejoin="round"/><rect x="41" y="39" width="18" height="14" rx="2" fill="#e0533d"/></svg>
+    </div>
+    <h2 id="h-dl">The third alpha is out.</h2>
+    <p class="sub">0.1.0-alpha.3 is for Macs with Apple silicon on macOS 15 or later and for Linux on x86-64. A Windows build comes after it.</p>
+    <div class="plats"><div><b>macOS</b><span>Apple silicon</span></div><div><b>Linux desktop</b><span>x86-64 .deb</span></div><div><b>Server</b><span>Docker, from source</span></div><div><b>Windows</b><span>After the alpha</span></div></div>
+    <div class="ctas" style="justify-content:center;margin-top:10px"><a class="btn btn-ink" href="https://dogubako.app/download/">Download page</a><a class="btn btn-line" href="https://demo.dogubako.app/">Try it in your browser</a></div>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">
+  <div><a class="logo" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>Dogubako</a><p style="margin-top:8px">Free and open source, AGPL-3.0-or-later.</p></div>
+  <div><b>Product</b><a href="https://dogubako.app/tools/">Tools</a><a href="https://dogubako.app/download/">Download</a><a href="https://demo.dogubako.app/">Try in your browser</a></div>
+  <div><b>Docs</b><a href="https://docs.dogubako.app/">Documentation</a><a href="https://docs.dogubako.app/cli/overview/">CLI</a><a href="https://docs.dogubako.app/agents/overview/">MCP</a></div>
+  <div><b>Project</b><a href="https://github.com/Mischa-dev/Dogubako">Source code</a><a href="https://github.com/Mischa-dev/Dogubako/releases">Releases</a></div>
+</div></footer>
+
+<script src="assets/tools-data.js"></script>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ez = (t) => 1 - Math.pow(1 - t, 3);
+const io = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const back = (t) => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+const prog = (t, a, b, e) => (e || ((x) => x))(clamp((t - a) / (b - a), 0, 1));
+const lerp = (a, b, p) => a + (b - a) * p;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const TOOLS = window.DGB_TOOLS || [], CATS = window.DGB_CATS || [];
+
+/* ---------- the bench ---------- */
+const stage = $('#stage'), bench = $('#bench'), shelf = $('#shelf'), capL = $('#capL'), capR = $('#capR');
+const VIS = {
+  photo: '<svg viewBox="0 0 224 150" preserveAspectRatio="xMidYMid slice"><use href="#ph-dune"/></svg>',
+  audio: '<span class="wave">' + Array.from({ length: 28 }, (_, i) => `<i style="height:${Math.round(18 + 80 * Math.abs(Math.sin(i * 1.7) * Math.cos(i / 4)))}%"></i>`).join('') + '</span>',
+  doc: '<span class="page"><i></i><i></i><i></i><i style="width:80%"></i><i></i><i style="width:64%"></i><i></i></span>',
+};
+const SCENES = [
+  { kind: 'photo', name: 'IMG_2041.heic', size: 4.2, tools: ['Convert Images', 'Compress Images', 'Resize Images', 'Remove Image Metadata', 'Remove Background', 'Extract Text (OCR)', 'Images to PDF', 'Image Info'], pick: 1, out: 'IMG_2041.webp', outSize: 1.1, done: '74% smaller' },
+  { kind: 'audio', name: 'interview.m4a', size: 38.4, tools: ['Transcribe Audio / Video', 'Convert Audio', 'Normalize Audio', 'Remove Silence', 'Trim Audio', 'Generate Subtitles', 'Reduce Audio Noise', 'Audio Info'], pick: 0, out: 'interview.srt', outSize: 0.02, unit: 'KB', done: '214 subtitle cues' },
+  { kind: 'doc', name: 'contract-scan.pdf', size: 9.6, tools: ['OCR PDF', 'Compress PDF', 'Merge PDFs', 'Split PDF', 'Extract Text', 'Protect PDF', 'Add Page Numbers', 'PDF to Images'], pick: 1, out: 'contract-small.pdf', outSize: 2.3, done: '76% smaller' },
+];
+const card = document.createElement('div'); card.className = 'card';
+card.innerHTML = '<div class="vis"></div><div class="nm"></div><div class="sz"></div><span class="ring"></span>';
+stage.appendChild(card);
+const cVis = card.querySelector('.vis'), cNm = card.querySelector('.nm'), cSz = card.querySelector('.sz'), ring = card.querySelector('.ring');
+const cur = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+cur.setAttribute('class', 'cur'); cur.setAttribute('viewBox', '0 0 24 24');
+cur.innerHTML = '<path d="M5.5 3.2v15.6l4.1-3.9 2.6 6 2.7-1.2-2.6-5.9h5.7z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>';
+stage.appendChild(cur);
+let chips = [], scene = -1, own = null;
+function fmt(mb, unit) { if (unit === 'KB' || mb < 0.1) return Math.max(1, Math.round(mb * 1024)) + ' KB'; return mb.toFixed(1) + ' MB'; }
+function setScene(s) {
+  chips.forEach((c) => c.remove());
+  cVis.innerHTML = VIS[s.kind];
+  cNm.textContent = s.name;
+  chips = s.tools.map((name, i) => {
+    const t = TOOLS.find((x) => x[1] === name);
+    const a = document.createElement(own ? 'a' : 'span');
+    a.className = 'chip'; a.textContent = name;
+    if (own) { a.href = 'https://dogubako.app/tools/?q=' + encodeURIComponent(name); a.title = t ? t[3] : name; a.tabIndex = 0; }
+    stage.appendChild(a);
+    return a;
+  });
+  capL.textContent = s.name;
+}
+let W = 0, H = 0;
+const measure = () => { W = stage.clientWidth; H = stage.clientHeight; };
+measure();
+new ResizeObserver(measure).observe(stage);
+const CW = () => (W < 520 ? 132 : W > 760 ? 216 : 168);
+// chips sit on an ellipse around the card; on narrow benches they stack in two columns
+function slot(i, n, cw) {
+  const el = chips[i], w = el.offsetWidth, h = 38;
+  if (W < 560) {
+    const col = i % 2, top = i < 4, row = top ? Math.floor(i / 2) : Math.floor((i - 4) / 2);
+    return { x: col === 0 ? 16 : W - 16 - w, y: top ? 16 + row * 46 : H - 54 - (1 - row) * 46 };
+  }
+  const a = -Math.PI / 2 + (i / n) * Math.PI * 2 + 0.2;
+  const rx = Math.min(W * 0.36, cw * 1.55 + 70), ry = Math.min(H * 0.36, 170);
+  return { x: W / 2 + Math.cos(a) * rx - w / 2, y: H / 2 + Math.sin(a) * ry - h / 2 };
+}
+const T = { in: 1000, burst: 1100, aim: 2300, click: 3000, work: 3200, done: 4300, out: 5900, end: 6700 };
+function render(t, s) {
+  const cw = CW(); card.style.width = cw + 'px';
+  const ch = card.offsetHeight || cw;
+  const cx = W / 2 - cw / 2, cy = H / 2 - ch / 2;
+  // card flies in from bottom right with the cursor holding it
+  const fin = prog(t, 0, T.in, io), fout = prog(t, T.out, T.end, io);
+  let x = lerp(W + 40, cx, fin), y = lerp(H * 0.85, cy, fin) - Math.sin(Math.PI * fin) * 60;
+  let sc = lerp(0.9, 1, fin) * (t > T.done && t < T.out ? 1 + 0.03 * Math.sin(prog(t, T.done, T.done + 500) * Math.PI) : 1);
+  const r = lerp(8, 0, fin);
+  x = lerp(x, 24, fout); y = lerp(y, -ch - 20, fout); sc *= lerp(1, 0.5, fout);
+  card.style.transform = `translate(${x}px,${y}px) rotate(${r}deg) scale(${sc})`;
+  card.style.opacity = String(1 - prog(t, T.end - 300, T.end));
+  // chips
+  const n = chips.length;
+  chips.forEach((el, i) => {
+    const p = slot(i, n, cw);
+    const b = prog(t, T.burst + i * 55, T.burst + 600 + i * 55, back);
+    const picked = !own && i === s.pick;
+    const gone = own ? 0 : prog(t, T.click + 100, T.click + 500, ez) * (picked ? 0 : 1);
+    const pl = own ? 0 : prog(t, T.click + 150, T.work + 400, io) * (picked ? 1 : 0);
+    const px = lerp(W / 2 - el.offsetWidth / 2, p.x, b), py = lerp(H / 2 - 19, p.y, b);
+    const fx = lerp(px, W / 2 - el.offsetWidth / 2, pl), fy = lerp(py, cy + ch + 16, pl);
+    const leave = prog(t, T.done + 400, T.done + 900, ez);
+    el.style.transform = `translate(${fx}px,${fy}px) scale(${lerp(0.6, 1, b) * (1 - 0.1 * gone)})`;
+    el.style.opacity = String(b * (1 - gone) * (picked ? 1 - leave : 1));
+    el.classList.toggle('pick', picked && t > T.click);
+  });
+  // cursor
+  if (own) { cur.style.opacity = '0'; } else {
+    const tgt = chips[s.pick] ? slot(s.pick, n, cw) : { x: W / 2, y: H / 2 };
+    const tw = chips[s.pick] ? chips[s.pick].offsetWidth : 0;
+    const a = prog(t, T.aim, T.click - 100, io), lv = prog(t, T.work, T.work + 900, io);
+    let ux = lerp(x + cw * 0.7, tgt.x + tw * 0.6, a), uy = lerp(y + ch * 0.4, tgt.y + 22, a);
+    ux = lerp(ux, W - 60, lv); uy = lerp(uy, H - 30, lv);
+    const press = t > T.click - 80 && t < T.click + 120 ? 0.85 : 1;
+    cur.style.transform = `translate(${ux}px,${uy}px) scale(${press})`;
+    cur.style.opacity = String(Math.min(prog(t, 0, 200), 1 - prog(t, T.work + 700, T.work + 1000)));
+  }
+  // work: a ring draws around the card, then the size drops
+  const w = own ? 0 : prog(t, T.work, T.done, io);
+  ring.style.opacity = String(own ? 0 : (w > 0 ? 1 - prog(t, T.done + 200, T.done + 600) : 0));
+  ring.style.clipPath = `inset(0 ${(100 - w * 100).toFixed(1)}% 0 0)`;
+  const done = !own && t >= T.done;
+  const size = own ? s.size : lerp(s.size, s.outSize, prog(t, T.work + 200, T.done, ez));
+  const nm = done ? s.out : s.name;
+  if (cNm.textContent !== nm) cNm.textContent = nm;
+  const szt = own ? s.sizeText : done ? `${fmt(s.size)} → ${fmt(s.outSize, s.unit)}` : fmt(s.unit ? s.size : size);
+  if (cSz.textContent !== szt) cSz.textContent = szt;
+  capR.innerHTML = own ? '<b>' + esc(s.tools.length) + ' tools fit this file</b>' : t < T.burst ? '<b>Drop a file</b>' : t < T.click ? '<b>' + n + ' tools fit</b>' : t < T.done ? 'Running <b>' + esc(s.tools[s.pick]) + '</b>' : 'Done <b>' + esc(s.done) + '</b>';
+}
+let t0 = performance.now(), visible = true, lastShelf = -1;
+function next() {
+  scene = (scene + 1) % SCENES.length;
+  setScene(SCENES[scene]);
+  t0 = performance.now();
+}
+function loop(now) {
+  if (own) { render(T.burst + 900, own); return; }
+  if (!visible) { requestAnimationFrame(loop); return; }
+  const t = now - t0;
+  if (t > T.end) {
+    const s = SCENES[scene];
+    const sp = document.createElement('span'); sp.innerHTML = `${esc(s.out)} <b>✓</b>`;
+    shelf.appendChild(sp); while (shelf.children.length > 4) shelf.firstChild.remove();
+    next();
+  }
+  render(performance.now() - t0, SCENES[scene]);
+  requestAnimationFrame(loop);
+}
+new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(bench);
+next();
+if (still) { render(T.done + 600, SCENES[0]); } else requestAnimationFrame(loop);
+
+/* your own file: match tools by extension, nothing is read but name and size */
+const EXT = {
+  image: 'jpg jpeg png heic heif webp avif gif tif tiff bmp ico raw dng'.split(' '), video: 'mp4 mov mkv webm avi m4v'.split(' '),
+  audio: 'mp3 m4a wav flac ogg opus aac aiff'.split(' '), pdf: ['pdf'], doc: 'docx doc odt rtf epub md markdown html htm pptx'.split(' '),
+  data: 'csv tsv xlsx xls ods json yaml yml toml xml'.split(' '), archive: 'zip tar gz tgz 7z rar xz'.split(' '), text: ['txt', 'log', 'srt', 'vtt'], svg: ['svg'],
+};
+const PICKS = {
+  image: ['image.convert', 'image.compress', 'image.resize', 'image.strip_metadata', 'image.remove_background', 'image.ocr', 'pdf.from_images', 'image.info'],
+  video: ['video.compress', 'video.convert', 'video.trim', 'speech.transcribe', 'video.to_gif', 'video.extract_audio', 'speech.subtitles', 'video.info'],
+  audio: ['speech.transcribe', 'audio.convert', 'audio.normalize', 'audio.remove_silence', 'audio.trim', 'speech.subtitles', 'audio.denoise', 'audio.info'],
+  pdf: ['pdf.ocr', 'pdf.compress', 'pdf.merge', 'pdf.split', 'pdf.extract_text', 'pdf.protect', 'pdf.page_numbers', 'pdf.to_images'],
+  doc: ['pdf.convert_document', 'pdf.convert_markup', 'text.extract', 'pdf.markup_to_pdf', 'text.count', 'files.hash'],
+  data: ['data.csv_view', 'data.clean', 'dev.convert', 'data.csv_to_json', 'data.stats', 'dev.json', 'data.duplicates', 'data.validate'],
+  archive: ['files.archive_extract', 'files.archive_create', 'files.hash', 'files.type_detect'],
+  text: ['text.count', 'text.replace', 'text.diff', 'text.case', 'text.sort_lines', 'speech.transcript_convert', 'text.encoding', 'text.cleanup'],
+  svg: ['image.svg_to_raster', 'image.svg_optimize', 'design.palette_extract', 'image.info'],
+  other: ['files.type_detect', 'files.hash', 'files.hexdump', 'files.binary_info'],
+};
+function useFile(f) {
+  if (!f) return;
+  const ext = (f.name.split('.').pop() || '').toLowerCase();
+  const kind = Object.keys(EXT).find((k) => EXT[k].includes(ext)) || 'other';
+  const ids = PICKS[kind];
+  const names = ids.map((id) => (TOOLS.find((t) => t[2] === id) || [])[1]).filter(Boolean);
+  const mb = f.size / 1048576;
+  own = { kind: kind === 'image' || kind === 'svg' ? 'photo' : kind === 'audio' || kind === 'video' ? 'audio' : 'doc', name: f.name, size: mb, sizeText: fmt(mb), tools: names };
+  shelf.innerHTML = '';
+  setScene(own);
+  render(T.burst + 900, own);
+}
+bench.addEventListener('dragover', (e) => { e.preventDefault(); bench.classList.add('over'); });
+bench.addEventListener('dragleave', () => bench.classList.remove('over'));
+bench.addEventListener('drop', (e) => { e.preventDefault(); bench.classList.remove('over'); useFile(e.dataTransfer.files[0]); });
+$('#own').addEventListener('change', (e) => useFile(e.target.files[0]));
+new ResizeObserver(() => { if (own || still) render(own ? T.burst + 900 : T.done + 600, own || SCENES[0]); }).observe(bench);
+
+/* ---------- drawers ---------- */
+$('#total').textContent = TOOLS.length;
+const DESC = { image: ['Convert Images', 'Compress Images', 'Remove Background', 'Redact Regions'], video: ['Compress Video', 'Trim Video', 'Video to GIF', 'Burn In Subtitles'], audio: ['Convert Audio', 'Normalize Audio', 'Remove Silence', 'Equalizer'], speech: ['Transcribe Audio / Video', 'Generate Subtitles', 'Text to Speech', 'Detect Spoken Language'], pdf: ['Merge PDFs', 'OCR PDF', 'Compress PDF', 'Fill PDF Form'], files: ['Hash & Verify', 'Find Duplicate Files', 'Extract Archive', 'Batch Rename'], text: ['Compare Text (Diff)', 'Find & Replace', 'Word & Character Count', 'Clean Up Text'], dev: ['JSON Formatter & Validator', 'Regex Tester', 'JWT Decoder & Verifier', 'QR Code Generator'], data: ['Clean CSV Data', 'CSV to JSON', 'Column Statistics', 'Spreadsheet Viewer & Export'], network: ['DNS Lookup', 'TLS / SSL Inspector', 'CIDR Calculator', 'WHOIS Lookup'], design: ['Contrast Checker', 'Color Palette Generator', 'Gradient Generator', 'Image Colors & Palette'], system: ['System Info', 'Top Processes', 'Environment Diagnostics'] };
+$('#drawers').innerHTML = CATS.map((c, i) => {
+  const n = TOOLS.filter((t) => t[0] === i).length;
+  return `<a class="dw" href="https://dogubako.app/tools/#${esc(c[0])}"><span class="handle" aria-hidden="true"></span><span class="n">${n} tools</span><h3>${esc(c[1])}</h3><ul>${(DESC[c[0]] || []).map((d, k) => `<li style="transition-delay:${k * 60}ms">${esc(d)}</li>`).join('')}</ul></a>`;
+}).join('');
+const dio = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); dio.unobserve(e.target); } }), { rootMargin: '0px 0px -10% 0px' });
+document.querySelectorAll('.dw').forEach((d, i) => { d.style.transitionDelay = (i % 4) * 40 + 'ms'; if (still) d.classList.add('in'); else dio.observe(d); });
+
+/* ---------- four ways in ---------- */
+const WAYS = {
+  'Desktop and web app': '<div class="form"><div class="row"><span>Images</span><span class="val">dune.jpg</span></div><div class="row"><span>Quality</span><span class="bar"><i></i></span></div><div class="row"><span>Output format</span><span class="val">WebP</span></div><span class="run">Run</span></div>',
+  'Command line': '<span class="p">$</span> dogubako image compress dune.jpg --quality 75 --format webp\n<span class="c">dune.webp  4.2 MB → 1.1 MB</span>',
+  'HTTP API': '<span class="p">PUT</span>  /api/v1/files/raw?name=dune.jpg   <span class="c"># → f_1</span>\n<span class="p">POST</span> /api/v1/tools/image.compress/run\n{\n  <span class="k">"params"</span>: { <span class="k">"input"</span>: [<span class="s">"f_1"</span>], <span class="k">"quality"</span>: 75, <span class="k">"format"</span>: <span class="s">"webp"</span> },\n  <span class="k">"wait_seconds"</span>: 60\n}',
+  'MCP, for agents': '<span class="c"># tools/call</span> <span class="p">dogubako_run_tool</span>\n{\n  <span class="k">"tool"</span>: <span class="s">"image.compress"</span>,\n  <span class="k">"arguments"</span>: { <span class="k">"input"</span>: [<span class="s">"f_1"</span>], <span class="k">"quality"</span>: 75, <span class="k">"format"</span>: <span class="s">"webp"</span> }\n}',
+};
+const term = $('#term'), tabs = [...document.querySelectorAll('#tabs button')];
+let typer = 0;
+function show(btn) {
+  tabs.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+  const html = WAYS[btn.querySelector('b').textContent];
+  clearInterval(typer);
+  if (still || html.startsWith('<div')) { term.innerHTML = html; return; }
+  // type the text, keeping the markup whole: reveal character by character through a mask of the plain text
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  const nodes = []; (function walk(n) { n.childNodes.forEach((c) => c.nodeType === 3 ? nodes.push([c, c.textContent]) : walk(c)); })(tmp);
+  nodes.forEach(([n]) => { n.textContent = ''; });
+  term.innerHTML = ''; term.appendChild(tmp);
+  const car = document.createElement('span'); car.className = 'car'; term.appendChild(car);
+  let ni = 0, ci = 0;
+  typer = setInterval(() => {
+    for (let k = 0; k < 3 && ni < nodes.length; k++) {
+      const [n, full] = nodes[ni]; ci++; n.textContent = full.slice(0, ci);
+      if (ci >= full.length) { ni++; ci = 0; }
+    }
+    if (ni >= nodes.length) { clearInterval(typer); }
+  }, 16);
+}
+tabs.forEach((b, i) => {
+  b.addEventListener('click', () => show(b));
+  b.addEventListener('keydown', (e) => { const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); const n = tabs[(i + d + 4) % 4]; n.focus(); show(n); } });
+});
+show(tabs[0]);
+
+/* privacy: the dot travels the width of its track */
+const setD = () => document.querySelectorAll('.track').forEach((tr) => tr.querySelector('.dot').style.setProperty('--d', (tr.clientWidth - 102) + 'px'));
+setD(); new ResizeObserver(setD).observe(document.body);
+
+/* download: the box opens when it comes into view */
+new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle('open', e.isIntersecting)), { threshold: 0.5 }).observe($('#dl'));
+}
+</script>
+</body>
+</html>
