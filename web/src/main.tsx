@@ -14,8 +14,11 @@ import './styles/toolpage.css';
 import './styles/home.css';
 import './styles/intent.css';
 import './styles/assistant.css';
+import './site/site.css';
 
 initTheme();
+// The public site has its own plainer look. `?mode=server` opens a server's app, which keeps the usual one.
+if (import.meta.env.MODE === 'browser' && new URLSearchParams(location.search).get('mode') !== 'server') document.documentElement.classList.add('is-site');
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

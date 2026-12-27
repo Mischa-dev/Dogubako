@@ -1,0 +1,295 @@
+[
+ [
+  "Start here",
+  [
+   [
+    "start/introduction",
+    "Introduction"
+   ],
+   [
+    "start/install",
+    "Install"
+   ],
+   [
+    "start/alpha",
+    "Try the alpha"
+   ],
+   [
+    "start/quick-start",
+    "Quick start"
+   ],
+   [
+    "start/concepts",
+    "Key concepts"
+   ]
+  ]
+ ],
+ [
+  "Using the app",
+  [
+   [
+    "app/tour",
+    "App tour"
+   ],
+   [
+    "app/home-and-bench",
+    "Home and the bench"
+   ],
+   [
+    "app/opening-files",
+    "Opening files"
+   ],
+   [
+    "app/tool-page",
+    "The tool page"
+   ],
+   [
+    "app/results",
+    "Results and history"
+   ],
+   [
+    "app/plain-words",
+    "Plain words"
+   ],
+   [
+    "app/customize",
+    "Customize"
+   ],
+   [
+    "app/keyboard-shortcuts",
+    "Keyboard shortcuts"
+   ],
+   [
+    "app/desktop",
+    "Desktop app"
+   ],
+   [
+    "app/engines-and-models",
+    "Engines and models"
+   ]
+  ]
+ ],
+ [
+  "Command line",
+  [
+   [
+    "cli/overview",
+    "CLI overview"
+   ],
+   [
+    "cli/recipes",
+    "Recipes"
+   ],
+   [
+    "cli/scripting",
+    "Scripting"
+   ]
+  ]
+ ],
+ [
+  "Self-hosting",
+  [
+   [
+    "self-hosting/overview",
+    "Self-hosting overview"
+   ],
+   [
+    "self-hosting/docker",
+    "Docker"
+   ],
+   [
+    "self-hosting/podman",
+    "Podman"
+   ],
+   [
+    "self-hosting/native",
+    "Native install"
+   ],
+   [
+    "self-hosting/networking",
+    "Networking"
+   ],
+   [
+    "self-hosting/accounts-and-agents",
+    "Accounts and agents"
+   ],
+   [
+    "self-hosting/configuration",
+    "Configuration"
+   ],
+   [
+    "self-hosting/operations",
+    "Operations"
+   ]
+  ]
+ ],
+ [
+  "AI agents (MCP)",
+  [
+   [
+    "agents/overview",
+    "AI agents and MCP"
+   ],
+   [
+    "agents/local",
+    "Local agents (stdio)"
+   ],
+   [
+    "agents/remote",
+    "Remote agents (HTTP)"
+   ],
+   [
+    "agents/discovery-and-results",
+    "Discovery and results"
+   ]
+  ]
+ ],
+ [
+  "Tool catalog",
+  [
+   [
+    "tools/index",
+    "Tool catalog"
+   ],
+   [
+    "tools/audio",
+    "Audio"
+   ],
+   [
+    "tools/data",
+    "Data"
+   ],
+   [
+    "tools/design",
+    "Design"
+   ],
+   [
+    "tools/dev",
+    "Developer"
+   ],
+   [
+    "tools/files",
+    "Files"
+   ],
+   [
+    "tools/image",
+    "Images"
+   ],
+   [
+    "tools/network",
+    "Network & Web"
+   ],
+   [
+    "tools/pdf",
+    "PDF & Documents"
+   ],
+   [
+    "tools/speech",
+    "Speech & Voice"
+   ],
+   [
+    "tools/system",
+    "System"
+   ],
+   [
+    "tools/text",
+    "Text"
+   ],
+   [
+    "tools/video",
+    "Video"
+   ]
+  ]
+ ],
+ [
+  "Reference",
+  [
+   [
+    "reference/cli",
+    "CLI reference"
+   ],
+   [
+    "reference/http-api",
+    "HTTP API"
+   ],
+   [
+    "reference/mcp",
+    "MCP reference"
+   ],
+   [
+    "reference/configuration",
+    "Configuration reference"
+   ],
+   [
+    "reference/errors",
+    "Errors"
+   ],
+   [
+    "reference/permissions-and-policies",
+    "Permissions and policies"
+   ],
+   [
+    "reference/capabilities",
+    "Capability matrix"
+   ]
+  ]
+ ],
+ [
+  "Extending",
+  [
+   [
+    "develop/architecture",
+    "Architecture"
+   ],
+   [
+    "develop/building",
+    "Building"
+   ],
+   [
+    "develop/writing-tools",
+    "Writing a Rust tool"
+   ],
+   [
+    "develop/extensions",
+    "Extensions"
+   ],
+   [
+    "develop/frontend",
+    "The web app"
+   ],
+   [
+    "develop/contributing",
+    "Contributing"
+   ],
+   [
+    "develop/docs-site",
+    "The docs site"
+   ]
+  ]
+ ],
+ [
+  "Project",
+  [
+   [
+    "project/security",
+    "Security model"
+   ],
+   [
+    "project/licensing",
+    "Licensing and dependencies"
+   ],
+   [
+    "project/performance",
+    "Performance"
+   ],
+   [
+    "project/troubleshooting",
+    "Troubleshooting"
+   ],
+   [
+    "project/faq",
+    "FAQ"
+   ]
+  ]
+ ]
+]

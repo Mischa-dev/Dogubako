@@ -8,6 +8,12 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Changed
 
+- **The browser edition is now a whole site that opens on the tools.** Open or
+  drop a file, or pick a tool, with nothing to read first. A plain top bar
+  leads to the documentation, MCP setup, pricing, downloads, an About page
+  drawn from the original homepage, and an account page. Desktop and server
+  installs keep their own home screen and look.
+
 - **Word documents are read by Dogubako's own converter.** Converting DOCX to
   Markdown, HTML or any other format, or typesetting it to PDF, no longer
   needs Pandoc: styles, headings, nested and numbered lists (also as

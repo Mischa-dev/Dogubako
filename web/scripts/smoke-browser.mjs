@@ -83,6 +83,21 @@ try {
   await run();
   await page.frameLocator('iframe[title="Rendered output preview"]').getByRole('heading', { name: 'Local document' }).waitFor();
 
+  // The site around the tools: every screen opens in place and fits a desktop and a phone.
+  for (const [width, height] of [[1280, 800], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    for (const [path, title] of [['', 'File tools that run on your device'], ['about', 'The file tools you keep googling, in one app.'], ['docs/start/install', /install/i], ['mcp', /MCP|AI/], ['pricing', 'Pricing'], ['download', 'Download'], ['account', 'Account']]) {
+      await page.goto(url + '#/' + path);
+      await page.getByRole('heading', { level: 1, name: title }).waitFor();
+      const spill = await page.evaluate(() => { const m = document.querySelector('#main'); return Math.max(document.documentElement.scrollWidth - innerWidth, m.scrollWidth - m.clientWidth); });
+      assert.ok(spill <= 1, `#/${path} is ${spill}px too wide at ${width}px`);
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(url + '#/about');
+  await page.getByLabel('Type anything').fill('abc');
+  await page.getByText('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad').waitFor();
+
   if (engine === chromium) await smokeFolders(page, url);
   await page.goto(url + '#/history');
   await page.getByText('Change Case', { exact: true }).last().waitFor();

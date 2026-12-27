@@ -23,6 +23,8 @@ const extOf = (name: string) => (name.includes('.') ? name.split('.').pop()!.toU
 
 /** A file drawn as the kind of thing it is: a photo, a stack of pages, a strip of film, a waveform. */
 export function FileThing({ kind, name, url }: { kind: BenchKind; name: string; url?: string }) {
+  // The public site stays plain: a picture shows itself, any other file is a tile with its type.
+  if (document.documentElement.classList.contains('is-site') && !(kind === 'image' && url)) return <span className="bo-tile" aria-hidden>{extOf(name)}</span>;
   switch (kind) {
     case 'image':
       return url ? <img className="bo-photo" src={url} alt="" loading="lazy" decoding="async" /> : <span className="bo-card"><span className="bo-ext">{extOf(name)}</span></span>;

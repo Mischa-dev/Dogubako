@@ -118,8 +118,8 @@ export function DropOverlay() {
         ) : (
           <>
             <span className="drop-tray" aria-hidden><span className="drop-sheet" /></span>
-            <p className="drop-title">Drop to put it on the bench</p>
-            <p className="drop-sub">Then choose what should happen to it.</p>
+            <p className="drop-title">{backend.mode === 'browser' ? 'Drop to open' : 'Drop to put it on the bench'}</p>
+            <p className="drop-sub">{backend.mode === 'browser' ? 'Next, choose what to do with it.' : 'Then choose what should happen to it.'}</p>
           </>
         )}
       </div>
