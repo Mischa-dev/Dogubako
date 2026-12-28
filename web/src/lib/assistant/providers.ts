@@ -16,7 +16,10 @@ export interface ProviderPreset {
   needsKey: boolean;
   /** Where to get a key. */
   keyUrl?: string;
-  /** Runs on this machine or network; nothing leaves it. */
+  /**
+   * A model runtime people usually run themselves. This says nothing about
+   * where requests go, since the address can be edited: see `destinationOf`.
+   */
   local?: boolean;
   /** Suggested model ids, best first. The first is the default. */
   models: { id: string; label?: string; note?: string }[];
@@ -57,7 +60,7 @@ export const PROVIDERS: ProviderPreset[] = [
   {
     id: 'ollama',
     name: 'Ollama',
-    blurb: 'Open models running on your own machine',
+    blurb: 'Open models served by Ollama',
     baseUrl: 'http://localhost:11434/v1',
     needsKey: false,
     local: true,
@@ -66,7 +69,7 @@ export const PROVIDERS: ProviderPreset[] = [
   {
     id: 'lmstudio',
     name: 'LM Studio',
-    blurb: 'Local models served by LM Studio',
+    blurb: 'Open models served by LM Studio',
     baseUrl: 'http://localhost:1234/v1',
     needsKey: false,
     local: true,

@@ -46,9 +46,15 @@ administrator's key on other models.
 
 ## Privacy and safety
 
-* Your request, file names and tool results (such as extracted text) are sent
-  to the model provider you chose. File contents are processed by Dogubako and
-  are not uploaded to the model. With a local model, nothing leaves your machine.
+* Your request, file names and tool results, which can include text taken from
+  your files, are sent to the model's address. The original files are processed
+  by Dogubako and are not uploaded to the model.
+* The UI names that address (host and port only) in Settings, in the model
+  menu, next to **Do it** and under each request. It is worked out from the
+  base URL (`web/src/lib/assistant/destination.ts`), not from the preset: an
+  Ollama or LM Studio address can point at another computer, and on a server
+  `localhost` is the server. An administrator's shared model is shown as such,
+  without its address.
 * API keys are saved in the browser/app on your device only. On a server they
   travel with each relayed request and are never stored, and signing out
   forgets them; the server's own key (if configured) is never sent to browsers.

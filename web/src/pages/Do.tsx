@@ -383,6 +383,7 @@ export default function DoPage({ request, withFiles, runKey = '' }: { request: s
           ? <Button size="sm" variant="ghost" icon={Square} onClick={() => abort.current?.abort()}>Stop</Button>
           : <Button size="sm" variant="secondary" type="submit" icon={CornerDownLeft} disabled={!more.trim()}>Do it</Button>}
       </form>
+      <p className="muted small do-destination">{assistant.destination.disclosure}</p>
     </div>
   );
 }

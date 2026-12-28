@@ -8,15 +8,19 @@ import {
   assistantSettings, modelLabel, providerConfig, selectModel, targetFor, updateProvider, type ConfirmMode,
 } from '../lib/assistant/settings';
 import { useAssistant } from '../lib/assistant/useAssistant';
+import { destinationOf, type DestinationKind } from '../lib/assistant/destination';
 import { Badge, Button, Callout, Menu, MenuItem, Segmented, Switch, cx } from './ui';
 
-const providerIcon = (p: ProviderPreset) => (p.id === 'server' ? Server : p.local ? HardDrive : p.id === 'custom' ? Settings2 : Cloud);
+/** The icon says where requests go, so an edited address changes it. */
+const providerIcon = (p: ProviderPreset, kind: DestinationKind) =>
+  (kind === 'admin' || kind === 'server-host' ? Server : kind === 'device' ? HardDrive : p.id === 'custom' || kind === 'none' ? Settings2 : Cloud);
 
 /** Compact model switcher shown where requests are typed. */
 export function ModelChip({ className }: { className?: string }) {
-  const { settings, label, info } = useAssistant();
+  const { isServer } = useApp();
+  const { settings, label, info, destination } = useAssistant();
   const preset = providerById(settings.provider);
-  const Icon = providerIcon(preset);
+  const Icon = providerIcon(preset, destination.kind);
   const options = useMemo(() => {
     const seen = new Set<string>();
     const out: { provider: ProviderId; model: string }[] = [];
@@ -36,7 +40,7 @@ export function ModelChip({ className }: { className?: string }) {
       label="Model"
       align="end"
       trigger={(t) => (
-        <button type="button" className={cx('model-chip', className)} {...t} title={`${preset.name} · ${label}`}>
+        <button type="button" className={cx('model-chip', className)} {...t} title={`${label} · ${destination.short}`}>
           <Icon size={13} aria-hidden />
           <span className="model-chip-name">{label}</span>
           <ChevronDown size={12} aria-hidden />
@@ -49,7 +53,7 @@ export function ModelChip({ className }: { className?: string }) {
             const current = o.provider === settings.provider && o.model === providerConfig(settings).model;
             return (
               <MenuItem key={`${o.provider}:${o.model}`} icon={current ? Check : undefined} onSelect={() => { selectModel(o.provider, o.model); close(); }}>
-                {modelLabel(o.provider, o.model)} <span className="muted small">· {providerById(o.provider).name}</span>
+                {modelLabel(o.provider, o.model)} <span className="muted small">· {destinationOf(settings, isServer, o.provider).short}</span>
               </MenuItem>
             );
           })}
@@ -67,7 +71,7 @@ export function ModelChip({ className }: { className?: string }) {
 /** Settings → Natural language. */
 export function AssistantSettingsPanel() {
   const { backend, isServer } = useApp();
-  const { settings, info, missing } = useAssistant();
+  const { settings, info, missing, destination } = useAssistant();
   const providers = info?.server_provider ? [SERVER_PROVIDER, ...PROVIDERS] : PROVIDERS;
   const preset = providerById(settings.provider);
   const cfg = providerConfig(settings);
@@ -137,7 +141,8 @@ export function AssistantSettingsPanel() {
       <h3 className="nl-heading">Model</h3>
       <div className="provider-grid" role="radiogroup" aria-label="Model provider">
         {providers.map((p) => {
-          const Icon = providerIcon(p);
+          const { kind } = destinationOf(settings, isServer, p.id);
+          const Icon = providerIcon(p, kind);
           const on = p.id === settings.provider;
           return (
             <button
@@ -151,7 +156,8 @@ export function AssistantSettingsPanel() {
               <span className="provider-card-top">
                 <Icon size={15} aria-hidden />
                 <span className="provider-name">{p.name}</span>
-                {p.local && <Badge tone="success">Local</Badge>}
+                {kind === 'device' && <Badge tone="success">This device</Badge>}
+                {kind === 'server-host' && <Badge>On the server</Badge>}
               </span>
               <span className="provider-blurb">{p.blurb}</span>
             </button>
@@ -160,6 +166,8 @@ export function AssistantSettingsPanel() {
       </div>
 
       <div className="settings-card nl-fields">
+        <p id="nl-destination" className="muted small nl-privacy">{destination.disclosure}</p>
+
         {settings.provider !== 'server' && (
           <div className="nl-field">
             <label className="setting-label" htmlFor="nl-url">Base URL</label>
@@ -171,6 +179,7 @@ export function AssistantSettingsPanel() {
                 placeholder="https://example.com/v1"
                 spellCheck={false}
                 autoComplete="off"
+                aria-describedby="nl-destination"
                 onChange={(e) => updateProvider(settings.provider, { baseUrl: e.target.value })}
               />
               {preset.baseUrl && cfg.baseUrl !== preset.baseUrl && (
@@ -283,11 +292,6 @@ export function AssistantSettingsPanel() {
           </div>
         </div>
       </div>
-      <p className="muted small nl-privacy">
-        {preset.local
-          ? 'With a local model, nothing leaves your machine.'
-          : `Your request, file names and tool results (like extracted text) go to ${settings.provider === 'server' ? 'the model your administrator chose' : preset.name}. The files themselves are processed ${isServer ? 'by this server' : 'on this device'} and are not uploaded to the model.`}
-      </p>
     </>
   );
 }
