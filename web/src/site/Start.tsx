@@ -31,7 +31,7 @@ export function Start() {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const word = q.trim();
-  const hits = useMemo(() => (word ? search(docs, word, { limit: 60 }).map((r) => r.item).filter((t) => !cat || t.category === cat) : []), [docs, word, cat]);
+  const hits = useMemo(() => (word ? search(docs, word).map((r) => r.item).filter((t) => !cat || t.category === cat) : []), [docs, word, cat]);
   const groups = useMemo(() => categories.filter((c) => !cat || c.id === cat)
     .map((c) => ({ c, tools: visibleTools.filter((t) => t.category === c.id) })).filter((g) => g.tools.length), [categories, visibleTools, cat]);
   const common = COMMON.map((id) => toolMap.get(id)).filter((t): t is NonNullable<typeof t> => !!t);

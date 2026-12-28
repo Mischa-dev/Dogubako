@@ -53,8 +53,14 @@ it('the front page is the tools, with no sample files', async () => {
   links(c);
   fireEvent.click([...c.querySelectorAll('.st-rail button')].find((b) => b.textContent!.startsWith('Video'))!);
   expect([...c.querySelectorAll('.st-rows a')].every((a) => a.getAttribute('href')!.startsWith('#/tool/video'))).toBe(true);
-  fireEvent.click(c.querySelector('.st-rail button')!);
+  // A category shows every match it has in the whole list; other categories never crowd one out.
   const q = c.querySelector('.st-find input')!;
+  const found = () => [...c.querySelectorAll('.st-rows a')].map((l) => l.getAttribute('href')!).filter((h) => h.startsWith('#/tool/video')).sort();
+  fireEvent.change(q, { target: { value: 'to' } });
+  const inVideo = found();
+  expect(inVideo.length).toBeGreaterThan(5);
+  fireEvent.click(c.querySelector('.st-rail button')!);
+  expect(found()).toEqual(inVideo);
   fireEvent.change(q, { target: { value: 'smaller' } });
   expect(c.querySelectorAll('.st-rows a').length).toBeGreaterThan(2);
   fireEvent.change(q, { target: { value: 'uuid' } }); fireEvent.keyDown(q, { key: 'Enter' });
