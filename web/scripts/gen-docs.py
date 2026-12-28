@@ -33,6 +33,28 @@ def link(m):
         return f'href="#/docs/{p}{"?at="+a if a else ""}"'
     if u.startswith('#'): return f'data-at="{u[1:]}" href="{m[1]}"'
     return f'href="{m[1]}" target="_blank" rel="noopener"'
+def nest(b):
+    """What belongs to a list item is indented by two or three spaces in the docs. python-markdown wants four, eight
+    for code (it knows no fences inside a list), and a blank line before the next item after a nested paragraph."""
+    out=[];fence=None;gap=False
+    for l in b.split('\n'):
+        bare=l.lstrip(' ');pad=len(l)-len(bare)
+        if bare.startswith('```'):
+            if fence is None:
+                fence=pad
+                if pad: out.append('');continue
+            else:
+                was,fence=fence,None
+                if was: out.append('');gap=True;continue
+        elif fence is not None:
+            if fence and bare: l='        '+l[min(fence,pad):]
+        elif not bare: gap=True
+        elif 2<=pad<=3: l='    '+bare
+        elif not pad:
+            if gap and re.match(r'([-*]|\d+\.) ',l) and out[-1].strip(): out.append('')
+            gap=False
+        out.append(l)
+    return '\n'.join(out)
 meta={};bad=[];pages={}
 for g,items in nav:
     for s in items:
@@ -43,9 +65,7 @@ for g,items in nav:
         if p.suffix=='.mdx': b=mdx(b)
         b=re.sub(r'!\[[^\]]*\]\([^)]*assets[^)]*\)','',b)
         b=re.sub(r'^:::(\w+)(?:\[(.*?)\])?\n(.*?)^:::$',lambda m:f'<div class="dc-note" markdown="1">\n\n{"**"+m[2]+"**" if m[2] else ""}\n\n{m[3]}\n</div>',b,flags=re.S|re.M)
-        b=re.sub(r'(?m)^( {2,3})(```)',r'    \2',b)
-        # python-markdown wants a blank line before a list and four spaces to nest
-        b=re.sub(r'(?m)^( {2,3})(?=\S)(?![-*] )',lambda m:'    ',b) if '```' not in b else b
+        b=nest(b)
         b=re.sub(r'(?m)^(?![-*\d#>|\s`])(.+)\n(?=[-*] )',r'\1\n\n',b)
         h=markdown.markdown(b,extensions=['tables','fenced_code','toc','md_in_html','sane_lists'],extension_configs={'toc':{'slugify':lambda v,sep:slug(v)}},output_format='html5')
         h=re.sub(r'href="([^"]*)"',link,h)

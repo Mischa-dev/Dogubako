@@ -79,11 +79,23 @@ because some tool pages run as soon as they open.
 
 ## What is sent where
 
-- **To the model provider:** your request, the names of the files you gave
-  it, and tool results the model needs to answer (such as extracted text).
-- **Not sent:** file contents. Dogubako processes the files itself, and the
-  model only sees results. With a local model (Ollama, LM Studio), nothing
-  leaves your machine.
+- **To the model:** your request, the names of the files you gave it, and tool
+  results it needs to answer. Results can include text taken from your files,
+  such as the text of a PDF.
+- **Not sent:** the original files. Dogubako processes them itself, and the
+  model only sees results.
+- **Where that is:** the model's base URL. Settings names its host under the
+  provider list, and so do the model menu, **Do it** and the request page.
+
+  | Base URL | In the desktop app | On a self-hosted server |
+  |---|---|---|
+  | `localhost` or `127.0.0.1` | A program on your computer | A program on the server, not on your computer |
+  | Any other address | That computer, on your network or elsewhere | The same |
+  | **This server** | Not offered | The model the administrator chose. Ask them where it runs |
+
+  Ollama and LM Studio start out at `localhost`. If you change the address,
+  requests go to the new one. A program at `localhost` can also pass requests
+  on, for example when you pick one of Ollama's cloud models.
 - **API keys** are saved in the app or browser on your device only. On a
   self-hosted server they travel with each relayed request and are never
   stored; signing out forgets them.

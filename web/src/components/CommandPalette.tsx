@@ -152,7 +152,7 @@ export function CommandPalette({ open, onClose, initialQuery = '' }: { open: boo
     const doIt: Item[] = assistant.on
       ? [{
         key: 'a:do', kind: 'action', label: `Do it: “${query}”`, ranges: [], icon: Sparkles,
-        sub: assistant.missing ? `${assistant.missing} first` : `With ${assistant.label}`, hint: `${modKey} ↵`,
+        sub: assistant.missing ? `${assistant.missing} first` : `With ${assistant.label} · ${assistant.destination.short}`, hint: `${modKey} ↵`,
         section: 'In plain words', run: () => navigate(href.do(query)),
       }]
       : backend.mode !== 'browser' && sentence && !tools.length
@@ -164,7 +164,7 @@ export function CommandPalette({ open, onClose, initialQuery = '' }: { open: boo
     return sentence || !tools.length
       ? [...doIt, ...tools, ...meant, ...missing, ...cats, ...acts]
       : [...tools, ...doIt, ...meant, ...missing, ...cats, ...acts];
-  }, [q, docs, availableDocs, recs, favs, toolMap, actions, categories, categoryLabel, backend.mode, assistant.on, assistant.missing, assistant.label]);
+  }, [q, docs, availableDocs, recs, favs, toolMap, actions, categories, categoryLabel, backend.mode, assistant.on, assistant.missing, assistant.label, assistant.destination?.short]);
 
   useEffect(() => { setActive(0); }, [q]);
   useEffect(() => {

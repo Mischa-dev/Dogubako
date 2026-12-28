@@ -4,6 +4,7 @@ import type { AssistantInfo, Backend } from '../backend';
 import { useStore } from '../store';
 import { assistantSettings, missingSetup, modelLabel, providerConfig, type AssistantSettings } from './settings';
 import { providerById } from './providers';
+import { destinationOf, type Destination } from './destination';
 
 const infoCache = new WeakMap<Backend, Promise<AssistantInfo>>();
 const OFF: AssistantInfo = { enabled: false, server_provider: null, private_network: false };
@@ -28,10 +29,12 @@ export interface AssistantState {
   /** The chosen model, as shown in pickers ("GPT-6 Luna"). */
   label: string;
   model: string;
+  /** Where a request goes when it is sent now. */
+  destination: Destination;
 }
 
 export function useAssistant(): AssistantState {
-  const { backend } = useApp();
+  const { backend, isServer } = useApp();
   const settings = useStore(assistantSettings);
   const [info, setInfo] = useState<AssistantInfo | null>(null);
   useEffect(() => {
@@ -49,6 +52,7 @@ export function useAssistant(): AssistantState {
     missing: missingSetup(settings, serverModel),
     label: model ? modelLabel(settings.provider, model) : providerById(settings.provider).name,
     model,
+    destination: destinationOf(settings, isServer),
   };
 }
 

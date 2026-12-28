@@ -216,6 +216,12 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Fixed
 
+- **Plain words says where requests really go.** With Ollama or LM Studio
+  picked, Settings promised that nothing leaves your machine even when the
+  address pointed at another computer, or at the server on a self-hosted
+  install. It now names the host the requests go to, before anything is sent,
+  and the model menu, the **Do it** rows and the request page show it too.
+
 - **Deeply nested Markdown or HTML can no longer crash Dogubako.** Thousands
   of nested quotes, lists or elements used to overflow a worker's stack and
   abort the whole process; the readers now flatten anything nested more than
@@ -225,6 +231,13 @@ All notable changes to Dogubako are recorded here. The format follows
   ranges) gets its own copy of its form fields, named apart from the
   originals (`name+2`), instead of fields that belonged to no form. Field
   names stored as UTF-16 get the suffix in UTF-16 too.
+
+- **Video Thumbnail at the end of a video** gives the last frame. In "At a
+  specific time", 100% or a time past the end used to return a frame from the
+  opening without saying so, and a time just after the last frame failed with
+  a missing-file error. 100% is now the last frame that decodes, with its own
+  time, and any other time past it says that the last frame was used. A
+  percentage also works for files that carry no duration.
 
 ## [0.1.0-alpha.3] - unreleased
 

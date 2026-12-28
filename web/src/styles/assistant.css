@@ -81,7 +81,8 @@
 .model-browser-empty { padding: 8px; }
 .nl-test { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .ok-text { display: inline-flex; align-items: center; gap: 5px; color: var(--success); }
-.nl-privacy { margin-top: 14px; }
+.nl-privacy { margin: 0; overflow-wrap: anywhere; }
+.do-destination { margin: 8px 0 0; overflow-wrap: anywhere; }
 
 @media (max-width: 640px) {
   .do-request { font-size: var(--fs-xl); }

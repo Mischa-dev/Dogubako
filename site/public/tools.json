@@ -7864,7 +7864,7 @@
     {
      "name": "time",
      "label": "Time",
-     "description": "Time or percentage of the duration (for 'best', where to start looking)",
+     "description": "Time or percentage of the duration; 100% or a time past the end gives the last frame (for 'best', where to start looking)",
      "type": "text",
      "multiline": false,
      "placeholder": "10% or 00:00:05",

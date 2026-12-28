@@ -130,6 +130,8 @@ it('every documentation page opens and its links lead somewhere', async () => {
     const p = pages[s];
     await waitFor(() => expect(c.querySelector('h1')?.textContent).toBe(p.title));
     links(c.querySelector('.dc-body')!);
+    // Lists, code and tables came through as such, not as Markdown left in the text.
+    expect(p.html.replace(/<pre>.*?<\/pre>/gs, ''), s).not.toMatch(/\n\s*(?:[-*]|\d+\.) (?=<|\w)|```|<code>sh\n|\|---/);
     for (const a of c.querySelectorAll<HTMLElement>('.dc-text a[data-at]')) expect(c.querySelector(`[id="${a.dataset.at}"]`), `${s} #${a.dataset.at}`).not.toBeNull();
   }
   await go('#/docs/start/install'); await wait(50); keep('docs', c);

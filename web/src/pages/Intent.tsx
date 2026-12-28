@@ -109,7 +109,7 @@ export default function IntentPage() {
         <span className="intent-num intent-do-icon" aria-hidden><Sparkles size={13} /></span>
         <span className="intent-option-text">
           <span className="intent-option-name">Do it: “{q.trim()}”</span>
-          <span className="intent-option-hint">{assistant.missing ? `${assistant.missing} first` : `${assistant.label} picks the tools and runs them`}</span>
+          <span className="intent-option-hint">{assistant.missing ? `${assistant.missing} first` : `${assistant.label} (${assistant.destination.short}) picks the tools and runs them`}</span>
         </span>
         <ArrowRight size={15} className="intent-go" aria-hidden />
       </button>

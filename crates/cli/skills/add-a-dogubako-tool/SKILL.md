@@ -5,9 +5,11 @@ description: Give your agents a new Dogubako tool ("I want my agents to do X"). 
 
 # Add a Dogubako tool
 
-Follow these steps in order. Each step names the MCP tool first and the CLI
-command second; use whichever you have. MCP names are tool ids with dots as
-underscores (`data.weather` is `data_weather`).
+The goal is a tool that passes its own tests in your dev slot, ready for the
+owner to review. Search before you write, and leave promotion to the owner; the
+rest can go in whatever order suits the task. Each step names the MCP tool first
+and the CLI command second; use whichever you have. MCP names are tool ids with
+dots as underscores (`data.weather` is `data_weather`).
 
 ## 1. Look for an existing tool
 
@@ -39,9 +41,10 @@ visible to whoever installed it:
 
 - **A self-hosted server** (HTTP MCP at `https://<host>/mcp`): your token needs
   the `extensions_author` permission and the server needs
-  `allow_extension_install`. If `dogubako_extension_install` is missing or
-  returns `permission_denied`, ask an admin to grant it (Admin → Users →
-  Capabilities, "Author tools (MCP)").
+  `allow_extension_install`. If `dogubako_extension_install` is missing, ask an
+  admin to grant the permission (Admin → Users & agents → Capabilities, "Author
+  tools (MCP)"). If it returns `permission_denied`, the message says what to ask
+  for: the server setting, or a policy that covers the tool and its permissions.
 - **This machine** (stdio): `dogubako mcp serve --permissions network,extensions_author`,
   or the CLI commands below, which write to the local extensions folder.
 
@@ -184,18 +187,22 @@ alone is not enough: a tool with failing tests still loads):
 
 Rerun tests with `dogubako_extension_test` (CLI: `dogubako extensions test <id>`)
 and check loading with `dogubako_extension_status`. The tool is callable right
-away by its MCP name (or `dogubako run <id> -s key=value`). Try one real run.
+away by its MCP name (or `dogubako run <id> -s key=value`). Try one real run,
+but ask the owner first if the tool is `destructive`. While a required setting is
+unset the run returns `not_configured`, so save it for after the owner fills it in.
 
 ## 5. Hand it to the owner
 
-You cannot make your tool trusted, and must not try. Tell the owner, in one
-message:
+Making a tool trusted is the owner's decision. Don't promote your own tool, and
+don't install it without `--dev`. Tell the owner, in one message:
 
 1. The tool id, what it does, its permissions and `requires`.
 2. Settings to fill in: Settings → Extensions, or `dogubako extensions config <id> key=value`.
-3. To promote it (review the manifest first): the Promote button on the tool in
-   the app, or `dogubako extensions promote <id>` (run in a terminal, it asks to
-   confirm first).
+   On a server, the owner sees them only after promoting the tool.
+3. To promote it (review the manifest first, so include its text): the Promote
+   button on the tool in the app, or `dogubako extensions promote <id>` (run in a
+   terminal, it asks to confirm first). On a server, the button is under Admin →
+   Instance.
 
 Until then the tool works only for you and is marked Dev. A tool others would
 want can go in the official store by pull request (`store/<id>/manifest.toml`).
