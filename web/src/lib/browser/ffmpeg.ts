@@ -65,6 +65,27 @@ function syncToRust(fs: CoreFS, path: string, dir: Directory) {
   }
 }
 
+/** Half of what is kept of each output stream. */
+const LOG_HALF = 1024 * 1024;
+
+/**
+ * Program output, bounded to its first and last part. Tools read setup lines
+ * at the top and results at the end (the last frame, a summary), so a long log
+ * loses whole lines from the middle.
+ */
+export function boundedLog(half = LOG_HALF) {
+  let head = '';
+  let tail = '';
+  return {
+    add(line: string) {
+      if (!tail && head.length + line.length < half) { head += line + '\n'; return; }
+      tail += line + '\n';
+      if (tail.length > 2 * half) tail = tail.slice(tail.indexOf('\n', tail.length - half) + 1);
+    },
+    text: () => head + tail,
+  };
+}
+
 /** FFmpeg input options apply per input, including nested playlists. All
  * command-line arguments originate from Rust's media handlers. The allowlist
  * also constrains URLs read from a user-supplied manifest inside the codec. */
@@ -81,10 +102,10 @@ export function mediaCommand(core: MediaCore, mounts: Mounts) {
   return () => {
     let code = 1;
     let stdout = new Uint8Array();
-    const logs = { stdout: '', stderr: '' };
+    const logs = { stdout: boundedLog(), stderr: boundedLog() };
     core.setLogger(({ type, message }) => {
       // The upstream CLI prints Aborted() on ordinary successful exits.
-      if (message !== 'Aborted()' && logs[type].length < 2 * 1024 * 1024) logs[type] += message + '\n';
+      if (message !== 'Aborted()') logs[type].add(message);
     });
     try {
       const request = mounts.job.dir.contents.get('media.json');
@@ -113,7 +134,7 @@ export function mediaCommand(core: MediaCore, mounts: Mounts) {
         if (binary && code === 0) {
           stdout = new Uint8Array(fs.readFile('/bridge/stdout'));
           fs.unlink('/bridge/stdout');
-        } else stdout = encoder.encode(logs.stdout);
+        } else stdout = encoder.encode(logs.stdout.text());
         if (code === 0) {
           syncToRust(fs, '/tmp', mounts.tmp.dir);
           syncToRust(fs, '/output', mounts.output.dir);
@@ -121,10 +142,10 @@ export function mediaCommand(core: MediaCore, mounts: Mounts) {
       } else throw new Error('Unknown browser media program.');
     } catch (err) {
       code = 1;
-      logs.stderr += String(err);
+      logs.stderr.add(String(err));
     }
     mounts.job.dir.contents.set('media.stdout', new WasiFile(stdout));
-    mounts.job.dir.contents.set('media.stderr', new WasiFile(encoder.encode(logs.stderr)));
+    mounts.job.dir.contents.set('media.stderr', new WasiFile(encoder.encode(logs.stderr.text())));
     return code;
   };
 }
