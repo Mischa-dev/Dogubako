@@ -220,6 +220,12 @@ All notable changes to Dogubako are recorded here. The format follows
   originals (`name+2`), instead of fields that belonged to no form. Field
   names stored as UTF-16 get the suffix in UTF-16 too.
 
+- **Plain words says where requests really go.** With Ollama or LM Studio
+  picked, Settings promised that nothing leaves your machine even when the
+  address pointed at another computer, or at the server on a self-hosted
+  install. It now names the host the requests go to, before anything is sent,
+  and the model menu, the **Do it** rows and the request page show it too.
+
 ## [0.1.0-alpha.3] - unreleased
 
 ### Added
