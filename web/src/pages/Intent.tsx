@@ -149,7 +149,7 @@ export default function IntentPage() {
         </figure>
 
         <section className="intent-choices" aria-labelledby="intent-title">
-          <h1 id="intent-title" className="intent-title">What should happen to {files.length === 1 ? 'it' : 'them'}?</h1>
+          <h1 id="intent-title" className="intent-title">{backend.mode === 'browser' ? 'What do you want to do?' : `What should happen to ${files.length === 1 ? 'it' : 'them'}?`}</h1>
           <div className="intent-input-row">
             <input
               ref={input}

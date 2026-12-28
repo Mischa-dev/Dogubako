@@ -23,12 +23,20 @@ const SettingsPage = lazy(() => import('./pages/Settings'));
 const AccountPage = lazy(() => import('./pages/Account'));
 const AdminPage = lazy(() => import('./pages/admin/Admin'));
 
+// The public site wraps the browser edition only. Desktop and server builds leave it out.
+const site = import.meta.env.MODE === 'production' ? null : () => import('./site');
+const SiteBar = site && lazy(() => site().then((m) => ({ default: m.TopBar })));
+const SitePage = site && lazy(() => site().then((m) => ({ default: m.SitePage })));
+
 function PageFallback() {
   return <div className="page-loading" aria-busy="true"><Spinner size={18} /></div>;
 }
 
 /** A dialog or popover other than the Tools menu is open (Customize, Layout, a confirm). */
 export const otherDialogOpen = () => !!document.querySelector('[role="dialog"]:not(.tools-menu), [role="alertdialog"]');
+
+/** Screens the public site adds. `undefined` is the front page. */
+const SITE_ROUTES = new Set<string | undefined>([undefined, 'docs', 'mcp', 'pricing', 'download', 'about', 'account']);
 
 export function Shell() {
   const route = useRoute();
@@ -41,6 +49,7 @@ export function Shell() {
   const favs = useStore(favStore);
   const side = useStore(homeLayout).sidebar;
   const main = useRef<HTMLElement>(null);
+  const isSite = backend.mode === 'browser' && !!SiteBar;
 
   const openPalette = useCallback((q?: string) => { setDrawer(false); setToolsOpen(false); setQuery(typeof q === 'string' ? q : ''); setPalette(true); }, []);
   const closePalette = useCallback(() => setPalette(false), []);
@@ -134,7 +143,22 @@ export function Shell() {
     case 'admin': page = isServer && isAdmin ? <AdminPage section={p1} /> : <NotFound />; break;
     default: page = <NotFound />;
   }
+  if (isSite && SitePage && SITE_ROUTES.has(p0)) page = <SitePage />;
 
+  if (isSite && SiteBar) {
+    return (
+      <div className="app is-site">
+        <a href="#main" className="skip-link" onClick={(e) => { e.preventDefault(); main.current?.focus(); }}>Skip to content</a>
+        <Suspense fallback={<div className="tp" />}><SiteBar onSearch={openPalette} /></Suspense>
+        <main className="main" id="main" ref={main} tabIndex={-1}>
+          <Suspense fallback={<PageFallback />}>{page}</Suspense>
+        </main>
+        <CommandPalette open={palette} onClose={closePalette} initialQuery={query} />
+        <DropOverlay />
+        <ToolsMenu open={toolsOpen} onClose={closeTools} />
+      </div>
+    );
+  }
   return (
     <div className={cx('app', drawer && 'drawer-open', hidden && 'sidebar-hidden', side === 'right' && 'sidebar-right')}>
       <a href="#main" className="skip-link" onClick={(e) => { e.preventDefault(); main.current?.focus(); }}>Skip to content</a>
