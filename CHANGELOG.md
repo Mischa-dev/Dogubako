@@ -220,6 +220,13 @@ All notable changes to Dogubako are recorded here. The format follows
   originals (`name+2`), instead of fields that belonged to no form. Field
   names stored as UTF-16 get the suffix in UTF-16 too.
 
+- **Video Thumbnail at the end of a video** gives the last frame. In "At a
+  specific time", 100% or a time past the end used to return a frame from the
+  opening without saying so, and a time just after the last frame failed with
+  a missing-file error. 100% is now the last frame that decodes, with its own
+  time, and any other time past it says that the last frame was used. A
+  percentage also works for files that carry no duration.
+
 ## [0.1.0-alpha.3] - unreleased
 
 ### Added

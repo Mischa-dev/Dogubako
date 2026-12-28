@@ -364,7 +364,7 @@ Also found by: poster, cover, preview image, screenshot, still, frame grab
 |---|---|---|---|---|
 | `input` *(required)* | positional | files |  | Videos. Accepts video/\*, .mkv .mp4 .mov .webm .avi .m4v +10 more. |
 | `mode` | `--mode` | choice | `best` | One of: `best` (Most representative frame), `time` (At a specific time). |
-| `time` | `--time` | text | `10%` | Time or percentage of the duration (for 'best', where to start looking). |
+| `time` | `--time` | text | `10%` | Time or percentage of the duration; 100% or a time past the end gives the last frame (for 'best', where to start looking). |
 | `width` | `--width` | integer 16–8192 |  | Scale to this width (keeps aspect). |
 | `format` | `--format` | choice | `jpg` | One of: `jpg` (JPEG), `png`, `webp`. |
 

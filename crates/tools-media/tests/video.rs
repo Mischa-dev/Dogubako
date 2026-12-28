@@ -1,6 +1,9 @@
 mod common;
 use common::*;
+use dogubako_core::testing::TestHarness;
 use serde_json::json;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 macro_rules! need {
     ($h:expr, $id:expr) => {
@@ -595,6 +598,117 @@ async fn scene_mode_with_no_matches_reports_no_frames() {
             .await;
         assert!(res.is_err(), "{fmt}: corrupt video reported success");
     }
+}
+
+/// 3 s at 30 fps: red, blue from 2 s, and a green final frame (at 2.967 s).
+/// `sound` adds a tone of that many seconds.
+fn green_ending(h: &TestHarness, name: &str, sound: Option<u32>) -> PathBuf {
+    let tone = format!("sine=f=440:d={}", sound.unwrap_or(0));
+    let mut args = vec![
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=red:s=320x180:r=30:d=3,\
+         drawbox=c=blue:t=fill:enable='gte(n,60)',\
+         drawbox=c=lime:t=fill:enable='eq(n,89)'",
+    ];
+    if sound.is_some() {
+        args.extend(["-f", "lavfi", "-i", &tone, "-c:a", "aac"]);
+    }
+    args.extend(["-c:v", "libx264", "-preset", "ultrafast"]);
+    args.extend(["-pix_fmt", "yuv420p"]);
+    gen(h, name, &args)
+}
+
+/// Which of the fixture's colors fills the middle of an image.
+fn middle_color(p: &Path) -> &'static str {
+    let o = Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(p)
+        .args(["-frames:v", "1", "-vf", "scale=1:1,format=rgb24"])
+        .args(["-f", "rawvideo", "-"])
+        .output()
+        .unwrap();
+    match o.stdout[..] {
+        [r, g, b] if r > 200 && g < 60 && b < 60 => "red",
+        [r, g, b] if r < 60 && g > 200 && b < 60 => "green",
+        [r, g, b] if r < 60 && g < 60 && b > 200 => "blue",
+        _ => panic!("unexpected color {:?}", o.stdout),
+    }
+}
+
+#[tokio::test]
+async fn thumbnail_at_the_end_is_the_last_frame() {
+    let h = harness();
+    need!(h, "video.thumbnail");
+    let grab = |v: &Path, mode: &'static str, time: &'static str| {
+        h.run(
+            "video.thumbnail",
+            json!({"input": [s(v)], "mode": mode, "time": time, "format": "png"}),
+        )
+    };
+    let v = green_ending(&h, "ending.mp4", None);
+
+    // Seeks inside the video are left alone.
+    for (time, at, color) in [("10%", 0.3, "red"), ("90%", 2.7, "blue"), ("1", 1.0, "red")] {
+        let out = grab(&v, "time", time).await.unwrap();
+        assert_eq!(middle_color(&out.artifacts[0].path), color, "{time}");
+        let t = out.data["files"][0]["time"].as_f64().unwrap();
+        assert!((t - at).abs() < 1e-6, "{time}: {t}");
+        assert!(out.warnings.is_empty(), "{time}: {:?}", out.warnings);
+    }
+
+    // The end is the last frame with its own time. Only 100% asks for it by
+    // name; any other time past it is disclosed.
+    for time in ["100%", "99.99%", "3", "00:00:11"] {
+        let out = grab(&v, "time", time).await.unwrap();
+        assert_eq!(middle_color(&out.artifacts[0].path), "green", "{time}");
+        let t = out.data["files"][0]["time"].as_f64().unwrap();
+        assert!((t - 89.0 / 30.0).abs() < 1e-3, "{time}: {t}");
+        if time == "100%" {
+            assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+        } else {
+            assert!(
+                out.warnings[0].contains("the last frame (00:00:02.967) was used"),
+                "{time}: {:?}",
+                out.warnings
+            );
+        }
+    }
+
+    // Sound that outlasts the picture: 80% (4 s) is inside the file but past
+    // the last frame.
+    let v = green_ending(&h, "long-sound.mp4", Some(5));
+    let out = grab(&v, "time", "80%").await.unwrap();
+    assert_eq!(middle_color(&out.artifacts[0].path), "green");
+    assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);
+    let out = grab(&v, "time", "100%").await.unwrap();
+    assert_eq!(middle_color(&out.artifacts[0].path), "green");
+
+    // Raw H.264 has no duration, so a percentage is measured.
+    let raw = gen(&h, "raw.h264", &["-i", &s(&v), "-an", "-c:v", "copy"]);
+    let out = grab(&raw, "time", "100%").await.unwrap();
+    assert_eq!(middle_color(&out.artifacts[0].path), "green");
+    // It can't be sought either, which is not the same as being too short.
+    for (time, color) in [("0", "red"), ("2.5", "blue")] {
+        let out = grab(&raw, "time", time).await.unwrap();
+        assert_eq!(middle_color(&out.artifacts[0].path), color, "{time}");
+        assert!(out.warnings.is_empty(), "{time}: {:?}", out.warnings);
+    }
+
+    // The most representative frame still starts from the default place when
+    // there is nothing after the time given, and says so.
+    let v = green_ending(&h, "best.mp4", None);
+    let out = grab(&v, "best", "10%").await.unwrap();
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let out = grab(&v, "best", "100%").await.unwrap();
+    let t = out.data["files"][0]["time"].as_f64().unwrap();
+    assert!((t - 0.3).abs() < 1e-6, "{t}");
+    assert!(
+        out.warnings[0].contains("the search started at"),
+        "{:?}",
+        out.warnings
+    );
 }
 
 #[tokio::test]
