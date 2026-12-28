@@ -1810,55 +1810,177 @@ fn extract_frames() -> Arc<dyn Tool> {
 // ---------------------------------------------------------------------------
 // video.thumbnail
 
+/// Input position for FFmpeg. The start needs none, and raw streams (which
+/// carry no timestamps) give no frames at all when asked to seek.
+fn seek_to(from: f64) -> Ff {
+    if from > 0.0 {
+        Ff::new().args(["-ss", &secs(from)])
+    } else {
+        Ff::new()
+    }
+}
+
+/// The last frame FFmpeg can decode, found by [`last_frame`].
+struct LastFrame {
+    /// Where the scan that found it started (seconds, a seek position).
+    from: f64,
+    /// Its timestamp in that scan, in time base units.
+    pts: i64,
+    /// Seconds from the start of the video.
+    time: f64,
+}
+
+/// Read a `showinfo` log: the last frame's timestamp in time base units, and
+/// the same in seconds. The log's own `pts_time` keeps only six digits.
+fn last_showinfo_pts(log: &[String]) -> Option<(i64, f64)> {
+    let base = log
+        .iter()
+        .rev()
+        .filter_map(|l| l.split_once("config in time_base:"))
+        .find_map(|(_, v)| ratio(v.split(',').next()?.trim()))?;
+    let pts = log
+        .iter()
+        .rev()
+        .filter(|l| l.contains("showinfo"))
+        .filter_map(|l| l.split_once(" pts:"))
+        .find_map(|(_, v)| v.split_whitespace().next()?.parse::<i64>().ok())?;
+    Some((pts, pts as f64 * base))
+}
+
+/// Find the last frame that decodes. Sound can outlast the picture and
+/// durations are often rounded, so this decodes the end of the video rather
+/// than trusting its duration, looking further back until a frame turns up.
+async fn last_frame(ctx: &ToolContext, f: &InputFile, pr: &Probe) -> ToolResult<Option<LastFrame>> {
+    let end = pr
+        .video()
+        .and_then(|v| num(&v["duration"]))
+        .or_else(|| pr.duration())
+        .unwrap_or(0.0);
+    let mut starts = vec![(end - 2.0).max(0.0), (end - 20.0).max(0.0), 0.0];
+    starts.dedup();
+    for from in starts {
+        let out = seek_to(from)
+            .input(&f.path)
+            .args(["-an", "-sn", "-vf", "showinfo"])
+            .null_out()
+            .verbose()
+            .no_progress()
+            .run(ctx)
+            .await?;
+        if let Some((pts, t)) = last_showinfo_pts(&out.log) {
+            let time = ((from + t) * 1e6).round() / 1e6;
+            return Ok(Some(LastFrame { from, pts, time }));
+        }
+    }
+    Ok(None)
+}
+
 fn thumbnail() -> Arc<dyn Tool> {
     let spec = video_spec("video.thumbnail", "Video Thumbnail")
         .describe("Grab a single frame as an image — at a time or percentage, or let FFmpeg's thumbnail filter pick the most representative frame")
         .keywords(&["poster", "cover", "preview image", "screenshot", "still", "frame grab"])
         .param(video_input(true))
         .param(ParamSpec::choice("mode", &[("best", "Most representative frame"), ("time", "At a specific time")]).default_str("best"))
-        .param(ParamSpec::text("time").default_str("10%").placeholder("10% or 00:00:05").describe("Time or percentage of the duration (for 'best', where to start looking)"))
+        .param(ParamSpec::text("time").default_str("10%").placeholder("10% or 00:00:05").describe("Time or percentage of the duration; 100% or a time past the end gives the last frame (for 'best', where to start looking)"))
         .param(ParamSpec::integer("width").range(16.0, 8192.0).describe("Scale to this width (keeps aspect)"))
         .param(ParamSpec::choice("format", &[("jpg", "JPEG"), ("png", "PNG"), ("webp", "WebP")]).default_str("jpg"));
     async_tool(spec, |ctx, p| async move {
         let files = p.files("input").to_vec();
         let fmt = p.str("format")?.to_string();
+        let best = p.str("mode")? == "best";
+        let percent: Option<f64> = p
+            .opt_str("time")
+            .and_then(|s| s.trim().strip_suffix('%')?.trim().parse().ok());
         let mut rep = Report::new(&["Video", "Image", "Time"]);
         for (i, f) in files.iter().enumerate() {
             let pr = probe_video(&ctx, f).await?;
-            let dur = pr.duration();
+            let mut dur = pr.duration();
+            let mut last = None;
+            if !best && dur.is_none() && percent.is_some() {
+                // A percentage of an unknown duration: measure it.
+                last = last_frame(&ctx, f, &pr).await?;
+                dur = last.as_ref().map(|l| l.time);
+            }
             let mut t = time_or_percent(&p, "time", dur)?.unwrap_or(0.0);
-            if let Some(d) = dur {
-                if t >= d {
-                    t = (d * 0.1).max(0.0);
+            let mut to_last = false;
+            if let Some(d) = dur.filter(|d| t >= *d) {
+                if best {
+                    let start = (d * 0.1).max(0.0);
+                    rep.warnings.push(format!(
+                        "{}: there is nothing to look through from {}, so the search started at {}",
+                        f.name,
+                        hms(t),
+                        hms(start)
+                    ));
+                    t = start;
+                } else {
+                    to_last = true;
                 }
             }
-            let mut vf = vec![];
-            if p.str("mode")? == "best" {
-                vf.push("thumbnail=n=120".to_string());
-            }
+            let mut scale = vec![];
             if let Some(w) = p.opt_int("width") {
                 if let Some(note) = upscale_note(f, &pr, w) {
                     rep.warnings.push(note);
                 }
-                vf.push(format!("scale={w}:-2:flags=lanczos"));
+                scale.push(format!("scale={w}:-2:flags=lanczos"));
             }
             let out = out_path(&ctx, f, "thumbnail", &fmt);
-            let mut ff = Ff::new().args(["-ss", &secs(t)]).input(&f.path).args([
-                "-an",
-                "-sn",
-                "-frames:v",
-                "1",
-                "-update",
-                "1",
-            ]);
-            if !vf.is_empty() {
-                ff = ff.args(["-vf", &vf.join(",")]);
+            let grab = |from: f64, mut vf: Vec<String>| {
+                if best {
+                    vf.push("thumbnail=n=120".to_string());
+                }
+                vf.extend(scale.iter().cloned());
+                let mut ff = seek_to(from).input(&f.path).args([
+                    "-an",
+                    "-sn",
+                    "-frames:v",
+                    "1",
+                    "-update",
+                    "1",
+                ]);
+                if !vf.is_empty() {
+                    ff = ff.args(["-vf", &vf.join(",")]);
+                }
+                ff.args(image_args(&fmt)).out(&out).no_progress()
+            };
+            if !to_last {
+                grab(t, vec![]).run(&ctx).await?;
+                // A seek that finds no frame succeeds without writing a file.
+                to_last = !out.exists();
             }
-            ff.args(image_args(&fmt))
-                .out(&out)
-                .no_progress()
-                .run(&ctx)
-                .await?;
+            if to_last {
+                if last.is_none() {
+                    last = last_frame(&ctx, f, &pr).await?;
+                }
+                let Some(l) = &last else {
+                    return Err(ToolError::input(format!(
+                        "'{}' has no video frame that can be decoded",
+                        f.name
+                    )));
+                };
+                let whole = percent == Some(100.0) && !best;
+                let (from, wanted) = if t < l.time && !whole {
+                    // The frame is there, but this file can't seek to it.
+                    let from = if t < l.from { 0.0 } else { l.from };
+                    (from, format!("gte(t\\,{})", secs(t - from)))
+                } else {
+                    if !whole && hms(t) != hms(l.time) {
+                        rep.warnings.push(format!(
+                            "{}: {} is past the last frame, so the last frame ({}) was used",
+                            f.name,
+                            hms(t),
+                            hms(l.time)
+                        ));
+                    }
+                    t = l.time;
+                    (l.from, format!("gte(pts\\,{})", l.pts))
+                };
+                let pick = vec![
+                    format!("select={wanted}"),
+                    "setpts=PTS-STARTPTS".to_string(),
+                ];
+                grab(from, pick).run(&ctx).await?;
+            }
             ctx.progress(span(i, files.len()).1, format!("Thumbnail {}", f.name));
             let a = ctx.artifact(&out)?;
             rep.rows
@@ -2789,6 +2911,22 @@ mod tests {
         assert_eq!(atempo_chain(2.0), "atempo=2.000000");
         assert_eq!(atempo_chain(4.0), "atempo=2.0,atempo=2.000000");
         assert_eq!(atempo_chain(0.25), "atempo=0.5,atempo=0.500000");
+    }
+
+    #[test]
+    fn showinfo_last_frame() {
+        let log: Vec<String> = [
+            "[Parsed_showinfo_0 @ 0x55] config in time_base: 1/15360, frame_rate: 30/1",
+            "[Parsed_showinfo_0 @ 0x55] config out time_base: 0/0, frame_rate: 0/0",
+            "[Parsed_showinfo_0 @ 0x55] n:   0 pts:      0 pts_time:0       duration:    512",
+            "[Parsed_showinfo_0 @ 0x55] n:  59 pts:  30208 pts_time:1.96667 duration:    512",
+            "[Parsed_showinfo_0 @ 0x55] color_range:unknown color_space:unknown",
+        ]
+        .map(String::from)
+        .into();
+        assert_eq!(last_showinfo_pts(&log), Some((30208, 30208.0 / 15360.0)));
+        assert_eq!(last_showinfo_pts(&log[..2]), None);
+        assert_eq!(last_showinfo_pts(&[]), None);
     }
 
     #[test]
