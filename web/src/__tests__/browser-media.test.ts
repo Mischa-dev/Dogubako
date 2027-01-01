@@ -86,6 +86,26 @@ function encodeFile(args: string[], name: string) {
   return new File([new Uint8Array(av.FS.readFile('/' + name))], name);
 }
 
+it.skipIf(!existsSync(rustAsset))('decodes the final WebP thumbnail after a seek past the last frame', async () => {
+  const video = encodeFile([
+    '-f', 'lavfi', '-i', "color=red:s=32x24:r=30:d=10,drawbox=c=blue:t=fill:enable='gte(n,150)'," +
+      "drawbox=c=lime:t=fill:enable='eq(n,299)'",
+    '-c:v', 'libx264', '-preset', 'ultrafast',
+  ], 'ending.mp4');
+  const result = await textHandlers['video.thumbnail'](
+    { input: ['video'], mode: 'time', time: '99.99%', format: 'webp' }, { file: () => video },
+  );
+  // Bundled FFmpeg can write an eight-byte WebP trailer even with no frame.
+  const image = await result.artifacts![0].blob.arrayBuffer();
+  output.dir.contents.set('thumbnail.webp', new WasiFile(new Uint8Array(image)));
+  expect(command('ffmpeg', ['-v', 'error', '-i', '/output/thumbnail.webp', '-vf', 'scale=1:1,format=rgb24',
+    '-f', 'rawvideo', 'pipe:1'])).toBe(0);
+  const [r, g, b] = bytes(job, 'media.stdout');
+  expect(r < 60 && g > 200 && b < 60).toBe(true);
+  expect(result.data).toMatchObject({ files: [{ time: expect.closeTo(299 / 30, 5) }] });
+  expect(result.warnings?.join(' ')).toContain('00:00:09.967');
+}, 30_000);
+
 it.skipIf(!existsSync(rustAsset)).each([
   { duration: 5, seconds: 2, width: 0, tail: false },
   { duration: 5, seconds: 2, width: 121, tail: false },

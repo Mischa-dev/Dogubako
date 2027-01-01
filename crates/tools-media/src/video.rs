@@ -1790,11 +1790,9 @@ async fn frame_at(
         }
         return Err(e);
     }
-    // libwebp may leave an empty file even on a successful exit.
-    Ok(path
-        .metadata()
-        .is_ok_and(|m| m.len() > 0)
-        .then_some(pts.unwrap_or(time)))
+    // With no frame, libwebp can still write an empty file or just a header.
+    // Only publish an image if showinfo saw a frame pass through the filter.
+    Ok(pts.filter(|_| path.metadata().is_ok_and(|m| m.len() > 0)))
 }
 
 fn extract_frames() -> Arc<dyn Tool> {
