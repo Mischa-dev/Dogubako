@@ -69,7 +69,8 @@ describe('bundled media worker', () => {
 // exercise the FFmpeg binary and protocol guard above.
 const rustAsset = resolve('src/lib/browser/assets/dogubako.wasm');
 
-it.skipIf(!existsSync(rustAsset))('runs every registered audio, video and speech job on generated fixtures', async () => {
+beforeAll(() => {
+  if (!existsSync(rustAsset)) return;
   const coreAsset = readFileSync(require.resolve('@ffmpeg/core/wasm'));
   const rust = readFileSync(rustAsset);
   vi.stubGlobal('fetch', async (url: string) => {
@@ -77,11 +78,50 @@ it.skipIf(!existsSync(rustAsset))('runs every registered audio, video and speech
     if (url.includes('dogubako.wasm')) return new Response(rust);
     throw new Error('Unexpected network access: ' + url);
   });
-  const encodeFile = (args: string[], name: string) => {
-    av.reset();
-    expect(av.exec('-v', 'error', ...args, '/' + name)).toBe(0);
-    return new File([new Uint8Array(av.FS.readFile('/' + name))], name);
-  };
+});
+
+function encodeFile(args: string[], name: string) {
+  av.reset();
+  expect(av.exec('-v', 'error', ...args, '/' + name)).toBe(0);
+  return new File([new Uint8Array(av.FS.readFile('/' + name))], name);
+}
+
+it.skipIf(!existsSync(rustAsset)).each([
+  { duration: 5, seconds: 2, width: 0, tail: false },
+  { duration: 5, seconds: 2, width: 121, tail: false },
+  { duration: 2, seconds: 1, width: 0, tail: true },
+])('previews both halves in order (video $duration s, width $width, audio tail $tail)', async ({ duration, seconds, width, tail }) => {
+  const video = encodeFile([
+    '-f', 'lavfi', '-i', `color=c=red:s=160x96:r=30:d=${duration},drawbox=c=blue:t=fill:enable='gte(n,${duration * 15})'`,
+    ...(tail ? ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo:d=10', '-c:a', 'aac'] : []),
+    '-c:v', 'libx264', '-preset', 'ultrafast',
+  ], 'halves.mp4');
+  const result = await textHandlers['video.preview'](
+    { input: ['video'], segments: 2, segment_seconds: seconds, width }, { file: () => video },
+  );
+  const preview = await result.artifacts![0].blob.arrayBuffer();
+  output.dir.contents.set('preview.mp4', new WasiFile(new Uint8Array(preview)));
+  const path = '/output/preview.mp4';
+  expect(probe(path)).toBe(0);
+  const info = JSON.parse(new TextDecoder().decode(bytes(job, 'media.stdout')));
+  expect(info.streams[0]).toMatchObject({ codec_type: 'video', width: width === 121 ? 122 : 160 });
+  if (tail) expect(info.streams[1]).toMatchObject({ codec_type: 'audio' });
+  if (width === 121) expect(result.warnings?.join(' ')).toContain('122');
+  if (tail) expect(result.warnings?.join(' ')).toMatch(/audio/i);
+
+  // Decode one RGB pixel per frame. Overlapping segments jump back from blue to red.
+  expect(command('ffmpeg', ['-v', 'error', '-i', path, '-vf', 'scale=1:1,format=rgb24',
+    '-fps_mode', 'passthrough', '-f', 'rawvideo', 'pipe:1'])).toBe(0);
+  const rgb = bytes(job, 'media.stdout');
+  let colors = '';
+  for (let i = 0; i < rgb.length; i += 3) {
+    const [r, g, b] = rgb.subarray(i, i + 3);
+    colors += r > 200 && g < 60 && b < 60 ? 'R' : b > 200 && g < 60 && r < 60 ? 'B' : '?';
+  }
+  expect(colors).toBe('R'.repeat(seconds * 30) + 'B'.repeat(seconds * 30));
+}, 30_000);
+
+it.skipIf(!existsSync(rustAsset))('runs every registered audio, video and speech job on generated fixtures', async () => {
   const audio = encodeFile(['-f', 'lavfi', '-i', 'sine=f=700:d=1.2', '-ar', '16000'], 'audio.wav');
   const video = encodeFile(['-f', 'lavfi', '-i', 'color=c=red:s=160x120:r=12:d=1.2', '-i', '/audio.wav', '-c:v', 'libx264', '-c:a', 'aac', '-shortest'], 'video.mp4');
   const gif = encodeFile(['-i', '/video.mp4', '-vf', 'scale=64:-1'], 'video.gif');
