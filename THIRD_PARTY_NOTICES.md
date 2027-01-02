@@ -29,21 +29,21 @@ also attaches the source tarballs of these components.
 
 | Library / program | Version | License | Source |
 |---|---|---|---|
-| ca-certificates | 2026-10-20 | MPL-2.0 |  |
+| ca-certificates | 2026-10-20 | MPL-2.0 | https://curl.se/ca/cacert-2026-10-20.pem |
 | dav1d | 1.5.4 | BSD-2-Clause |  |
-| ffmpeg | 9.0.2_1 | GPL-3.0-or-later |  |
-| lame | 4.0 | LGPL-2.0-or-later |  |
+| ffmpeg | 9.0.2_1 | GPL-3.0-or-later | https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz |
+| lame | 4.0 | LGPL-2.0-or-later | https://downloads.sourceforge.net/project/lame/lame/4.0/lame-4.0.tar.gz |
 | libvmaf | 3.2.1 | BSD-2-Clause-Patent |  |
 | libvpx | 1.17.0 | BSD-3-Clause |  |
-| mpg123 | 1.33.7 | LGPL-2.1-only |  |
+| mpg123 | 1.33.7 | LGPL-2.1-only | https://www.mpg123.de/download/mpg123-1.33.7.tar.bz2 |
 | openssl@4 | 4.1.0 | Apache-2.0 |  |
 | opus | 1.6.1 | BSD-3-Clause |  |
 | sdl2-compat | 2.32.74 | Zlib |  |
 | sdl3 | 3.4.18 | Zlib |  |
 | svt-av1 | 4.3.0 | BSD-3-Clause |  |
-| x264 | r3222 | GPL-2.0-or-later |  |
-| x265 | 4.3 | GPL-2.0-or-later |  |
-| xz | 5.8.4 | 0BSD AND GPL-2.0-or-later |  |
+| x264 | r3222 | GPL-2.0-or-later | https://code.videolan.org/videolan/x264.git @ b35605ace3ddf7c1a5d67a2eb553f034aef41d55 |
+| x265 | 4.3 | GPL-2.0-or-later | https://github.com/Multicorewareinc/x265/releases/download/4.3/x265_4.3.tar.gz |
+| xz | 5.8.4 | 0BSD AND GPL-2.0-or-later | https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz |
 
 #### qpdf 12.4.2_1
 
@@ -52,7 +52,7 @@ also attaches the source tarballs of these components.
 
 | Library / program | Version | License | Source |
 |---|---|---|---|
-| ca-certificates | 2026-10-20 | MPL-2.0 |  |
+| ca-certificates | 2026-10-20 | MPL-2.0 | https://curl.se/ca/cacert-2026-10-20.pem |
 | jpeg-turbo | 3.2.1 | IJG AND Zlib AND BSD-3-Clause |  |
 | openssl@4 | 4.1.0 | Apache-2.0 |  |
 | qpdf | 12.4.2_1 | Apache-2.0 |  |
@@ -66,33 +66,33 @@ also attaches the source tarballs of these components.
 | Library / program | Version | License | Source |
 |---|---|---|---|
 | brotli | 1.2.1 | MIT |  |
-| ca-certificates | 2026-10-20 | MPL-2.0 |  |
-| cairo | 1.18.6 | LGPL-2.1-only OR MPL-1.1 |  |
+| ca-certificates | 2026-10-20 | MPL-2.0 | https://curl.se/ca/cacert-2026-10-20.pem |
+| cairo | 1.18.6 | LGPL-2.1-only OR MPL-1.1 | https://cairographics.org/releases/cairo-1.18.6.tar.xz |
 | fontconfig | 2.18.3 | HPND-sell-variant AND Unicode-3.0 AND MIT-Modern-Variant AND MIT AND LicenseRef-Homebrew-public-domain |  |
 | freetype | 2.15.0 | FTL |  |
-| gettext | 1.0 | GPL-3.0-or-later AND LGPL-2.1-or-later |  |
+| gettext | 1.0 | GPL-3.0-or-later AND LGPL-2.1-or-later | https://ftpmirror.gnu.org/gettext/gettext-1.0.tar.gz |
 | giflib | 6.1.3 | MIT |  |
-| glib | 2.90.1 | LGPL-2.1-or-later |  |
-| gmp | 6.3.0 | LGPL-3.0-or-later OR GPL-2.0-or-later |  |
-| gnupg | 2.5.24_1 | GPL-3.0-or-later |  |
-| gnutls | 3.8.13_2 | LGPL-2.1-or-later AND GPL-3.0-only |  |
-| gpgme | 2.2.0 | LGPL-2.1-or-later |  |
-| gpgmepp | 2.2.0 | LGPL-2.1-or-later |  |
-| graphite2 | 1.3.15 | MIT OR MPL-2.0 OR LGPL-2.1-or-later OR GPL-2.0-or-later |  |
+| glib | 2.90.1 | LGPL-2.1-or-later | https://download.gnome.org/sources/glib/2.90/glib-2.90.1.tar.xz |
+| gmp | 6.3.0 | LGPL-3.0-or-later OR GPL-2.0-or-later | https://ftpmirror.gnu.org/gmp/gmp-6.3.0.tar.xz |
+| gnupg | 2.5.24_1 | GPL-3.0-or-later | https://gnupg.org/ftp/gcrypt/gnupg/gnupg-2.5.24.tar.bz2 |
+| gnutls | 3.8.13_2 | LGPL-2.1-or-later AND GPL-3.0-only | https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.13.tar.xz |
+| gpgme | 2.2.0 | LGPL-2.1-or-later | https://www.gnupg.org/ftp/gcrypt/gpgme/gpgme-2.2.0.tar.bz2 |
+| gpgmepp | 2.2.0 | LGPL-2.1-or-later | https://www.gnupg.org/ftp/gcrypt/gpgmepp/gpgmepp-2.2.0.tar.xz |
+| graphite2 | 1.3.15 | MIT OR MPL-2.0 OR LGPL-2.1-or-later OR GPL-2.0-or-later | https://github.com/silnrsi/graphite/releases/download/1.3.15/graphite2-1.3.15.tgz |
 | harfbuzz | 15.0.0_1 | MIT |  |
 | icu4c@79 | 79.1 | Unicode-3.0 |  |
 | jpeg-turbo | 3.2.1 | IJG AND Zlib AND BSD-3-Clause |  |
 | json-c | 0.19 | MIT |  |
-| libassuan | 3.0.2 | LGPL-2.1-or-later AND GPL-3.0-or-later AND FSFULLR |  |
-| libgcrypt | 1.12.4 | LGPL-2.1-or-later AND GPL-2.0-or-later |  |
-| libgpg-error | 1.61 | LGPL-2.1-or-later |  |
-| libidn2 | 2.3.8 | (GPL-2.0-or-later OR LGPL-3.0-or-later) AND (Unicode-TOU AND Unicode-DFS-2016) AND GPL-3.0-or-later AND LGPL-2.1-or-later AND FSFAP-no-warranty-disclaimer |  |
-| libksba | 1.8.1 | LGPL-3.0-or-later OR GPL-2.0-or-later |  |
+| libassuan | 3.0.2 | LGPL-2.1-or-later AND GPL-3.0-or-later AND FSFULLR | https://gnupg.org/ftp/gcrypt/libassuan/libassuan-3.0.2.tar.bz2 |
+| libgcrypt | 1.12.4 | LGPL-2.1-or-later AND GPL-2.0-or-later | https://gnupg.org/ftp/gcrypt/libgcrypt/libgcrypt-1.12.4.tar.bz2 |
+| libgpg-error | 1.61 | LGPL-2.1-or-later | https://gnupg.org/ftp/gcrypt/libgpg-error/libgpg-error-1.61.tar.bz2 |
+| libidn2 | 2.3.8 | (GPL-2.0-or-later OR LGPL-3.0-or-later) AND (Unicode-TOU AND Unicode-DFS-2016) AND GPL-3.0-or-later AND LGPL-2.1-or-later AND FSFAP-no-warranty-disclaimer | https://ftpmirror.gnu.org/libidn/libidn2-2.3.8.tar.gz |
+| libksba | 1.8.1 | LGPL-3.0-or-later OR GPL-2.0-or-later | https://gnupg.org/ftp/gcrypt/libksba/libksba-1.8.1.tar.bz2 |
 | libpng | 1.6.59 | libpng-2.0 |  |
-| libtasn1 | 4.21.0 | LGPL-2.1-or-later |  |
+| libtasn1 | 4.21.0 | LGPL-2.1-or-later | https://ftpmirror.gnu.org/libtasn1/libtasn1-4.21.0.tar.gz |
 | libtiff | 4.7.2 | libtiff |  |
-| libunistring | 1.5 | GPL-2.0-or-later OR LGPL-3.0-or-later |  |
-| libusb | 1.0.30 | LGPL-2.1-or-later |  |
+| libunistring | 1.5 | GPL-2.0-or-later OR LGPL-3.0-or-later | https://ftpmirror.gnu.org/libunistring/libunistring-1.5.tar.gz |
+| libusb | 1.0.30 | LGPL-2.1-or-later | https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2 |
 | libx11 | 1.8.14 | MIT |  |
 | libxau | 1.0.12 | MIT |  |
 | libxcb | 1.17.0 | MIT |  |
@@ -101,22 +101,22 @@ also attaches the source tarballs of these components.
 | libxrender | 0.9.13 | MIT |  |
 | little-cms2 | 2.19.1 | MIT |  |
 | lz4 | 1.10.0 | BSD-2-Clause |  |
-| lzo | 2.10 | GPL-2.0-or-later |  |
-| nettle | 4.0 | GPL-2.0-or-later OR LGPL-3.0-or-later |  |
-| npth | 1.8 | LGPL-2.1-or-later |  |
-| nspr | 4.40 | MPL-2.0 |  |
-| nss | 3.132 | MPL-2.0 |  |
+| lzo | 2.10 | GPL-2.0-or-later | https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz |
+| nettle | 4.0 | GPL-2.0-or-later OR LGPL-3.0-or-later | https://ftpmirror.gnu.org/nettle/nettle-4.0.tar.gz |
+| npth | 1.8 | LGPL-2.1-or-later | https://gnupg.org/ftp/gcrypt/npth/npth-1.8.tar.bz2 |
+| nspr | 4.40 | MPL-2.0 | https://archive.mozilla.org/pub/nspr/releases/v4.40/src/nspr-4.40.tar.gz |
+| nss | 3.132 | MPL-2.0 | https://ftp.mozilla.org/pub/security/nss/releases/NSS_3_132_RTM/src/nss-3.132.tar.gz |
 | openjpeg | 2.5.4_1 | BSD-2-Clause |  |
 | p11-kit | 0.26.5 | BSD-3-Clause |  |
 | pcre2 | 10.49 | BSD-3-Clause |  |
-| pinentry | 1.3.3 | GPL-2.0-or-later |  |
+| pinentry | 1.3.3 | GPL-2.0-or-later | https://www.gnupg.org/ftp/gcrypt/pinentry/pinentry-1.3.3.tar.bz2 |
 | pixman | 0.46.4 | MIT |  |
-| poppler | 26.10.0 | GPL-2.0-only OR GPL-3.0-only |  |
-| readline | 8.3.6 | GPL-3.0-or-later |  |
+| poppler | 26.10.0 | GPL-2.0-only OR GPL-3.0-only | https://poppler.freedesktop.org/poppler-26.10.0.tar.xz |
+| readline | 8.3.6 | GPL-3.0-or-later | https://ftpmirror.gnu.org/readline/readline-8.3.tar.gz |
 | webp | 1.6.0 | BSD-3-Clause |  |
 | xorgproto | 2026.1 | MIT |  |
-| xz | 5.8.4 | 0BSD AND GPL-2.0-or-later |  |
-| zstd | 1.5.7_1 | (BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT |  |
+| xz | 5.8.4 | 0BSD AND GPL-2.0-or-later | https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz |
+| zstd | 1.5.7_1 | (BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT | https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz |
 
 #### exiftool 13.55_1
 
@@ -127,8 +127,8 @@ also attaches the source tarballs of these components.
 | Library / program | Version | License | Source |
 |---|---|---|---|
 | brotli | 1.2.1 | MIT |  |
-| exiftool | 13.55_1 | Artistic-1.0-Perl OR GPL-1.0-or-later |  |
-| xz | 5.8.4 | 0BSD AND GPL-2.0-or-later |  |
+| exiftool | 13.55_1 | Artistic-1.0-Perl OR GPL-1.0-or-later | https://downloads.sourceforge.net/project/exiftool/Image-ExifTool-13.55.tar.gz |
+| xz | 5.8.4 | 0BSD AND GPL-2.0-or-later | https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz |
 
 #### sevenzip 26.05
 
@@ -138,7 +138,7 @@ also attaches the source tarballs of these components.
 
 | Library / program | Version | License | Source |
 |---|---|---|---|
-| sevenzip | 26.05 | LGPL-2.1-or-later AND BSD-3-Clause |  |
+| sevenzip | 26.05 | LGPL-2.1-or-later AND BSD-3-Clause | https://github.com/ip7z/7zip/archive/refs/tags/26.05.tar.gz |
 
 ### Downloaded on first use
 
@@ -155,19 +155,19 @@ also attaches the source tarballs of these components.
 | giflib | 6.1.3 | MIT |  |
 | imagemagick | 7.1.2-35 | ImageMagick |  |
 | jpeg-turbo | 3.2.1 | IJG AND Zlib AND BSD-3-Clause |  |
-| libde265 | 1.1.3 | LGPL-3.0-or-later |  |
-| libheif | 1.23.7 | LGPL-3.0-or-later |  |
+| libde265 | 1.1.3 | LGPL-3.0-or-later | https://github.com/strukturag/libde265/releases/download/v1.1.3/libde265-1.1.3.tar.gz |
+| libheif | 1.23.7 | LGPL-3.0-or-later | https://github.com/strukturag/libheif/releases/download/v1.23.7/libheif-1.23.7.tar.gz |
 | libpng | 1.6.59 | libpng-2.0 |  |
 | libtiff | 4.7.2 | libtiff |  |
-| libtool | 2.6.2 | GPL-2.0-or-later |  |
+| libtool | 2.6.2 | GPL-2.0-or-later | https://ftpmirror.gnu.org/libtool/libtool-2.6.2.tar.xz |
 | libvmaf | 3.2.1 | BSD-2-Clause-Patent |  |
 | little-cms2 | 2.19.1 | MIT |  |
 | lz4 | 1.10.0 | BSD-2-Clause |  |
-| m4 | 1.4.21 | GPL-3.0-or-later |  |
+| m4 | 1.4.21 | GPL-3.0-or-later | https://ftpmirror.gnu.org/m4/m4-1.4.21.tar.xz |
 | webp | 1.6.0 | BSD-3-Clause |  |
-| x265 | 4.3 | GPL-2.0-or-later |  |
-| xz | 5.8.4 | 0BSD AND GPL-2.0-or-later |  |
-| zstd | 1.5.7_1 | (BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT |  |
+| x265 | 4.3 | GPL-2.0-or-later | https://github.com/Multicorewareinc/x265/releases/download/4.3/x265_4.3.tar.gz |
+| xz | 5.8.4 | 0BSD AND GPL-2.0-or-later | https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz |
+| zstd | 1.5.7_1 | (BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT | https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz |
 
 #### ghostscript 10.08.0
 
@@ -178,29 +178,29 @@ also attaches the source tarballs of these components.
 | Library / program | Version | License | Source |
 |---|---|---|---|
 | brotli | 1.2.1 | MIT |  |
-| cairo | 1.18.6 | LGPL-2.1-only OR MPL-1.1 |  |
+| cairo | 1.18.6 | LGPL-2.1-only OR MPL-1.1 | https://cairographics.org/releases/cairo-1.18.6.tar.xz |
 | fontconfig | 2.18.3 | HPND-sell-variant AND Unicode-3.0 AND MIT-Modern-Variant AND MIT AND LicenseRef-Homebrew-public-domain |  |
 | freetype | 2.15.0 | FTL |  |
-| fribidi | 1.0.18 | GPL-2.0-or-later AND LGPL-2.1-or-later |  |
-| gettext | 1.0 | GPL-3.0-or-later AND LGPL-2.1-or-later |  |
-| ghostscript | 10.08.0 | AGPL-3.0-or-later |  |
+| fribidi | 1.0.18 | GPL-2.0-or-later AND LGPL-2.1-or-later | https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz |
+| gettext | 1.0 | GPL-3.0-or-later AND LGPL-2.1-or-later | https://ftpmirror.gnu.org/gettext/gettext-1.0.tar.gz |
+| ghostscript | 10.08.0 | AGPL-3.0-or-later | https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10080/ghostpdl-10.08.0.tar.xz |
 | giflib | 6.1.3 | MIT |  |
-| glib | 2.90.1 | LGPL-2.1-or-later |  |
-| graphite2 | 1.3.15 | MIT OR MPL-2.0 OR LGPL-2.1-or-later OR GPL-2.0-or-later |  |
+| glib | 2.90.1 | LGPL-2.1-or-later | https://download.gnome.org/sources/glib/2.90/glib-2.90.1.tar.xz |
+| graphite2 | 1.3.15 | MIT OR MPL-2.0 OR LGPL-2.1-or-later OR GPL-2.0-or-later | https://github.com/silnrsi/graphite/releases/download/1.3.15/graphite2-1.3.15.tgz |
 | harfbuzz | 15.0.0_1 | MIT |  |
 | icu4c@79 | 79.1 | Unicode-3.0 |  |
-| jbig2dec | 0.20 | AGPL-3.0-or-later |  |
+| jbig2dec | 0.20 | AGPL-3.0-or-later | https://github.com/ArtifexSoftware/jbig2dec/archive/refs/tags/0.20.tar.gz |
 | jpeg-turbo | 3.2.1 | IJG AND Zlib AND BSD-3-Clause |  |
 | json-c | 0.19 | MIT |  |
 | leptonica | 1.87.0 | BSD-2-Clause |  |
 | libarchive | 3.8.11 | BSD-2-Clause |  |
 | libb2 | 0.98.1 | CC0-1.0 |  |
-| libdatrie | 0.2.14 | LGPL-2.1-or-later |  |
-| libidn | 1.44 | GPL-2.0-or-later OR LGPL-3.0-or-later |  |
+| libdatrie | 0.2.14 | LGPL-2.1-or-later | https://github.com/tlwg/libdatrie/releases/download/v0.2.14/libdatrie-0.2.14.tar.xz |
+| libidn | 1.44 | GPL-2.0-or-later OR LGPL-3.0-or-later | https://ftpmirror.gnu.org/libidn/libidn-1.44.tar.gz |
 | libpng | 1.6.59 | libpng-2.0 |  |
-| libthai | 0.1.30 | LGPL-2.1-or-later |  |
+| libthai | 0.1.30 | LGPL-2.1-or-later | https://linux.thai.net/pub/thailinux/software/libthai/libthai-0.1.30.tar.xz |
 | libtiff | 4.7.2 | libtiff |  |
-| libunistring | 1.5 | GPL-2.0-or-later OR LGPL-3.0-or-later |  |
+| libunistring | 1.5 | GPL-2.0-or-later OR LGPL-3.0-or-later | https://ftpmirror.gnu.org/libunistring/libunistring-1.5.tar.gz |
 | libx11 | 1.8.14 | MIT |  |
 | libxau | 1.0.12 | MIT |  |
 | libxcb | 1.17.0 | MIT |  |
@@ -209,16 +209,16 @@ also attaches the source tarballs of these components.
 | libxrender | 0.9.13 | MIT |  |
 | little-cms2 | 2.19.1 | MIT |  |
 | lz4 | 1.10.0 | BSD-2-Clause |  |
-| lzo | 2.10 | GPL-2.0-or-later |  |
+| lzo | 2.10 | GPL-2.0-or-later | https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz |
 | openjpeg | 2.5.4_1 | BSD-2-Clause |  |
-| pango | 1.58.2 | LGPL-2.0-or-later |  |
+| pango | 1.58.2 | LGPL-2.0-or-later | https://download.gnome.org/sources/pango/1.58/pango-1.58.2.tar.xz |
 | pcre2 | 10.49 | BSD-3-Clause |  |
 | pixman | 0.46.4 | MIT |  |
 | tesseract | 5.5.4 | Apache-2.0 |  |
 | webp | 1.6.0 | BSD-3-Clause |  |
 | xorgproto | 2026.1 | MIT |  |
-| xz | 5.8.4 | 0BSD AND GPL-2.0-or-later |  |
-| zstd | 1.5.7_1 | (BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT |  |
+| xz | 5.8.4 | 0BSD AND GPL-2.0-or-later | https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz |
+| zstd | 1.5.7_1 | (BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT | https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz |
 
 #### tesseract 5.5.4
 
@@ -229,14 +229,14 @@ also attaches the source tarballs of these components.
 | Library / program | Version | License | Source |
 |---|---|---|---|
 | brotli | 1.2.1 | MIT |  |
-| cairo | 1.18.6 | LGPL-2.1-only OR MPL-1.1 |  |
+| cairo | 1.18.6 | LGPL-2.1-only OR MPL-1.1 | https://cairographics.org/releases/cairo-1.18.6.tar.xz |
 | fontconfig | 2.18.3 | HPND-sell-variant AND Unicode-3.0 AND MIT-Modern-Variant AND MIT AND LicenseRef-Homebrew-public-domain |  |
 | freetype | 2.15.0 | FTL |  |
-| fribidi | 1.0.18 | GPL-2.0-or-later AND LGPL-2.1-or-later |  |
-| gettext | 1.0 | GPL-3.0-or-later AND LGPL-2.1-or-later |  |
+| fribidi | 1.0.18 | GPL-2.0-or-later AND LGPL-2.1-or-later | https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz |
+| gettext | 1.0 | GPL-3.0-or-later AND LGPL-2.1-or-later | https://ftpmirror.gnu.org/gettext/gettext-1.0.tar.gz |
 | giflib | 6.1.3 | MIT |  |
-| glib | 2.90.1 | LGPL-2.1-or-later |  |
-| graphite2 | 1.3.15 | MIT OR MPL-2.0 OR LGPL-2.1-or-later OR GPL-2.0-or-later |  |
+| glib | 2.90.1 | LGPL-2.1-or-later | https://download.gnome.org/sources/glib/2.90/glib-2.90.1.tar.xz |
+| graphite2 | 1.3.15 | MIT OR MPL-2.0 OR LGPL-2.1-or-later OR GPL-2.0-or-later | https://github.com/silnrsi/graphite/releases/download/1.3.15/graphite2-1.3.15.tgz |
 | harfbuzz | 15.0.0_1 | MIT |  |
 | icu4c@79 | 79.1 | Unicode-3.0 |  |
 | jpeg-turbo | 3.2.1 | IJG AND Zlib AND BSD-3-Clause |  |
@@ -244,11 +244,11 @@ also attaches the source tarballs of these components.
 | leptonica | 1.87.0 | BSD-2-Clause |  |
 | libarchive | 3.8.11 | BSD-2-Clause |  |
 | libb2 | 0.98.1 | CC0-1.0 |  |
-| libdatrie | 0.2.14 | LGPL-2.1-or-later |  |
+| libdatrie | 0.2.14 | LGPL-2.1-or-later | https://github.com/tlwg/libdatrie/releases/download/v0.2.14/libdatrie-0.2.14.tar.xz |
 | libpng | 1.6.59 | libpng-2.0 |  |
-| libthai | 0.1.30 | LGPL-2.1-or-later |  |
+| libthai | 0.1.30 | LGPL-2.1-or-later | https://linux.thai.net/pub/thailinux/software/libthai/libthai-0.1.30.tar.xz |
 | libtiff | 4.7.2 | libtiff |  |
-| libunistring | 1.5 | GPL-2.0-or-later OR LGPL-3.0-or-later |  |
+| libunistring | 1.5 | GPL-2.0-or-later OR LGPL-3.0-or-later | https://ftpmirror.gnu.org/libunistring/libunistring-1.5.tar.gz |
 | libx11 | 1.8.14 | MIT |  |
 | libxau | 1.0.12 | MIT |  |
 | libxcb | 1.17.0 | MIT |  |
@@ -257,16 +257,16 @@ also attaches the source tarballs of these components.
 | libxrender | 0.9.13 | MIT |  |
 | little-cms2 | 2.19.1 | MIT |  |
 | lz4 | 1.10.0 | BSD-2-Clause |  |
-| lzo | 2.10 | GPL-2.0-or-later |  |
+| lzo | 2.10 | GPL-2.0-or-later | https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz |
 | openjpeg | 2.5.4_1 | BSD-2-Clause |  |
-| pango | 1.58.2 | LGPL-2.0-or-later |  |
+| pango | 1.58.2 | LGPL-2.0-or-later | https://download.gnome.org/sources/pango/1.58/pango-1.58.2.tar.xz |
 | pcre2 | 10.49 | BSD-3-Clause |  |
 | pixman | 0.46.4 | MIT |  |
 | tesseract | 5.5.4 | Apache-2.0 |  |
 | webp | 1.6.0 | BSD-3-Clause |  |
 | xorgproto | 2026.1 | MIT |  |
-| xz | 5.8.4 | 0BSD AND GPL-2.0-or-later |  |
-| zstd | 1.5.7_1 | (BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT |  |
+| xz | 5.8.4 | 0BSD AND GPL-2.0-or-later | https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz |
+| zstd | 1.5.7_1 | (BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT | https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz |
 
 #### pandoc 3.13
 
@@ -275,8 +275,8 @@ also attaches the source tarballs of these components.
 
 | Library / program | Version | License | Source |
 |---|---|---|---|
-| gmp | 6.3.0 | LGPL-3.0-or-later OR GPL-2.0-or-later |  |
-| pandoc | 3.13 | GPL-2.0-or-later |  |
+| gmp | 6.3.0 | LGPL-3.0-or-later OR GPL-2.0-or-later | https://ftpmirror.gnu.org/gmp/gmp-6.3.0.tar.xz |
+| pandoc | 3.13 | GPL-2.0-or-later | https://github.com/jgm/pandoc/archive/refs/tags/3.13.tar.gz |
 
 #### whisper v1.7.6
 

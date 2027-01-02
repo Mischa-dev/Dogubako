@@ -1,10 +1,12 @@
 ---
 title: Try the alpha
-description: Install Dogubako 0.1.0-alpha.3, install the Linux app or open the unsigned macOS app, load the homelab image, and report what breaks.
+description: Install Dogubako 0.1.0-alpha.4, install the Linux app or open the unsigned macOS app, load the homelab image, and report what breaks.
 ---
 
-**0.1.0-alpha.3** is the third public test build. It adds the official
-[tool store](/develop/extensions/), tool packs and a Linux desktop app. Things will break, and
+**0.1.0-alpha.4** is the fourth public test build. Most PDF and
+document tools now run on Dogubako's own code instead of qpdf, Poppler and
+Pandoc, and 25 overlapping tools were merged into the ones that covered them
+(old names keep working). Things will break, and
 settings or file formats may change before 1.0. Please
 [report problems](https://github.com/mischa-dev/dogubako/issues) as you find
 them.
@@ -13,12 +15,12 @@ them.
 
 | | Download | Notes |
 |---|---|---|
-| macOS app | `Dogubako_0.1.0-alpha.3_aarch64.dmg` | Apple silicon, macOS 15 (Sequoia) or newer |
-| Linux app | `Dogubako_0.1.0-alpha.3_amd64.deb` | x86-64, Debian 12+, Ubuntu 22.04+ and distros based on them. Uses the engines installed on the system |
-| Homelab / server | `ghcr.io/mischa-dev/dogubako:0.1.0-alpha.3` | Docker, linux/amd64, every engine except LibreOffice, rembg, Real-ESRGAN and yt-dlp. Private for now: [build it yourself](/self-hosting/docker/) |
+| macOS app | `Dogubako_0.1.0-alpha.4_aarch64.dmg` | Apple silicon, macOS 15 (Sequoia) or newer |
+| Linux app | `Dogubako_0.1.0-alpha.4_amd64.deb` | x86-64, Debian 12+, Ubuntu 22.04+ and distros based on them. Uses the engines installed on the system |
+| Homelab / server | `ghcr.io/mischa-dev/dogubako:0.1.0-alpha.4` | Docker, linux/amd64, every engine except LibreOffice, rembg, Real-ESRGAN and yt-dlp. Private for now: [build it yourself](/self-hosting/docker/) |
 | CLI | `dogubako-<target>` for Linux x86-64, macOS Apple silicon and Windows x86-64 | Uses the engines installed on the system. Linux needs glibc 2.28+ (Debian 10+, Ubuntu 20.04+, RHEL 8+) |
 | Checksums | `SHA256SUMS.txt` | |
-| Engine sources | `engine-sources-0.1.0-alpha.3.tar` | Corresponding source for the GPL, LGPL, AGPL and MPL engines |
+| Engine sources | `engine-sources-0.1.0-alpha.4.tar` | Corresponding source for the GPL, LGPL, AGPL and MPL engines |
 
 Everything is on the
 [GitHub release](https://github.com/mischa-dev/dogubako/releases). Not in
@@ -32,7 +34,7 @@ Install the `.deb` with apt, which also pulls in WebKitGTK, GTK and the
 recommended engines, then start Dogubako from the app menu:
 
 ```sh
-sudo apt install ./Dogubako_0.1.0-alpha.3_amd64.deb
+sudo apt install ./Dogubako_0.1.0-alpha.4_amd64.deb
 ```
 
 The Linux app uses the engines installed on the system; **Settings →

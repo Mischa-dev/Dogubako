@@ -128,7 +128,7 @@ preserve any existing settings). Do not use this older image with data from
 a newer build.
 
 ```dotenv
-DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.2
+DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.4
 ```
 
 Use the Compose file that supports `DOGUBAKO_IMAGE`. Confirm

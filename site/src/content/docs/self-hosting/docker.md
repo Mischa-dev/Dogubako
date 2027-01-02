@@ -37,7 +37,7 @@ the image's writable `/data` directory.
 
 ```sh
 mkdir ./data && sudo chown 10001 ./data && \
-  DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.2 \
+  DOGUBAKO_IMAGE=ghcr.io/mischa-dev/dogubako:0.1.0-alpha.4 \
   docker compose up --wait --wait-timeout 120 --no-build --pull always dogubako
 ```
 

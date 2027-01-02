@@ -1671,7 +1671,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-browser"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "dogubako-core",
  "dogubako-tools-docs",
@@ -1687,7 +1687,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-cli"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "assert_cmd",
  "async-trait",
@@ -1710,7 +1710,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-core"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1745,7 +1745,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-markup"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "base64 0.22.1",
  "csv",
@@ -1758,7 +1758,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-mcp"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1771,7 +1771,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-pdf-text"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "hayro 0.10.0",
  "unicode-normalization",
@@ -1779,7 +1779,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-server"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "argon2",
  "async-trait",
@@ -1812,7 +1812,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-tools"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "dogubako-core",
  "dogubako-tools-docs",
@@ -1826,7 +1826,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-tools-docs"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "dogubako-core",
  "dogubako-markup",
@@ -1848,7 +1848,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-tools-files"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "base64 0.23.1",
  "blake2",
@@ -1885,7 +1885,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-tools-image"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "ab_glyph",
  "dogubako-core",
@@ -1910,7 +1910,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-tools-media"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "dogubako-core",
  "serde",
@@ -1923,7 +1923,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-tools-net"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -1953,7 +1953,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-tools-system"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "chrono",
  "dogubako-core",
@@ -1969,7 +1969,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-tools-text"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "ammonia",
  "base64 0.23.1",
@@ -2033,7 +2033,7 @@ dependencies = [
 
 [[package]]
 name = "dogubako-typeset"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "typst",
  "typst-assets",
