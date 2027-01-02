@@ -32,7 +32,154 @@ pub fn text_of(path: &Path) -> Result<String, String> {
     if matches!(ext.as_str(), "txt" | "text" | "md" | "csv" | "eml") {
         return Ok(String::from_utf8_lossy(&bytes).into_owned());
     }
-    Err("only PDFs and text files are read (run OCR on images first)".into())
+    Err("only PDFs, pictures and text files are read".into())
+}
+
+/// Read the pictures among `sources`, and PDFs with no text layer, with OCR
+/// (Tesseract). Returns the text (or why it couldn't be read) for each such
+/// file, and a note for the whole run when the OCR engine is missing.
+pub fn ocr_pictures(
+    ctx: &dogubako_core::prelude::ToolContext,
+    sources: &[std::path::PathBuf],
+) -> (
+    std::collections::HashMap<std::path::PathBuf, Result<String, String>>,
+    Option<String>,
+) {
+    let mut texts = std::collections::HashMap::new();
+    let scans: Vec<&std::path::PathBuf> = sources
+        .iter()
+        .filter(|p| {
+            is_picture(p) || (is_pdf(p) && text_of(p).map(|t| !has_text(&t)).unwrap_or(false))
+        })
+        .collect();
+    if scans.is_empty() {
+        return (texts, None);
+    }
+    {
+        if ctx.command("tesseract").is_err() {
+            let n = scans.len();
+            for p in scans {
+                texts.insert(
+                    p.clone(),
+                    Err("it is a scan, and reading scans needs the OCR engine (Tesseract), which is not installed".into()),
+                );
+            }
+            let note = format!(
+                "{n} file(s) are scans with no text in them. Install the OCR engine, Tesseract \
+                 (Settings > Dependencies, or `dogubako deps`), to read their date and shop."
+            );
+            return (texts, Some(note));
+        }
+        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+            return (texts, None);
+        };
+        for (i, p) in scans.iter().enumerate() {
+            ctx.progress(
+                i as f32 / scans.len() as f32,
+                format!(
+                    "reading {} with OCR",
+                    p.file_name().unwrap_or_default().to_string_lossy()
+                ),
+            );
+            texts.insert((*p).clone(), handle.block_on(ocr_one(ctx, p, i)));
+        }
+        (texts, None)
+    }
+}
+
+fn is_pdf(path: &Path) -> bool {
+    path.extension()
+        .map(|e| e.eq_ignore_ascii_case("pdf"))
+        .unwrap_or(false)
+}
+
+async fn ocr_one(
+    ctx: &dogubako_core::prelude::ToolContext,
+    path: &Path,
+    i: usize,
+) -> Result<String, String> {
+    let input = if is_pdf(path) {
+        let pgm = first_page_pgm(path, 300.0)?;
+        let tmp = ctx.temp_path(&format!("ocr-{i}.pgm"));
+        std::fs::write(&tmp, pgm).map_err(|e| e.to_string())?;
+        tmp
+    } else {
+        path.to_path_buf()
+    };
+    let out = ctx
+        .command("tesseract")
+        .map_err(|e| e.to_string())?
+        .readable(&input)
+        .arg(&input)
+        .arg("stdout")
+        .args(["-l", "eng", "--psm", "4"])
+        .run()
+        .await;
+    if is_pdf(path) {
+        let _ = std::fs::remove_file(&input);
+    }
+    let text = out
+        .map_err(|e| format!("OCR could not read it ({e})"))?
+        .stdout_text();
+    if has_text(&text) {
+        Ok(text)
+    } else {
+        Err("OCR found no readable text in it".into())
+    }
+}
+
+/// Picture formats Tesseract reads.
+pub fn is_picture(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    matches!(
+        ext.as_str(),
+        "png" | "jpg" | "jpeg" | "tif" | "tiff" | "bmp" | "webp" | "gif" | "pnm" | "pgm" | "ppm"
+    )
+}
+
+/// Whether extracted text is enough to name a file by (a scanned PDF often
+/// has no text layer at all, or only a few stray characters).
+pub fn has_text(text: &str) -> bool {
+    text.chars().filter(|c| c.is_alphanumeric()).count() >= 4
+}
+
+/// The first page of a PDF as a grayscale PGM image Tesseract can read.
+pub fn first_page_pgm(path: &Path, dpi: f32) -> Result<Vec<u8>, String> {
+    use hayro::hayro_interpret::InterpreterSettings;
+    use hayro::hayro_syntax::Pdf;
+    use hayro::vello_cpu::color::palette::css::WHITE;
+    use hayro::vello_cpu::peniko::ImageAlphaType;
+    use hayro::{render, PixmapSettings, RenderCache, RenderSettings};
+    let data = std::sync::Arc::new(std::fs::read(path).map_err(|e| e.to_string())?);
+    let pdf = Pdf::new(data).map_err(|_| "not a readable PDF".to_string())?;
+    let pages = pdf.pages();
+    let page = pages.first().ok_or("the PDF has no pages")?;
+    let scale = dpi / 72.0;
+    let settings = PixmapSettings {
+        x_scale: scale,
+        y_scale: scale,
+        bg_color: WHITE,
+    };
+    let cache = RenderCache::new();
+    let pixmap = render(
+        page,
+        &cache,
+        &InterpreterSettings::default(),
+        &RenderSettings::default(),
+        &settings,
+    );
+    let (w, h) = (pixmap.width() as usize, pixmap.height() as usize);
+    let rgba = pixmap.take_rgba8(ImageAlphaType::Alpha);
+    let mut out = format!("P5\n{w} {h}\n255\n").into_bytes();
+    out.reserve(w * h);
+    for px in rgba.as_chunks::<4>().0 {
+        let l = (px[0] as u32 * 299 + px[1] as u32 * 587 + px[2] as u32 * 114) / 1000;
+        out.push(l as u8);
+    }
+    Ok(out)
 }
 
 const MONTHS: [&str; 12] = [
@@ -109,7 +256,8 @@ pub fn first_line(text: &str) -> Option<String> {
     let line = text
         .lines()
         .map(str::trim)
-        .find(|l| l.chars().any(char::is_alphabetic))?;
+        // Two letters at least: OCR often reads specks as a stray "a" or "|".
+        .find(|l| l.chars().filter(|c| c.is_alphabetic()).count() >= 2)?;
     let cleaned: String = line
         .chars()
         .map(|c| match c {

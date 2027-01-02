@@ -12,7 +12,6 @@ brotli = "9.1.1"
 bzip2 = "0.6.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 crc32fast = "1.5.4"
-dogubako-pdf-text = { workspace = true }
 dogubako-core = { workspace = true }
 flate2 = "1.1.10"
 globset = "0.4.21"
@@ -38,6 +37,9 @@ zip = { version = "9.2.1", default-features = false, features = ["deflate", "def
 zstd = "0.14.3"
 
 [target.'cfg(not(target_os = "wasi"))'.dependencies]
+# Reading each file's text for Batch Rename (native only).
+dogubako-pdf-text = { workspace = true }
+hayro = "0.10.0"
 tokio = { version = "1", features = ["full"] }
 
 [target.'cfg(target_os = "wasi")'.dependencies]

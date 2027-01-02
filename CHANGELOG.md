@@ -26,8 +26,11 @@ All notable changes to Dogubako are recorded here. The format follows
   built-in tool's preview and results.
 - **Batch Rename reads each file's text**: `{doc_date}` (the first date in a
   PDF or text file, as YYYY-MM-DD) and `{first_line}` (its first line, made
-  safe for a file name). A new **New names** list renames exactly the files
-  you list (`current => new`), and every run returns the list that undoes it.
+  safe for a file name). Photos and scans with no text in them (pictures, or
+  PDFs with no text layer) are read with OCR when Tesseract is installed; a
+  file OCR can't read, or a missing OCR engine, is named in the preview. A new
+  **New names** list renames exactly the files you list (`current => new`),
+  and every run returns the list that undoes it.
 
 ### Changed
 

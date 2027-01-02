@@ -67,6 +67,7 @@ pub trait Tool: Send + Sync + 'static {
     /// Connect to other tools in `reg` before registration (a preset
     /// manifest finds the built-in tool it runs). An error keeps the tool
     /// from loading.
+    #[cfg(not(target_os = "wasi"))]
     fn link(&self, _reg: &crate::registry::Registry) -> Result<(), String> {
         Ok(())
     }

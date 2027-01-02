@@ -19687,7 +19687,7 @@
     {
      "name": "template",
      "label": "New name",
-     "description": "Placeholders: {name} (name without extension), {ext} (extension incl. dot), {n} / {n:03} (counter), {date} (modified date), {parent}, {original}, {doc_date} (first date in the file's text, as 2026-12-30), {first_line} (first line of its text, such as a receipt's shop; PDFs and text files)",
+     "description": "Placeholders: {name} (name without extension), {ext} (extension incl. dot), {n} / {n:03} (counter), {date} (modified date), {parent}, {original}, {doc_date} (first date in the file's text, as 2026-12-30), {first_line} (first line of its text, such as a receipt's shop; PDFs, text files, and scans or photos read with OCR)",
      "type": "text",
      "multiline": false,
      "max_len": 1024,
@@ -19819,6 +19819,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "tesseract"
+   ],
    "permissions": [
     "host_fs_read",
     "host_fs_write"

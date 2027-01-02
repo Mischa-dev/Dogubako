@@ -1615,3 +1615,40 @@ async fn batch_rename_names_scans_by_their_date_and_shop_and_undoes() {
         "{err}"
     );
 }
+
+/// A picture with no text: OCR reads nothing, or, without Tesseract, the
+/// run says the OCR engine is missing. Text files still get named.
+#[tokio::test]
+async fn batch_rename_reads_scans_with_ocr_or_says_the_engine_is_missing() {
+    let h = harness();
+    let d = h.path("pictures");
+    std::fs::create_dir_all(&d).unwrap();
+    // A blank white picture: OCR finds nothing in it.
+    let mut blank = b"P5\n200 100\n255\n".to_vec();
+    blank.extend(std::iter::repeat_n(255u8, 200 * 100));
+    std::fs::write(d.join("IMG_0001.pgm"), &blank).unwrap();
+    std::fs::write(d.join("note.txt"), "Safeway\n12/30/2026\n").unwrap();
+    let out = h
+        .run(
+            "files.batch_rename",
+            json!({"path": s(&d), "template": "{doc_date}_{first_line}{ext}"}),
+        )
+        .await
+        .unwrap();
+    let rows = &out.data["table"]["rows"];
+    assert_eq!(rows[1][1], "2026-12-30_Safeway.txt", "{out:?}");
+    let status = rows[0][2].as_str().unwrap();
+    let engine = dogubako_core::deps::DepRegistry::new(vec![]).available("tesseract");
+    if engine {
+        assert!(status.contains("OCR found no readable text"), "{status}");
+    } else {
+        assert!(status.contains("needs the OCR engine"), "{status}");
+        assert!(
+            out.warnings
+                .iter()
+                .any(|w| w.contains("Install the OCR engine")),
+            "{:?}",
+            out.warnings
+        );
+    }
+}

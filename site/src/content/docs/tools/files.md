@@ -441,7 +441,7 @@ Also found by: rename, batch rename, bulk rename, mass rename, numbering, regex,
 | `path` | positional | folder path |  | Rename the files directly inside this folder. |
 | `files` | `--files` | text (multi-line) |  | One file path per line (instead of a folder). *Advanced.* |
 | `filter` | `--filter` | text |  | Glob, e.g. '\*.jpg' (folder mode). |
-| `template` | `--template` | text | `{name}{ext}` | Placeholders: {name} (name without extension), {ext} (extension incl. dot), {n} / {n:03} (counter), {date} (modified date), {parent}, {original}, {doc\_date} (first date in the file's text, as 2026-12-30), {first\_line} (first line of its text, such as a receipt's shop; PDFs and text files). |
+| `template` | `--template` | text | `{name}{ext}` | Placeholders: {name} (name without extension), {ext} (extension incl. dot), {n} / {n:03} (counter), {date} (modified date), {parent}, {original}, {doc\_date} (first date in the file's text, as 2026-12-30), {first\_line} (first line of its text, such as a receipt's shop; PDFs, text files, and scans or photos read with OCR). |
 | `renames` | `--renames` | text (multi-line) |  | One 'current name =&gt; new name' per line for files in the folder; only those files are renamed (this is also how to undo a rename). *Advanced.* |
 | `find` | `--find` | text |  | Applied to {name}. |
 | `replace` | `--replace` | text |  | Use $1, $2 for capture groups. |

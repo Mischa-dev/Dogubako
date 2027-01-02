@@ -23,6 +23,23 @@ pub struct Rules {
     pub case: String,
     pub start: i64,
     pub step: i64,
+    /// Text already read for some files (by OCR), used before reading the
+    /// file itself.
+    pub texts: std::collections::HashMap<PathBuf, Result<String, String>>,
+}
+
+impl Rules {
+    /// Whether the template names each file from what it says.
+    pub fn wants_text(&self) -> bool {
+        self.template.contains("{doc_date}") || self.template.contains("{first_line}")
+    }
+
+    fn text(&self, path: &Path) -> Result<String, String> {
+        match self.texts.get(path) {
+            Some(t) => t.clone(),
+            None => crate::rename_content::text_of(path),
+        }
+    }
 }
 
 fn title_case(s: &str) -> String {
@@ -78,27 +95,31 @@ pub fn render(rules: &Rules, path: &Path, index: usize) -> Result<String, String
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
     // What the file says, read only when the template asks for it.
-    let wants_text =
-        rules.template.contains("{doc_date}") || rules.template.contains("{first_line}");
-    let text = if wants_text {
+    let text = if rules.wants_text() {
         Some(
-            crate::rename_content::text_of(path)
+            rules
+                .text(path)
                 .map_err(|e| format!("can't read its text: {e}"))?,
         )
     } else {
         None
     };
+    let read_by_ocr = if rules.texts.contains_key(path) {
+        " (read by OCR)"
+    } else {
+        ""
+    };
     let doc_date = match &text {
         Some(t) if rules.template.contains("{doc_date}") => Some(
             crate::rename_content::first_date(t)
-                .ok_or_else(|| "no date found in its text".to_string())?,
+                .ok_or_else(|| format!("no date found in its text{read_by_ocr}"))?,
         ),
         _ => None,
     };
     let first_line = match &text {
         Some(t) if rules.template.contains("{first_line}") => Some(
             crate::rename_content::first_line(t)
-                .ok_or_else(|| "no text line found to name it by".to_string())?,
+                .ok_or_else(|| format!("no text line found to name it by{read_by_ocr}"))?,
         ),
         _ => None,
     };
@@ -313,7 +334,7 @@ fn batch_rename() -> Arc<dyn Tool> {
         .param(ParamSpec::path("path", PathKind::Dir).label("Folder").describe("Rename the files directly inside this folder").primary())
         .param(ParamSpec::textarea("files").label("Or file paths").describe("One file path per line (instead of a folder)").advanced())
         .param(ParamSpec::text("filter").label("Only files matching").describe("Glob, e.g. '*.jpg' (folder mode)").placeholder("*.jpg"))
-        .param(ParamSpec::text("template").label("New name").describe("Placeholders: {name} (name without extension), {ext} (extension incl. dot), {n} / {n:03} (counter), {date} (modified date), {parent}, {original}, {doc_date} (first date in the file's text, as 2026-12-30), {first_line} (first line of its text, such as a receipt's shop; PDFs and text files)").default_str("{name}{ext}").max_len(1024))
+        .param(ParamSpec::text("template").label("New name").describe("Placeholders: {name} (name without extension), {ext} (extension incl. dot), {n} / {n:03} (counter), {date} (modified date), {parent}, {original}, {doc_date} (first date in the file's text, as 2026-12-30), {first_line} (first line of its text, such as a receipt's shop; PDFs, text files, and scans or photos read with OCR)").default_str("{name}{ext}").max_len(1024))
         .param(ParamSpec::textarea("renames").label("Or a list of new names").describe("One 'current name => new name' per line for files in the folder; only those files are renamed (this is also how to undo a rename)").max_len(1_000_000).advanced())
         .param(ParamSpec::text("find").label("Find (regex)").describe("Applied to {name}").max_len(1024))
         .param(ParamSpec::text("replace").label("Replace with").describe("Use $1, $2 for capture groups").max_len(1024))
@@ -324,6 +345,7 @@ fn batch_rename() -> Arc<dyn Tool> {
         .param(ParamSpec::boolean("apply").label("Rename now").describe("Off = preview only. On = perform the renames (never overwrites)."))
         .permission(Permission::HostFsRead)
         .permission(Permission::HostFsWrite)
+        .optional_requires(&["tesseract"])
         .destructive()
         .output(OutputKind::Data)
         .timeout(1800);
@@ -474,7 +496,15 @@ fn batch_rename() -> Arc<dyn Tool> {
             case: p.str_or("case", "keep").to_string(),
             start: p.int_or("start", 1),
             step: p.int_or("step", 1),
+            texts: Default::default(),
         };
+        let mut rules = rules;
+        let mut ocr_note = None;
+        if listed.is_empty() && rules.wants_text() {
+            let (texts, note) = crate::rename_content::ocr_pictures(ctx, &sources);
+            rules.texts = texts;
+            ocr_note = note;
+        }
         let plans = if listed.is_empty() {
             plan(&rules, &sources)
         } else {
@@ -585,6 +615,7 @@ fn batch_rename() -> Arc<dyn Tool> {
             ));
         }
         o.warnings.extend(warnings);
+        o.warnings.extend(ocr_note);
         Ok(o)
     })
 }
@@ -600,6 +631,7 @@ mod tests {
             case: "keep".into(),
             start: 1,
             step: 1,
+            texts: Default::default(),
         }
     }
     #[test]

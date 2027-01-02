@@ -1862,6 +1862,7 @@ dependencies = [
  "flate2",
  "globset",
  "goblin",
+ "hayro 0.10.0",
  "hex",
  "infer 0.22.0",
  "liblzma",

@@ -166,7 +166,8 @@ reviewed tool, and **Discard** removes it.
 
 Some requests are best met by a built-in tool with a few values fixed. "Rename
 my scans by date and shop" becomes a preset of **Batch Rename** that names each
-file from its own text (`{doc_date}_{first_line}`). It shows the new names
+file from its own text (`{doc_date}_{first_line}`), reading photos and
+scanned PDFs with OCR when Tesseract is installed. It shows the new names
 first and renames only when you turn on **Rename now**; every rename run
 returns the list that puts the old names back. A request no tool can do gets a
 plain answer and the nearest built-in tools instead.
