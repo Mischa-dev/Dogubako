@@ -79,7 +79,7 @@ use crate::tool::{Tool, ToolContext, ToolOutput};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Digest;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -1719,7 +1719,11 @@ impl Tool for ExternalTool {
         // sandbox, so its declared permissions are what it gets.
         if self.spec.dev || self.spec.contained {
             let sandbox = cfg!(target_os = "linux") && ctx.deps().path("bwrap").is_some();
-            if sandbox || !self.testing {
+            // Without one (macOS, Windows) recorded tests still run as they
+            // always have, except a Make a tool draft's (dev and contained):
+            // nobody has approved that program yet.
+            let unseen_draft = self.spec.dev && self.spec.contained;
+            if sandbox || !self.testing || unseen_draft {
                 cmd = cmd.require_sandbox();
             }
         }
@@ -2199,6 +2203,10 @@ pub const UNKNOWN_AUTHOR: &str = "unknown";
 pub struct DevAuthors {
     #[serde(default)]
     pub authors: BTreeMap<String, String>,
+    /// Dev tools held to the sandbox even for their recorded tests (written
+    /// by "Make a tool", so nobody has seen them yet).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub sandboxed: BTreeSet<String>,
 }
 
 impl DevAuthors {
@@ -2311,6 +2319,10 @@ pub fn load_dev_extensions(dir: &Path) -> (Vec<Arc<dyn Tool>>, Vec<ExtensionStat
                 }
                 .unwrap_or_else(|| LOCAL_AUTHOR.into());
                 t.spec.dev = true;
+                // Fail closed: if the authors file can't be read, hold it.
+                t.spec.contained = authors
+                    .as_ref()
+                    .is_none_or(|a| a.sandboxed.contains(&t.spec.id));
                 t.spec.author = Some(author.clone());
                 st.id = Some(t.spec.id.clone());
                 let settings = SettingsStore::for_dev(dir, &author);

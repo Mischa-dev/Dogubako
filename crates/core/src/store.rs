@@ -775,7 +775,16 @@ async fn install_for(
     let text = fetch_entry(index, e, &engine.config.net).await?;
     let tool = parse_manifest(&text, "store").map_err(|err| ToolError::invalid("manifest", err))?;
     allow(tool.spec())?;
-    let report = extensions::install(engine, ext_dir, &text, InstallOptions { replace }).await?;
+    let report = extensions::install(
+        engine,
+        ext_dir,
+        &text,
+        InstallOptions {
+            replace,
+            ..Default::default()
+        },
+    )
+    .await?;
     with_installed(ext_dir, |i| {
         i.tools.insert(
             e.id.clone(),
@@ -1388,7 +1397,10 @@ expect = {{ text = "HI" }}
             &eng,
             &ext,
             &manifest("0.9.0-custom"),
-            InstallOptions { replace: true },
+            InstallOptions {
+                replace: true,
+                ..Default::default()
+            },
         )
         .await
         .unwrap();

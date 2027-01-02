@@ -524,6 +524,7 @@ pub async fn extension_lifecycle(m: &ArgMatches, out: &Out) -> i32 {
             let source = s.get_one::<String>("source").unwrap();
             let opts = ext::InstallOptions {
                 replace: s.get_flag("replace"),
+                ..Default::default()
             };
             let failed = |id: String, e: String| ext::ExtensionReport {
                 id,
