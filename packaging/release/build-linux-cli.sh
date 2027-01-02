@@ -6,6 +6,9 @@
 #   packaging/release/build-linux-cli.sh            # release build
 #   packaging/release/build-linux-cli.sh --debug    # faster, for CI checks
 #
+# The shared model runner (ONNX Runtime) needs glibc 2.32, so this build leaves
+# it out (--cfg dogubako_no_model_runner); Remove Background uses rembg here.
+#
 # Needs Docker and web/dist (the server embeds it). Prints the binary's path.
 set -eu
 
@@ -29,6 +32,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 
 docker run --rm --user "$(id -u):$(id -g)" \
   -v "$root:/src" -w /src -e HOME=/tmp/home -e CARGO_TERM_COLOR \
+  -e RUSTFLAGS=--cfg=dogubako_no_model_runner \
   "$image" sh -euc "
     curl -sSf https://sh.rustup.rs | sh -s -- -y --quiet --profile minimal --default-toolchain $toolchain
     . /tmp/home/.cargo/env

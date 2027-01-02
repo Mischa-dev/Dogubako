@@ -15,6 +15,8 @@ pub mod design;
 pub mod edit;
 pub mod face;
 pub mod meta;
+#[cfg(all(not(target_os = "wasi"), not(dogubako_no_model_runner)))]
+pub mod segment;
 pub mod svg;
 pub mod util;
 

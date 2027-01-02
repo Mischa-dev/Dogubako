@@ -16,6 +16,11 @@ of asking people to install them, the desktop app manages them itself:
 The homelab Docker image bakes the same engines in at pinned versions (see
 [Homelab](#homelab)).
 
+Dogubako is replacing most engines with its own code. The decisions that
+shape that work (HEIC read-only through the system's reader, one shared AI
+model runner, FFmpeg kept on servers, PostScript kept as an optional download)
+are in [decisions/2027-01-02-engine-questions.md](decisions/2027-01-02-engine-questions.md).
+
 ## Tiers
 
 Sizes are real numbers from the current lock (macOS, Apple silicon).
@@ -30,14 +35,14 @@ Sizes are real numbers from the current lock (macOS, Apple silicon).
 | **Bundled total** | | | **36 MB** (in the DMG) | **97 MB** | |
 | ImageMagick | on-demand | 7.1.2-35 | 9 MB | 29 MB | HEIC/PSD/exotic formats only; native code covers the rest |
 | Tesseract (eng + osd) | on-demand | 5.5.4 | 10 MB | 23 MB | 8 OCR tools |
-| Ghostscript | on-demand | 10.08.0 | 20 MB | 46 MB | PDF compress, PostScript |
+| Ghostscript | on-demand | 10.08.0 | 20 MB | 46 MB | PDF compress (lossy presets, grayscale); stays as the optional PostScript download |
 | Real-ESRGAN (+ models) | on-demand | 0.2.5.0 | 51 MB | 73 MB | 1 upscaling tool |
 | Pandoc | on-demand | 3.13 | 63 MB | 281 MB | 6 document tools; one huge binary |
 | whisper.cpp | on-demand | v1.7.6 | ~3 MB | ~5 MB | Speech tools need a model download first anyway |
 | LibreOffice | system | | | ~700 MB | Too big for now; detected if installed |
 | Piper | system | | | | Last native release's macOS build is broken (below) |
 | yt-dlp | system | | | | Video sites change often; users keep it current with their package manager or `yt-dlp -U` |
-| rembg | system | | | | Python app, not relocatable; better replaced by an in-process model |
+| rembg | system, optional | | | | Only for soft-edge matting or `DOGUBAKO_REMBG=1`: Remove Background runs rembg's models on Dogubako's own model runner |
 | libvips | dropped | | | | No tool uses it |
 
 Everything Dogubako implements natively (most image, text, data, network and
@@ -81,6 +86,16 @@ Dependencies page shows a **Download (size)** button. Downloads are verified
 against the SHA-256 in the manifest, unpacked with path and link checks, and
 stored per version. Dependencies the manifest doesn't cover (LibreOffice,
 Piper, rembg) are still found on the system as before.
+
+`image.remove_background` runs rembg's U²-Net and IS-Net models in
+Dogubako's own process on the shared model runner (`crates/infer`, ONNX
+Runtime linked statically, Core ML on the Mac), with rembg's pre- and
+post-processing, once the model is downloaded in **Settings → Models**. rembg
+itself is used only for soft-edge matting, when no model is downloaded, or
+with `DOGUBAKO_REMBG=1` (one release). The Linux builds for older distros
+(the glibc 2.28 CLI and the Ubuntu 22.04 app) are built with
+`--cfg dogubako_no_model_runner`, because ONNX Runtime needs glibc 2.32 and
+GCC 13's libstdc++; they keep using rembg.
 
 PDF page rendering (`pdf.to_images`), image extraction
 (`pdf.extract_images`) and text extraction (`pdf.extract_text`,
@@ -204,6 +219,10 @@ Plain-words mode needs no engine. Its server settings
 (`DOGUBAKO_ASSISTANT_BASE_URL`, `_MODEL`, `_API_KEY`, `_ALLOW_PRIVATE`) are in
 `docker-compose.yml` and read from `.env` (see `.env.example`); the compose file
 also has an optional Ollama service (`--profile local-model`).
+
+FFmpeg stays in the image even after the desktop app and the browser move
+to Dogubako's own media pipeline: Linux servers have no VideoToolbox or
+WebCodecs, so FFmpeg remains the codec backend there.
 
 Versions differ between platforms (for example FFmpeg 9.0 on macOS, 7.1 in
 Debian 13). Tools already handle version differences (see "Known engine

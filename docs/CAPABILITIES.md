@@ -6,7 +6,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 
 | Category | Tools | Native | External | Model | Network |
 |---|---:|---:|---:|---:|---:|
-| Images | 25 | 19 | 4 | 2 | 0 |
+| Images | 25 | 19 | 3 | 3 | 0 |
 | Video | 20 | 0 | 20 | 0 | 0 |
 | Audio | 13 | 0 | 13 | 0 | 0 |
 | Speech & Voice | 5 | 1 | 1 | 2 | 1 |
@@ -46,7 +46,7 @@ Legend — Engine: **native** = built into Dogubako (no external programs), **ex
 | Detect Faces | `image.face_detect` | model | model: face-detection | L M W | — |
 | Blur Faces | `image.face_blur` | model | model: face-detection | L M W | — |
 | Extract Text (OCR) | `image.ocr` | external | tesseract | L M W | — |
-| Remove Background | `image.remove_background` | external | rembg | L M W | — |
+| Remove Background | `image.remove_background` | model | — | L M W | — |
 | AI Upscale | `image.upscale` | external | realesrgan | L M W | — |
 
 ## Video

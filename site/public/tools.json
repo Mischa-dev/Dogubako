@@ -118,14 +118,6 @@
        "label": "PPM/PNM"
       },
       {
-       "value": "heic",
-       "label": "HEIC (ImageMagick)",
-       "requires": {
-        "kind": "magick_write",
-        "format": "heic"
-       }
-      },
-      {
        "value": "jxl",
        "label": "JPEG XL (ImageMagick)",
        "requires": {
@@ -173,7 +165,6 @@
        "jpg",
        "webp",
        "avif",
-       "heic",
        "jxl",
        "jp2"
       ]
@@ -451,14 +442,6 @@
       {
        "value": "ppm",
        "label": "PPM/PNM"
-      },
-      {
-       "value": "heic",
-       "label": "HEIC (ImageMagick)",
-       "requires": {
-        "kind": "magick_write",
-        "format": "heic"
-       }
       },
       {
        "value": "jxl",
@@ -5392,7 +5375,7 @@
   {
    "id": "image.remove_background",
    "name": "Remove Background",
-   "description": "Cut out the subject and make the background transparent using local rembg (U²-Net / IS-Net models)",
+   "description": "Cut out the subject and make the background transparent with U²-Net / IS-Net models, run locally on Dogubako's model runner",
    "category": "image",
    "pack": "image",
    "keywords": [
@@ -5493,7 +5476,7 @@
     {
      "name": "alpha_matting",
      "label": "Alpha matting",
-     "description": "Refine soft edges such as hair (slower)",
+     "description": "Refine soft edges such as hair (slower; needs rembg)",
      "type": "boolean",
      "required": false,
      "default": false,
@@ -5519,11 +5502,10 @@
     "macos",
     "windows"
    ],
-   "requires": [
-    "rembg"
-   ],
+   "requires": [],
    "optional_requires": [
-    "imagemagick"
+    "imagemagick",
+    "rembg"
    ],
    "optional_models": [
     "rembg"
@@ -5531,7 +5513,7 @@
    "permissions": [],
    "timeout_secs": 1800,
    "reports_progress": true,
-   "execution": "external",
+   "execution": "model",
    "version": "1.0.0",
    "destructive": false,
    "source": "builtin"

@@ -844,7 +844,11 @@ async fn imagemagick_formats_this_install_cannot_write_are_marked_and_rejected()
         panic!("format is an enum");
     };
     let a = save(&h, "a.png", &pattern(16, 16, false));
-    for fmt in ["heic", "jxl", "jp2", "psd"] {
+    assert!(
+        !options.iter().any(|o| o.value == "heic"),
+        "HEIC is read-only: no tool may offer it as an output"
+    );
+    for fmt in ["jxl", "jp2", "psd"] {
         let o = options.iter().find(|o| o.value == fmt).unwrap();
         assert!(
             o.requires.is_some(),
@@ -946,5 +950,58 @@ async fn shared_output_names_keep_input_order() {
         let names: Vec<_> = out.artifacts.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, ["photo.png", "photo-2.png"]);
         assert_eq!(open(&out.artifacts[0].path).dimensions(), (900, 700));
+    }
+}
+
+/// HEIC is read, never written: on macOS through the system's own decoder
+/// (no ImageMagick needed), elsewhere only through an ImageMagick the person
+/// installed with an HEVC decoder.
+#[tokio::test]
+async fn heic_input_uses_the_system_decoder() {
+    let h = harness();
+    let p = h.path("IMG_0001.heic");
+    std::fs::write(&p, include_bytes!("fixtures/heic-48x32.heic")).unwrap();
+    let r = h
+        .run("image.convert", json!({"input": s(&p), "format": "png"}))
+        .await;
+    let out = match r {
+        Ok(out) => out,
+        Err(e) if !cfg!(target_os = "macos") => {
+            eprintln!("no HEIC decoder on this system: {e}");
+            return;
+        }
+        Err(e) => panic!("macOS must read HEIC with its own decoder: {e}"),
+    };
+    let img = open(&out.artifacts[0].path).to_rgba8();
+    assert_eq!(img.dimensions(), (48, 32));
+    // Red top left, blue top right, green bottom left (lossy, so roughly).
+    let near = |p: &Rgba<u8>, c: [u8; 3]| p.0[..3].iter().zip(c).all(|(a, b)| a.abs_diff(b) < 40);
+    assert!(
+        near(img.get_pixel(2, 2), [255, 0, 0]),
+        "{:?}",
+        img.get_pixel(2, 2)
+    );
+    assert!(
+        near(img.get_pixel(40, 2), [0, 0, 255]),
+        "{:?}",
+        img.get_pixel(40, 2)
+    );
+    assert!(
+        near(img.get_pixel(2, 30), [0, 255, 0]),
+        "{:?}",
+        img.get_pixel(2, 30)
+    );
+}
+
+#[tokio::test]
+async fn heic_is_never_an_output() {
+    let h = harness();
+    let a = save(&h, "a.png", &pattern(8, 8, false));
+    for tool in ["image.convert", "image.resize"] {
+        let e = h
+            .run(tool, json!({"input": s(&a), "format": "heic", "width": 4}))
+            .await
+            .unwrap_err();
+        assert_eq!(e.code(), "invalid_input", "{tool}: {e}");
     }
 }
