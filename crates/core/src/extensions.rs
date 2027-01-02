@@ -455,6 +455,10 @@ pub fn load_into(reg: &mut Registry, dir: &Path) -> Vec<ExtensionStatus> {
 fn register(reg: &mut Registry, tools: Vec<Arc<dyn Tool>>, statuses: &mut [ExtensionStatus]) {
     for t in tools {
         let spec = t.spec().clone();
+        if let Err(e) = t.link(reg) {
+            mark_failed(statuses, &spec, e);
+            continue;
+        }
         if let Err(e) = reg.register(t) {
             mark_failed(statuses, &spec, e.to_string());
         }

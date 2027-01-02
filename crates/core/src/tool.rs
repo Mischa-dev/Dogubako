@@ -63,6 +63,13 @@ pub trait Tool: Send + Sync + 'static {
     fn runs_programs(&self) -> bool {
         true
     }
+
+    /// Connect to other tools in `reg` before registration (a preset
+    /// manifest finds the built-in tool it runs). An error keeps the tool
+    /// from loading.
+    fn link(&self, _reg: &crate::registry::Registry) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// An output file produced by a tool.
