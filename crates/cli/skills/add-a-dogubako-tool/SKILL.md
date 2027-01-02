@@ -230,8 +230,9 @@ away by its MCP name (or `dogubako run <id> -s key=value`, one `-s` per value;
 a file is `-s file=report.pdf`). Try one real run, but ask the owner first if
 the tool is `destructive`. A dev tool that runs a program runs it only inside
 the sandbox (bubblewrap on Linux), so it gets exactly the permissions it
-declared. Where there is no sandbox (macOS, Windows) the run returns
-`permission_denied`: rely on the recorded tests and say so in the handoff. While a required setting is
+declared, and it stays sandboxed after the owner promotes it. Where there is
+no sandbox (macOS, Windows) the run returns `permission_denied`: rely on the
+recorded tests and say so in the handoff. While a required setting is
 unset the run returns `not_configured`, so save it for after the owner fills it in.
 
 ## 5. Hand it to the owner

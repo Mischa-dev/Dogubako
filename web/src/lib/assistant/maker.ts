@@ -142,7 +142,7 @@ export function accessLines(r: ExtensionReport): { text: string; tone: 'ok' | 'n
   const out: { text: string; tone: 'ok' | 'note' | 'warn' }[] = [];
   if (!a) return [{ text: 'This host did not say what the tool can reach.', tone: 'warn' }];
   if (a.http_host) out.push({ text: `Sends requests to ${a.http_host} only (read-only GET; any other address is refused)`, tone: 'note' });
-  if (a.program) out.push({ text: `Runs the program ${a.program}${a.any_network ? ', which may use the internet' : ', with no internet'}`, tone: a.any_network ? 'warn' : 'note' });
+  if (a.program) out.push({ text: `Runs the program ${a.program} inside the sandbox${a.any_network ? ', with internet access' : ', with no internet'}`, tone: a.any_network ? 'warn' : 'note' });
   if (a.files.length) out.push({ text: `Reads only the files you give it (${a.files.join(', ')})`, tone: 'ok' });
   if (a.folders.length) out.push({ text: `${a.writes_folders ? 'Can change' : 'Can read'} the folder you choose for ${a.folders.join(', ')}`, tone: a.writes_folders ? 'warn' : 'note' });
   if (a.secrets.length) out.push({ text: `Uses a key you enter in Settings (${a.secrets.join(', ')}); it never sees other keys`, tone: 'note' });

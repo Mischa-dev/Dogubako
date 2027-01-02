@@ -21,12 +21,14 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Changed
 
-- **Unreviewed tools are held to what they declare.** A dev-slot tool that runs
-  a program now runs it only inside the sandbox (bubblewrap on Linux), even
-  when the instance's sandbox is off; where there is no sandbox (macOS,
-  Windows) the run is refused until the tool is reviewed and promoted. Its
-  recorded tests still run everywhere. A dev-slot `[http]` tool no longer
-  follows redirects to another host.
+- **Tools written by an agent or by Make a tool are held to what they
+  declare.** A dev-slot tool that runs a program now runs it only inside the
+  sandbox (bubblewrap on Linux), even when the instance's sandbox is off, and
+  it stays that way after it is promoted (`contained` in `trusted.toml`).
+  Where there is no sandbox (macOS, Windows) such a program run is refused;
+  recorded tests still run everywhere. Installing a reviewed manifest as
+  trusted (`dogubako extensions install`) gives full rights as before. Such
+  `[http]` tools no longer follow redirects to another host.
 - **The add-a-tool skill** (`dogubako skill`) now lists the error codes a test
   can expect, how to record an HTTP error, when not to mark a setting
   `required`, JSON path tips, where dependency ids come from, and what one

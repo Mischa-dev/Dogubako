@@ -217,6 +217,7 @@ pub async fn install(
     let trust_path = dir.join("trusted.toml");
     let mut trust = TrustStore::load(&trust_path);
     let old_trust = trust.trusted.get(&id).cloned();
+    let was_contained = trust.contained.contains(&id);
     let backups: Vec<(PathBuf, String)> = existing
         .iter()
         .filter_map(|p| Some((p.clone(), std::fs::read_to_string(p).ok()?)))
@@ -230,6 +231,9 @@ pub async fn install(
             Some(s) => trust.trusted.insert(id.clone(), s.clone()),
             None => trust.trusted.remove(&id),
         };
+        if was_contained {
+            trust.contained.insert(id.clone());
+        }
         let _ = trust.save(&trust_path);
     };
 
@@ -245,6 +249,8 @@ pub async fn install(
             .and_then(|_| std::fs::rename(&tmp, &target))
             .map_err(|e| ToolError::failed(format!("writing {}: {e}", target.display())))?;
         trust.trusted.insert(id.clone(), sha.clone());
+        // Installed as trusted on purpose: full rights, not contained.
+        trust.contained.remove(&id);
         trust
             .save(&trust_path)
             .map_err(|e| ToolError::failed(format!("saving trust: {e}")))
@@ -366,6 +372,7 @@ pub fn uninstall(
     let trust_path = dir.join("trusted.toml");
     let mut trust = TrustStore::load(&trust_path);
     let was_trusted = trust.trusted.remove(id).is_some();
+    trust.contained.remove(id);
     // Drop any ownership entry so a later draft with this id starts fresh;
     // a damaged file only blocks removing a draft.
     let mut dev_author = None;
@@ -650,6 +657,7 @@ pub async fn promote(engine: &Engine, dir: &Path, id: &str) -> ToolResult<Extens
     let trust_path = dir.join("trusted.toml");
     let mut trust = TrustStore::load(&trust_path);
     let old_trust = trust.trusted.get(id).cloned();
+    let was_contained = trust.contained.contains(id);
     let mut authors = dev_authors(dir)?;
     let old_author = authors.authors.remove(id);
     let backups: Vec<(PathBuf, String)> = files
@@ -665,6 +673,9 @@ pub async fn promote(engine: &Engine, dir: &Path, id: &str) -> ToolResult<Extens
             Some(s) => trust.trusted.insert(id.to_string(), s.clone()),
             None => trust.trusted.remove(id),
         };
+        if !was_contained {
+            trust.contained.remove(id);
+        }
         let _ = trust.save(&trust_path);
         if let Some(a) = &old_author {
             authors.authors.insert(id.to_string(), a.clone());
@@ -679,6 +690,7 @@ pub async fn promote(engine: &Engine, dir: &Path, id: &str) -> ToolResult<Extens
             .and_then(|_| std::fs::rename(&tmp, &target))
             .map_err(|e| ToolError::failed(format!("writing {}: {e}", target.display())))?;
         trust.trusted.insert(id.to_string(), sha.clone());
+        trust.contained.insert(id.to_string());
         trust
             .save(&trust_path)
             .map_err(|e| ToolError::failed(format!("saving trust: {e}")))?;
@@ -1743,6 +1755,27 @@ required = true
 
     #[cfg(unix)]
     #[tokio::test]
+    async fn a_direct_trusted_install_is_not_contained() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let e = engine(dir);
+        install_dev(&e, dir, M, LOCAL_AUTHOR, InstallOptions::default())
+            .await
+            .unwrap();
+        promote(&e, dir, "text.ext_echo").await.unwrap();
+        assert!(e.registry().get("text.ext_echo").unwrap().spec().contained);
+        // Reviewed as a file and installed as trusted on purpose: full rights.
+        install(&e, dir, M, InstallOptions { replace: true })
+            .await
+            .unwrap();
+        assert!(!e.registry().get("text.ext_echo").unwrap().spec().contained);
+        assert!(TrustStore::load(&dir.join("trusted.toml"))
+            .contained
+            .is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
     async fn dev_slot_loads_untrusted_reloads_and_promotes() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
@@ -1801,6 +1834,11 @@ required = true
         // Promote: moved to the trusted slot and pinned.
         let r = promote(&e, dir, "text.ext_echo").await.unwrap();
         assert!(r.trusted && r.loaded && !r.dev && r.passed, "{r:?}");
+        // ...and stays contained: its program still runs only in the sandbox.
+        assert!(e.registry().get("text.ext_echo").unwrap().spec().contained);
+        assert!(TrustStore::load(&dir.join("trusted.toml"))
+            .contained
+            .contains("text.ext_echo"));
         assert!(dir.join("text.ext_echo.toml").exists());
         assert!(!dir.join("dev/text.ext_echo.toml").exists());
         let trust = TrustStore::load(&dir.join("trusted.toml"));

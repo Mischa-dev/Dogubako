@@ -94,7 +94,7 @@ describe('tool maker', () => {
     expect(http.some((l) => l.text === 'No access to your other files or folders')).toBe(true);
     const cmd = accessLines(ok('x', { access: { program: 'lp', any_network: true, files: ['file'], folders: [], writes_folders: false, secrets: [], destructive: true }, missing: ['cups'] }));
     expect(cmd.filter((l) => l.tone === 'warn').map((l) => l.text)).toEqual([
-      'Runs the program lp, which may use the internet',
+      'Runs the program lp inside the sandbox, with internet access',
       'Changes something outside Dogubako, so agents ask before running it',
       'Needs cups, which is not installed here',
     ]);

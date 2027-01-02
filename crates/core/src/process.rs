@@ -235,9 +235,10 @@ impl Exec {
             if !cfg!(target_os = "linux") || ctx.deps().path("bwrap").is_none() {
                 return Err(ToolError::PermissionDenied {
                     message: format!(
-                        "{} is an unreviewed tool that runs a program, and this system has no \
-                         sandbox to hold it to what it declared (bubblewrap on Linux). Review \
-                         and add (promote) it to run it",
+                        "{} runs for a tool an agent or \"Make a tool\" wrote, which may run its \
+                         program only inside a sandbox, and this system has none (bubblewrap on \
+                         Linux). Install its manifest as trusted after reviewing it to give it \
+                         full rights",
                         self.display
                     ),
                 });

@@ -1421,7 +1421,12 @@ impl Tool for ExternalTool {
                 }
             };
             return http
-                .run(&ctx, self.recorded.as_ref(), &lookup, self.spec.dev)
+                .run(
+                    &ctx,
+                    self.recorded.as_ref(),
+                    &lookup,
+                    self.spec.dev || self.spec.contained,
+                )
                 .await;
         }
         if let Some(fixture) = &self.recorded_command {
@@ -1479,9 +1484,10 @@ impl Tool for ExternalTool {
         if self.spec.permissions.contains(&Permission::Network) {
             cmd = cmd.allow_network();
         }
-        // Nobody has reviewed a dev-slot tool yet: it runs its program only
-        // inside the sandbox, so its declared permissions are what it gets.
-        if self.spec.dev {
+        // Nobody has reviewed a dev-slot tool's program, and a tool promoted
+        // from there stays contained: it runs its program only inside the
+        // sandbox, so its declared permissions are what it gets.
+        if self.spec.dev || self.spec.contained {
             cmd = cmd.require_sandbox();
         }
         let out = cmd.run().await?;
@@ -1554,6 +1560,13 @@ impl ExternalTool {
 pub struct TrustStore {
     #[serde(default)]
     pub trusted: BTreeMap<String, String>,
+    /// Trusted tools that were promoted from the dev slot (written by an
+    /// agent or by "Make a tool"): they keep running a program only inside
+    /// the sandbox, and an `[http]` one keeps to its own origin. A manifest
+    /// installed as trusted directly (reviewed as a file, or from the
+    /// store) is not in this list. Remove an id here to give it full rights.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub contained: std::collections::BTreeSet<String>,
 }
 
 impl TrustStore {
@@ -2001,6 +2014,8 @@ pub fn load_extensions(dir: &Path, trust_all: bool) -> (Vec<Arc<dyn Tool>>, Vec<
                 let id = t.spec.id.clone();
                 st.id = Some(id.clone());
                 if trust_all || trust.trusted.get(&id).map(|h| *h == sha).unwrap_or(false) {
+                    let mut t = t;
+                    t.spec.contained = trust.contained.contains(&id);
                     tools.push(Arc::new(t.with_settings_store(settings.clone())));
                     st.loaded = true;
                 } else {
@@ -2275,24 +2290,28 @@ stdout = "text/plain"
     #[tokio::test]
     async fn an_unreviewed_dev_tool_runs_its_program_only_in_the_sandbox() {
         let bin = fake_bins(&["lp", "lpstat"]);
-        let mut tool = parse_manifest(LPSTAT, "dev/x.toml").unwrap();
-        tool.spec.dev = true;
-        let h = crate::testing::TestHarness::with_bin_dirs(
-            vec![std::sync::Arc::new(tool)],
-            vec![bin.path().to_path_buf()],
-        );
-        let run = h.run("system.ext_printers", serde_json::json!({})).await;
-        let sandbox = cfg!(target_os = "linux")
-            && std::process::Command::new("bwrap")
-                .args(["--ro-bind", "/", "/", "true"])
-                .status()
-                .is_ok_and(|s| s.success());
-        if sandbox {
-            assert_eq!(run.unwrap().text.as_deref(), Some("fake-lpstat -a\n"));
-        } else {
-            let err = run.unwrap_err();
-            assert_eq!(err.code(), "permission_denied", "{err}");
-            assert!(err.to_string().contains("unreviewed"), "{err}");
+        // A draft, and a tool promoted from the dev slot (contained).
+        for contained in [false, true] {
+            let mut tool = parse_manifest(LPSTAT, "dev/x.toml").unwrap();
+            tool.spec.dev = !contained;
+            tool.spec.contained = contained;
+            let h = crate::testing::TestHarness::with_bin_dirs(
+                vec![std::sync::Arc::new(tool)],
+                vec![bin.path().to_path_buf()],
+            );
+            let run = h.run("system.ext_printers", serde_json::json!({})).await;
+            let sandbox = cfg!(target_os = "linux")
+                && std::process::Command::new("bwrap")
+                    .args(["--ro-bind", "/", "/", "true"])
+                    .status()
+                    .is_ok_and(|s| s.success());
+            if sandbox {
+                assert_eq!(run.unwrap().text.as_deref(), Some("fake-lpstat -a\n"));
+            } else {
+                let err = run.unwrap_err();
+                assert_eq!(err.code(), "permission_denied", "{err}");
+                assert!(err.to_string().contains("only inside a sandbox"), "{err}");
+            }
         }
         // The same manifest, reviewed (not dev), runs directly as before.
         assert_eq!(run_with_bins(LPSTAT, bin.path()).await, "fake-lpstat -a\n");

@@ -159,8 +159,9 @@ use, and Dogubako:
 
 Dogubako enforces that list: a web tool can only send read-only requests to
 its one host, and a draft that runs a program runs only inside the sandbox
-(bubblewrap on Linux; on macOS and Windows such a draft can't run until you
-add it). **Try it** opens the draft's page, **Add to my tools** makes it a
+(bubblewrap on Linux), also after you add it. On macOS and Windows, which
+have no such sandbox yet, a made tool that runs a program can't run; web tools
+work everywhere. **Try it** opens the draft's page, **Add to my tools** makes it a
 reviewed tool, and **Discard** removes it. A request one tool can't do, such as
 renaming a folder of scans by their contents, gets a plain answer and the
 nearest built-in tools instead.

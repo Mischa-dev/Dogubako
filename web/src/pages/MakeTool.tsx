@@ -155,7 +155,7 @@ export default function MakeToolPage({ initial = '' }: { initial?: string }) {
                   </li>
                 ))}
               </ul>
-              <p className="muted small">Dogubako enforces this list, not the tool. Until you add it, a draft that runs a program runs only inside the sandbox.</p>
+              <p className="muted small">Dogubako enforces this list, not the tool. A tool that runs a program runs only inside the sandbox, also after you add it.</p>
             </div>
             <div className="make-card">
               <h3 className="make-card-title"><CircleCheck size={15} aria-hidden /> Tests</h3>
