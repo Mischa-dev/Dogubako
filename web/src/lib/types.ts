@@ -329,6 +329,9 @@ export interface ExtensionReport {
 export interface ToolAccess {
   http_host?: string;
   program?: string;
+  /** A preset tool: the built-in tool it runs, and the values it fixes. */
+  preset_of?: string;
+  preset_values?: Record<string, unknown>;
   any_network: boolean;
   files: string[];
   folders: string[];

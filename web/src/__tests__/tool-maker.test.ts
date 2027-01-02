@@ -88,6 +88,16 @@ describe('tool maker', () => {
     expect(r.kind).toBe('failed');
   });
 
+  it('names the built-in tool a preset runs and the folder it changes', () => {
+    const lines = accessLines(ok('files.rename_scans_made', { access: { preset_of: 'files.batch_rename', preset_values: { template: '{doc_date}_{first_line}{ext}' }, any_network: false, files: [], folders: ['path'], writes_folders: true, secrets: [], destructive: true } }));
+    expect(lines.map((l) => l.text)).toEqual([
+      'Runs the built-in tool files.batch_rename with template = {doc_date}_{first_line}{ext}',
+      'Can change the folder you choose for path',
+      'Changes files, so it shows a preview first and agents ask before running it',
+      'No internet and no programs',
+    ]);
+  });
+
   it('describes access in plain words, warnings for programs with internet', () => {
     const http = accessLines(ok());
     expect(http[0].text).toContain('openlibrary.org only');

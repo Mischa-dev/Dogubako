@@ -41,8 +41,8 @@ export function makerPrompt(): string {
     'You are the "Make a tool" screen of Dogubako. The person describes a tool; you write its extension manifest.',
     'Follow the skill below for the manifest format, its rules and its tests, with these differences:',
     '- Skip its steps 1, 2, 4 and 5. The app searches, installs the manifest in the dev slot, runs its tests and shows the person what the tool can reach. You never promote anything.',
-    '- Prefer an [http] tool (one GET to a free, keyless API) when it can do the job. Use [command] only for a program that is commonly installed, and declare it in requires when it is a known dependency.',
-    '- Give every tool at least two [[tests]] with recorded output: one that passes and one expected error. Never leave a test that would be skipped.',
+    '- Prefer an [http] tool (one GET to a free, keyless API) when it can do the job. If a built-in tool can do it with some values fixed (renaming files in a folder by what they say is files.batch_rename with {doc_date} and {first_line}), write a [preset] tool. Use [command] only for a program that is commonly installed, and declare it in requires when it is a known dependency.',
+    '- Give every tool at least two [[tests]]: one that passes and one expected error. [command] and [http] tests use recorded output; [preset] tests run the real tool on a sample folder (dirs). Never leave a test that would be skipped.',
     '- Use a new id: the category, a dot, and a short snake_case name ending in _made (for example data.weather_made), so it cannot clash with a built-in tool.',
     '- Ask for nothing secret. If the job needs an API key, declare it as a secret setting and say so in the description.',
     '',
@@ -142,12 +142,16 @@ export function accessLines(r: ExtensionReport): { text: string; tone: 'ok' | 'n
   const out: { text: string; tone: 'ok' | 'note' | 'warn' }[] = [];
   if (!a) return [{ text: 'This host did not say what the tool can reach.', tone: 'warn' }];
   if (a.http_host) out.push({ text: `Sends requests to ${a.http_host} only (read-only GET; any other address is refused)`, tone: 'note' });
+  if (a.preset_of) {
+    const fixed = Object.entries(a.preset_values ?? {}).map(([k, v]) => `${k} = ${typeof v === 'string' ? v : JSON.stringify(v)}`).join(', ');
+    out.push({ text: `Runs the built-in tool ${a.preset_of}${fixed ? ` with ${fixed}` : ''}`, tone: 'note' });
+  }
   if (a.program) out.push({ text: `Runs the program ${a.program} inside the sandbox${a.any_network ? ', with internet access' : ', with no internet'}`, tone: a.any_network ? 'warn' : 'note' });
   if (a.files.length) out.push({ text: `Reads only the files you give it (${a.files.join(', ')})`, tone: 'ok' });
   if (a.folders.length) out.push({ text: `${a.writes_folders ? 'Can change' : 'Can read'} the folder you choose for ${a.folders.join(', ')}`, tone: a.writes_folders ? 'warn' : 'note' });
   if (a.secrets.length) out.push({ text: `Uses a key you enter in Settings (${a.secrets.join(', ')}); it never sees other keys`, tone: 'note' });
-  if (a.destructive) out.push({ text: 'Changes something outside Dogubako, so agents ask before running it', tone: 'warn' });
-  if (!a.http_host && !a.program) out.push({ text: 'No internet and no programs', tone: 'ok' });
+  if (a.destructive) out.push({ text: a.preset_of ? 'Changes files, so it shows a preview first and agents ask before running it' : 'Changes something outside Dogubako, so agents ask before running it', tone: 'warn' });
+  if (!a.http_host && !a.program && !a.any_network) out.push({ text: 'No internet and no programs', tone: 'ok' });
   if (!a.folders.length) out.push({ text: 'No access to your other files or folders', tone: 'ok' });
   if (r.missing?.length) out.push({ text: `Needs ${r.missing.join(', ')}, which is not installed here`, tone: 'warn' });
   return out;

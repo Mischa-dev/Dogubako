@@ -39,14 +39,14 @@ prints `0 tools` and exits 1 when nothing matches; that is not an error.
 
 ### What one manifest can't do
 
-A manifest is **one** HTTP GET or **one** program run, with its output picked
-apart by JSON paths or regexes. It can't call other Dogubako tools, loop over
-a folder, rename or move files, or reformat a value it extracted (dates,
-numbers). If the request needs any of that (for example "rename my scans by
-date and shop": read each file, find a date and a shop, rename it), don't
-force it into a manifest. Say which part can't be built, offer the nearest
-built-in tools (`files.batch_rename`, `pdf.extract_text`, `image.ocr`), and
-stop.
+A manifest is **one** HTTP GET, **one** program run, or **one built-in tool
+with some values fixed** (`[preset]`, see the third example). It can't chain
+several tools or reformat a value it extracted (dates, numbers) beyond what
+the built-in tool does. Look at the built-in tools first: "rename my scans by
+date and shop" is `files.batch_rename` with the template
+`{doc_date}_{first_line}{ext}`, which reads each file's text and previews the
+new names. If nothing fits, don't force it into a manifest: say which part
+can't be built, offer the nearest built-in tools, and stop.
 
 ## 2. Pick the instance
 
@@ -76,6 +76,8 @@ A tool is one TOML file. Pick the shape and start from its golden manifest:
   <https://docs.dogubako.app/store/data.weather/manifest.toml>.
 - **Runs a program** (with per-install settings such as a printer queue): copy
   the print tool, <https://docs.dogubako.app/store/system.print/manifest.toml>.
+- **A built-in tool with some values fixed** (its own name and a shorter
+  form): copy the rename-scans preset below.
 
 The two worked examples below are complete; the links are only the same
 tools as published in the store.
@@ -191,6 +193,50 @@ settings = { queue = "Office" }
 command = { stdout = "" }
 expect = { error = "invalid_input" }
 ```
+
+### Worked example: preset of a built-in tool (rename scans)
+
+```toml
+[tool]
+id = "files.rename_scans"
+name = "Rename Scans"
+category = "files"
+description = "Rename receipts in a folder to date_shop, from what each one says (PDFs and text files)"
+version = "1.0.0"
+permissions = ["host_fs_read", "host_fs_write"]   # the built-in tool's, declared so people see them
+destructive = true                                 # Batch Rename changes files
+
+[preset]
+tool = "files.batch_rename"                        # a built-in tool id; `dogubako tools info <id>`
+set = { template = "{doc_date}_{first_line}{ext}" }  # fixed values (never files or folders)
+
+[[params]]                                         # what the person fills in: same names and types as the tool's
+name = "path"
+type = "path"
+kind = "dir"
+label = "Folder of scans"
+required = true
+primary = true
+
+[[params]]
+name = "apply"
+type = "boolean"
+label = "Rename now"                               # off: preview only
+
+[[tests]]                                          # runs the real tool on a sample folder
+params = { path = "scans" }
+dirs = { path = { "a.txt" = "SAFEWAY\n12/30/2026\n" } }
+expect = { json = { "$.changes" = 1, "$.table.rows[0][1]" = "2026-12-30_SAFEWAY.txt" } }
+
+[[tests]]                                          # a file with no date can't be named, so nothing is renamed
+params = { path = "scans", apply = true }
+dirs = { path = { "a.txt" = "no date here\n" } }
+expect = { error = "invalid_input" }
+```
+
+A preset takes no `[output]`, `[[settings]]` or `requires`: it returns the
+built-in tool's own result. Install fails, naming what is missing, if the
+manifest doesn't declare the tool's permissions or `destructive`.
 
 Each placeholder is exactly one argument. Use `{output}` with
 `[output] file = "{input.stem}.webp"` for a file result, or `stdout = "text/plain"`.

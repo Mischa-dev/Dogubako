@@ -631,7 +631,7 @@ fn agent_skill_matches_this_build() {
         .skip(1)
         .map(|b| b.split("```").next().unwrap())
         .collect();
-    assert_eq!(examples.len(), 2);
+    assert_eq!(examples.len(), 3);
     for (i, manifest) in examples.iter().enumerate() {
         let file = h.path().join(format!("example{i}.toml"));
         std::fs::write(&file, manifest).unwrap();
@@ -702,7 +702,10 @@ expect = { json = { "$.changes" = 2, "$.applied" = false, "$.table.rows[0][1]" =
         .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)));
     assert_eq!(report["passed"], true, "{report}");
     assert_eq!(report["tests"][0]["status"], "passed", "{report}");
-    assert_eq!(report["access"]["preset_of"], "files.batch_rename", "{report}");
+    assert_eq!(
+        report["access"]["preset_of"], "files.batch_rename",
+        "{report}"
+    );
     assert_eq!(report["access"]["folders"][0], "path", "{report}");
     assert_eq!(report["access"]["destructive"], true, "{report}");
 
@@ -731,6 +734,7 @@ expect = { json = { "$.changes" = 2, "$.applied" = false, "$.table.rows[0][1]" =
         .arg(&file)
         .output()
         .unwrap();
-    let all = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    let all =
+        String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
     assert!(all.contains("host_fs_write"), "{all}");
 }

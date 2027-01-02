@@ -14,10 +14,20 @@ All notable changes to Dogubako are recorded here. The format follows
   runs its recorded tests, sends failures back to the model (three tries at
   most) and shows what the tool can reach (the one web host, or the program
   and whether it may use the internet, the files and folders it gets) before
-  you add it or throw it away. A request one manifest can't do ("rename my
-  scans by date and shop") gets a plain explanation and the nearest tools.
-  Open it from the command palette (Make a tool), or from a search nothing
-  matches. Install reports (`--json extensions install`) now include `access`.
+  you add it or throw it away. "Rename my scans by date and shop" becomes a
+  preset of Batch Rename that previews the new names first. A request no
+  manifest can do gets a plain explanation and the nearest tools. Open it
+  from the command palette (Make a tool), or from a search nothing matches.
+  Install reports (`--json extensions install`) now include `access`.
+- **Preset manifests** (`[preset]`): an extension that runs one built-in tool
+  with some values fixed, such as Batch Rename with
+  `template = "{doc_date}_{first_line}{ext}"`. It must declare the built-in
+  tool's permissions, can't fix file or folder values, and its page shows the
+  built-in tool's preview and results.
+- **Batch Rename reads each file's text**: `{doc_date}` (the first date in a
+  PDF or text file, as YYYY-MM-DD) and `{first_line}` (its first line, made
+  safe for a file name). A new **New names** list renames exactly the files
+  you list (`current => new`), and every run returns the list that undoes it.
 
 ### Changed
 

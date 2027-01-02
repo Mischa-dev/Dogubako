@@ -162,6 +162,11 @@ its one host, and a draft that runs a program runs only inside the sandbox
 (bubblewrap on Linux), also after you add it. On macOS and Windows, which
 have no such sandbox yet, a made tool that runs a program can't run; web tools
 work everywhere. **Try it** opens the draft's page, **Add to my tools** makes it a
-reviewed tool, and **Discard** removes it. A request one tool can't do, such as
-renaming a folder of scans by their contents, gets a plain answer and the
-nearest built-in tools instead.
+reviewed tool, and **Discard** removes it.
+
+Some requests are best met by a built-in tool with a few values fixed. "Rename
+my scans by date and shop" becomes a preset of **Batch Rename** that names each
+file from its own text (`{doc_date}_{first_line}`). It shows the new names
+first and renames only when you turn on **Rename now**; every rename run
+returns the list that puts the old names back. A request no tool can do gets a
+plain answer and the nearest built-in tools instead.

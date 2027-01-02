@@ -793,7 +793,10 @@ fn link_preset(spec: &ToolSpec, preset: &Preset, target: &Arc<dyn Tool>) -> Resu
     }
     for (k, v) in &preset.set {
         let Some(tp) = t.param_spec(k) else {
-            return Err(format!("[preset] set: '{k}' is not a parameter of {}", preset.tool));
+            return Err(format!(
+                "[preset] set: '{k}' is not a parameter of {}",
+                preset.tool
+            ));
         };
         if tp.is_file() || matches!(tp.kind, ParamKind::Path { .. }) {
             return Err(format!(
@@ -1757,15 +1760,21 @@ impl ExternalTool {
             http_host: self.http.as_ref().map(|h| h.host().to_string()),
             program: (!is_http && !is_preset).then(|| self.program.clone()),
             preset_of: self.preset.as_ref().map(|p| p.tool.clone()),
-            preset_values: self.preset.as_ref().map(|p| p.set.clone()).unwrap_or_default(),
+            preset_values: self
+                .preset
+                .as_ref()
+                .map(|p| p.set.clone())
+                .unwrap_or_default(),
             any_network: !is_http && self.spec.permissions.contains(&Permission::Network),
             files: names(&self.spec.params, &|p| p.is_file()),
-            folders: names(&self.spec.params, &|p| matches!(p.kind, ParamKind::Path { .. }))
-                .into_iter()
-                .chain(names(&self.spec.settings, &|p| {
-                    matches!(p.kind, ParamKind::Path { .. })
-                }))
-                .collect(),
+            folders: names(&self.spec.params, &|p| {
+                matches!(p.kind, ParamKind::Path { .. })
+            })
+            .into_iter()
+            .chain(names(&self.spec.settings, &|p| {
+                matches!(p.kind, ParamKind::Path { .. })
+            }))
+            .collect(),
             writes_folders: self.spec.permissions.contains(&Permission::HostFsWrite),
             secrets: names(&self.spec.settings, &|p| p.is_secret()),
             destructive: self.spec.destructive,
