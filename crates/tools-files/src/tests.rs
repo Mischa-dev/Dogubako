@@ -1494,3 +1494,124 @@ async fn retired_file_tools_keep_their_contracts() {
     assert_eq!(out.artifacts.len(), 1);
     assert!(out.artifacts[0].name.ends_with(".zip"));
 }
+
+/// A one-page PDF whose text layer holds `lines` (Helvetica, no embedding).
+fn text_pdf(lines: &[&str]) -> Vec<u8> {
+    let content = format!(
+        "BT /F1 12 Tf 72 720 Td 14 TL {} ET",
+        lines
+            .iter()
+            .map(|l| format!("({l}) '"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+    ];
+    let mut out = String::from("%PDF-1.4\n");
+    let mut offsets = vec![];
+    for (i, o) in objs.iter().enumerate() {
+        offsets.push(out.len());
+        out += &format!("{} 0 obj\n{o}\nendobj\n", i + 1);
+    }
+    let xref = out.len();
+    out += &format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1);
+    for o in offsets {
+        out += &format!("{o:010} 00000 n \n");
+    }
+    out += &format!(
+        "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+        objs.len() + 1
+    );
+    out.into_bytes()
+}
+
+#[tokio::test]
+async fn batch_rename_names_scans_by_their_date_and_shop_and_undoes() {
+    let h = harness();
+    let d = h.path("scans");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(
+        d.join("scan001.pdf"),
+        text_pdf(&["SAFEWAY", "1234 Main St", "12/30/2026 14:02"]),
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("scan002.txt"),
+        "King Soopers\nDec 31, 2026\nTotal 9.99\n",
+    )
+    .unwrap();
+    std::fs::write(d.join("scan003.txt"), "no date on this one\n").unwrap();
+    let t = "{doc_date}_{first_line}{ext}";
+    // Preview first; a file it can't name blocks the rename and says why.
+    let out = h
+        .run("files.batch_rename", json!({"path": s(&d), "template": t}))
+        .await
+        .unwrap();
+    let rows = &out.data["table"]["rows"];
+    assert_eq!(rows[0][1], "2026-12-30_SAFEWAY.pdf", "{out:?}");
+    assert_eq!(rows[1][1], "2026-12-31_King Soopers.txt");
+    assert_eq!(rows[2][2], "invalid: no date found in its text");
+    let err = h
+        .run(
+            "files.batch_rename",
+            json!({"path": s(&d), "template": t, "apply": true}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "invalid_input");
+    assert_eq!(
+        names_in(&d),
+        vec!["scan001.pdf", "scan002.txt", "scan003.txt"]
+    );
+    // Leave the undated one out, rename the rest, then undo with the list it gives.
+    let out = h
+        .run(
+            "files.batch_rename",
+            json!({"path": s(&d), "filter": "scan00[12]*", "template": t, "apply": true}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out.data["renamed"], 2);
+    assert_eq!(
+        names_in(&d),
+        vec![
+            "2026-12-30_SAFEWAY.pdf",
+            "2026-12-31_King Soopers.txt",
+            "scan003.txt"
+        ]
+    );
+    let undo = out.data["undo"]["params"]["renames"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(out.data["undo"]["tool"], "files.batch_rename");
+    let out = h
+        .run(
+            "files.batch_rename",
+            json!({"path": s(&d), "renames": undo, "apply": true}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out.data["renamed"], 2);
+    assert_eq!(
+        names_in(&d),
+        vec!["scan001.pdf", "scan002.txt", "scan003.txt"]
+    );
+    // A list naming a file that isn't there changes nothing.
+    let err = h
+        .run(
+            "files.batch_rename",
+            json!({"path": s(&d), "renames": "nope.pdf => x.pdf", "apply": true}),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("not a file in the folder"),
+        "{err}"
+    );
+}

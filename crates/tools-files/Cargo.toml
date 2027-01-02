@@ -12,6 +12,7 @@ brotli = "9.1.1"
 bzip2 = "0.6.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 crc32fast = "1.5.4"
+dogubako-pdf-text = { workspace = true }
 dogubako-core = { workspace = true }
 flate2 = "1.1.10"
 globset = "0.4.21"

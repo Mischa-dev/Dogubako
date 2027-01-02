@@ -77,8 +77,35 @@ pub fn render(rules: &Rules, path: &Path, index: usize) -> Result<String, String
         .and_then(|p| p.file_name())
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
-    let re =
-        regex::Regex::new(r"\{(name|ext|n|date|parent|original)(?::(0?)(\d{1,2}))?\}").unwrap();
+    // What the file says, read only when the template asks for it.
+    let wants_text =
+        rules.template.contains("{doc_date}") || rules.template.contains("{first_line}");
+    let text = if wants_text {
+        Some(
+            crate::rename_content::text_of(path)
+                .map_err(|e| format!("can't read its text: {e}"))?,
+        )
+    } else {
+        None
+    };
+    let doc_date = match &text {
+        Some(t) if rules.template.contains("{doc_date}") => Some(
+            crate::rename_content::first_date(t)
+                .ok_or_else(|| "no date found in its text".to_string())?,
+        ),
+        _ => None,
+    };
+    let first_line = match &text {
+        Some(t) if rules.template.contains("{first_line}") => Some(
+            crate::rename_content::first_line(t)
+                .ok_or_else(|| "no text line found to name it by".to_string())?,
+        ),
+        _ => None,
+    };
+    let re = regex::Regex::new(
+        r"\{(name|ext|n|date|parent|original|doc_date|first_line)(?::(0?)(\d{1,2}))?\}",
+    )
+    .unwrap();
     let mut bad = None;
     let out = re.replace_all(&rules.template, |c: &regex::Captures| match &c[1] {
         "name" => name.clone(),
@@ -86,6 +113,8 @@ pub fn render(rules: &Rules, path: &Path, index: usize) -> Result<String, String
         "original" => fname.clone(),
         "parent" => parent.clone(),
         "date" => date.clone().unwrap_or_default(),
+        "doc_date" => doc_date.clone().unwrap_or_default(),
+        "first_line" => first_line.clone().unwrap_or_default(),
         "n" => {
             let width: usize = c
                 .get(3)
@@ -130,11 +159,19 @@ pub fn validate_name(n: &str) -> Result<(), &'static str> {
 
 /// Compute the rename plan and mark collisions / conflicts.
 pub fn plan(rules: &Rules, sources: &[PathBuf]) -> Vec<Plan> {
+    plan_with(sources, |i, src| render(rules, src, i))
+}
+
+/// [`plan`] with the new names from `name_of` (the file's index and path).
+pub fn plan_with(
+    sources: &[PathBuf],
+    name_of: impl Fn(usize, &Path) -> Result<String, String>,
+) -> Vec<Plan> {
     let src_set: HashSet<&Path> = sources.iter().map(|p| p.as_path()).collect();
     let mut plans: Vec<Plan> = sources
         .iter()
         .enumerate()
-        .map(|(i, src)| match render(rules, src, i) {
+        .map(|(i, src)| match name_of(i, src) {
             Err(e) => Plan {
                 from: src.clone(),
                 to: src.clone(),
@@ -271,12 +308,13 @@ pub fn apply(ctx: &ToolContext, plans: &[Plan]) -> ToolResult<usize> {
 
 fn batch_rename() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("files.batch_rename", "Batch Rename", Category::Files)
-        .describe("Rename many files at once with templates ({name}, {ext}, {n:03}, {date}), regex find/replace, case changes and numbering; previews by default")
+        .describe("Rename many files at once with templates ({name}, {ext}, {n:03}, {date}, or {doc_date} and {first_line} from what each file says), regex find/replace, case changes, numbering or a list of new names; previews by default and lists how to undo")
         .keywords(&["rename", "batch rename", "bulk rename", "mass rename", "numbering", "regex", "files"])
         .param(ParamSpec::path("path", PathKind::Dir).label("Folder").describe("Rename the files directly inside this folder").primary())
         .param(ParamSpec::textarea("files").label("Or file paths").describe("One file path per line (instead of a folder)").advanced())
         .param(ParamSpec::text("filter").label("Only files matching").describe("Glob, e.g. '*.jpg' (folder mode)").placeholder("*.jpg"))
-        .param(ParamSpec::text("template").label("New name").describe("Placeholders: {name} (name without extension), {ext} (extension incl. dot), {n} / {n:03} (counter), {date} (modified date), {parent}, {original}").default_str("{name}{ext}").max_len(1024))
+        .param(ParamSpec::text("template").label("New name").describe("Placeholders: {name} (name without extension), {ext} (extension incl. dot), {n} / {n:03} (counter), {date} (modified date), {parent}, {original}, {doc_date} (first date in the file's text, as 2026-12-30), {first_line} (first line of its text, such as a receipt's shop; PDFs and text files)").default_str("{name}{ext}").max_len(1024))
+        .param(ParamSpec::textarea("renames").label("Or a list of new names").describe("One 'current name => new name' per line for files in the folder; only those files are renamed (this is also how to undo a rename)").max_len(1_000_000).advanced())
         .param(ParamSpec::text("find").label("Find (regex)").describe("Applied to {name}").max_len(1024))
         .param(ParamSpec::text("replace").label("Replace with").describe("Use $1, $2 for capture groups").max_len(1024))
         .param(ParamSpec::choice("case", &[("keep", "Keep"), ("lower", "lowercase"), ("upper", "UPPERCASE"), ("title", "Title Case")]).default_str("keep"))
@@ -355,6 +393,48 @@ fn batch_rename() -> Arc<dyn Tool> {
                 "choose a folder or list file paths",
             ));
         }
+        // A list of new names: only the files it names, in the folder.
+        let mut listed: HashMap<PathBuf, String> = HashMap::new();
+        if !p.text("renames").trim().is_empty() {
+            let Some(dir) = p.opt_path("path") else {
+                return Err(ToolError::invalid(
+                    "renames",
+                    "choose the folder the names are in",
+                ));
+            };
+            let in_folder: HashSet<PathBuf> = sources.iter().cloned().collect();
+            sources.clear();
+            for line in p
+                .text("renames")
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+            {
+                let Some((from, to)) = line.split_once("=>") else {
+                    return Err(ToolError::invalid(
+                        "renames",
+                        format!("'{line}': write 'current name => new name'"),
+                    ));
+                };
+                let (from, to) = (from.trim(), to.trim());
+                validate_name(from)
+                    .map_err(|e| ToolError::invalid("renames", format!("'{from}': {e}")))?;
+                let src = dir.join(from);
+                if !in_folder.contains(&src) {
+                    return Err(ToolError::invalid(
+                        "renames",
+                        format!("'{from}' is not a file in the folder"),
+                    ));
+                }
+                if listed.insert(src.clone(), to.to_string()).is_some() {
+                    return Err(ToolError::invalid(
+                        "renames",
+                        format!("'{from}' is listed twice"),
+                    ));
+                }
+                sources.push(src);
+            }
+        }
         let mut seen = HashSet::new();
         sources.retain(|s| seen.insert(s.clone()));
         if sources.is_empty() {
@@ -395,7 +475,11 @@ fn batch_rename() -> Arc<dyn Tool> {
             start: p.int_or("start", 1),
             step: p.int_or("step", 1),
         };
-        let plans = plan(&rules, &sources);
+        let plans = if listed.is_empty() {
+            plan(&rules, &sources)
+        } else {
+            plan_with(&sources, |_, src| Ok(listed[src].clone()))
+        };
         let problems: Vec<&Plan> = plans
             .iter()
             .filter(|x| x.status != "ok" && x.status != "unchanged")
@@ -444,8 +528,39 @@ fn batch_rename() -> Arc<dyn Tool> {
                 ])
             })
             .collect();
+        // How to put the names back: the same tool, with this list.
+        let undo: Vec<String> = if apply_now {
+            plans
+                .iter()
+                .filter(|x| x.status == "ok")
+                .map(|x| {
+                    format!(
+                        "{} => {}",
+                        x.to.file_name().unwrap_or_default().to_string_lossy(),
+                        x.from.file_name().unwrap_or_default().to_string_lossy()
+                    )
+                })
+                .collect()
+        } else {
+            vec![]
+        };
+        let single_folder = plans
+            .iter()
+            .map(|x| x.from.parent().map(Path::to_path_buf))
+            .collect::<HashSet<_>>()
+            .len()
+            == 1;
         let mut o = ToolOutput::data(json!({
             "applied": apply_now,
+            "undo": if undo.is_empty() || !single_folder { Value::Null } else {
+                json!({
+                    "tool": "files.batch_rename",
+                    "params": {
+                        "path": plans[0].from.parent().map(|d| d.to_string_lossy().to_string()),
+                        "renames": undo.join("\n"),
+                    },
+                })
+            },
             "files": plans.len(),
             "changes": changes,
             "renamed": renamed,
@@ -462,6 +577,12 @@ fn batch_rename() -> Arc<dyn Tool> {
             if changes > 0 {
                 o = o.warn(format!("Preview only: {changes} file(s) would be renamed. Enable 'apply' to rename them."));
             }
+        }
+        if renamed > 0 && single_folder {
+            o = o.warn(format!(
+                "Renamed {renamed} file(s). To undo, run Batch Rename on the same folder with this list of new names:\n{}",
+                undo.join("\n")
+            ));
         }
         o.warnings.extend(warnings);
         Ok(o)
