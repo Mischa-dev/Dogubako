@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { File as WasiFile, PreopenDirectory } from '@bjorn3/browser_wasi_shim';
 import type { MediaCore } from '@ffmpeg/core';
-import { mediaCommand } from '../lib/browser/ffmpeg';
+import { boundedLog, mediaCommand } from '../lib/browser/ffmpeg';
 import { textHandlers } from '../lib/browser/text';
 import catalog from '../../../site/public/tools.json';
 
@@ -57,6 +57,21 @@ describe('bundled media worker', () => {
     expect(command('ffprobe', ['-v', 'error', '-f', 'concat', '-safe', '0', '-show_format', '-of', 'json', '-i', '/input/2.ffconcat'])).toBe(1);
     expect(new TextDecoder().decode(bytes(job, 'media.stderr'))).toContain('not on whitelist');
     expect(socket).not.toHaveBeenCalled();
+  });
+  it('keeps the start and the end of a long log, in whole lines', () => {
+    const log = boundedLog(1000);
+    log.add('config in time_base: 1/30');
+    for (let i = 0; i < 5000; i++) log.add(`frame ${i}`);
+    const lines = log.text().split('\n');
+    expect(lines[0]).toBe('config in time_base: 1/30');
+    expect(lines.at(-2)).toBe('frame 4999');
+    expect(lines.slice(1, -1).every(l => /^frame \d+$/.test(l))).toBe(true);
+    expect(log.text().length).toBeLessThanOrEqual(3000);
+
+    const short = boundedLog(1000);
+    short.add('one');
+    short.add('two');
+    expect(short.text()).toBe('one\ntwo\n');
   });
   it('returns an error for a missing input after a successful probe', () => {
     expect(probe('/input/1.mp4')).toBe(0);
@@ -128,4 +143,29 @@ it.skipIf(!existsSync(rustAsset))('runs every registered audio, video and speech
       throw new Error(tool.id + ': ' + String(error));
     }
   }
+}, 120_000);
+
+it.skipIf(!existsSync(rustAsset))('finds the last frame of a long video that carries no duration', async () => {
+  const coreAsset = readFileSync(require.resolve('@ffmpeg/core/wasm'));
+  const rust = readFileSync(rustAsset);
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.includes('ffmpeg-core.wasm')) return new Response(coreAsset);
+    if (url.includes('dogubako.wasm')) return new Response(rust);
+    throw new Error('Unexpected network access: ' + url);
+  });
+  // Raw H.264, red with one green frame at the very end. Finding it means
+  // reading a log of every frame, which is longer than what is kept of it.
+  const frames = 9000;
+  av.reset();
+  expect(av.exec('-v', 'error', '-f', 'lavfi', '-i', `color=c=red:s=32x24:r=30,drawbox=c=lime:t=fill:enable='eq(n,${frames - 1})'`,
+    '-frames:v', String(frames), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '/long.h264')).toBe(0);
+  const video = new File([new Uint8Array(av.FS.readFile('/long.h264'))], 'long.h264');
+  const result = await textHandlers['video.thumbnail']({ input: ['v'], mode: 'time', time: '100%', format: 'png' }, { file: () => video });
+  const time = (result.data as { files: { time: number }[] }).files[0].time;
+  expect(time).toBeCloseTo((frames - 1) / 30, 2);
+  av.FS.writeFile('/last.png', new Uint8Array(await result.artifacts![0].blob.arrayBuffer()));
+  av.reset();
+  expect(av.exec('-v', 'error', '-i', '/last.png', '-vf', 'scale=1:1,format=rgb24', '-f', 'rawvideo', '/last.rgb')).toBe(0);
+  const [r, g, b] = av.FS.readFile('/last.rgb');
+  expect([r < 60, g > 200, b < 60]).toEqual([true, true, true]);
 }, 120_000);
