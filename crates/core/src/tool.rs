@@ -63,6 +63,13 @@ pub trait Tool: Send + Sync + 'static {
     fn runs_programs(&self) -> bool {
         true
     }
+
+    /// The spec of a retired tool this one now runs as a task (see
+    /// [`crate::merged`]), so interfaces can keep offering it as it was: the
+    /// CLI keeps the retired command's options.
+    fn retired_spec(&self, _id: &str) -> Option<&ToolSpec> {
+        None
+    }
 }
 
 /// An output file produced by a tool.

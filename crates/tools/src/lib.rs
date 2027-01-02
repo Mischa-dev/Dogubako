@@ -9,6 +9,12 @@ use std::sync::Arc;
 
 /// All builtin tools enabled at compile time.
 pub fn builtin_tools() -> Vec<Arc<dyn Tool>> {
+    // Tools that share an engine become tasks of one tool.
+    dogubako_core::merged::merge(member_tools())
+}
+
+/// Every tool the crates define, before [`dogubako_core::merged::merge`].
+fn member_tools() -> Vec<Arc<dyn Tool>> {
     #[allow(unused_mut)]
     let mut v: Vec<Arc<dyn Tool>> = Vec::new();
     #[cfg(feature = "image")]
@@ -104,6 +110,117 @@ mod tests {
                 s.pack
             );
         }
+    }
+
+    /// A merged tool only keeps every ability when its members need the
+    /// same engines, models and permissions, run on the same platforms and
+    /// are equally destructive (a difference there would lock a task out or
+    /// let it through unchecked).
+    #[test]
+    fn merged_members_share_what_they_need() {
+        let tools = member_tools();
+        let find = |id: &str| tools.iter().find(|t| t.spec().id == id).map(|t| t.spec());
+        for g in dogubako_core::merged::GROUPS {
+            let first = find(g.id).unwrap_or_else(|| panic!("{} is not a tool", g.id));
+            for m in &g.modes[1..] {
+                let s = find(m.tool).unwrap_or_else(|| panic!("{} is not a tool", m.tool));
+                assert_eq!(s.requires, first.requires, "{} requires", s.id);
+                assert_eq!(s.requires_model, first.requires_model, "{} model", s.id);
+                assert_eq!(s.permissions, first.permissions, "{} permissions", s.id);
+                assert_eq!(s.destructive, first.destructive, "{} destructive", s.id);
+                assert_eq!(s.platforms, first.platforms, "{} platforms", s.id);
+                assert_eq!(s.execution, first.execution, "{} execution", s.id);
+            }
+        }
+    }
+
+    #[test]
+    fn retired_tasks_keep_their_spec_and_resolve() {
+        let (reg, _) = build_registry(None);
+        for g in dogubako_core::merged::GROUPS {
+            let t = reg.get(g.id).unwrap();
+            for m in &g.modes[1..] {
+                assert!(reg.get(m.tool).is_some_and(|x| x.spec().id == g.id), "{}", m.tool);
+                assert_eq!(t.retired_spec(m.tool).map(|s| s.id.as_str()), Some(m.tool));
+                assert!(
+                    reg.specs().all(|s| s.id != m.tool),
+                    "{} is still listed",
+                    m.tool
+                );
+            }
+        }
+    }
+
+    fn harnesses() -> (
+        dogubako_core::testing::TestHarness,
+        dogubako_core::testing::TestHarness,
+    ) {
+        use dogubako_core::testing::TestHarness;
+        (TestHarness::new(builtin_tools()), TestHarness::new(member_tools()))
+    }
+
+    /// A retired id gives what the retired tool gave, and so does the merged
+    /// tool with the task and the renamed parameters.
+    #[tokio::test]
+    async fn retired_ids_and_tasks_run_like_the_old_tools() {
+        use serde_json::json;
+        let (merged, members) = harnesses();
+        let cases = [
+            ("dev.yaml", json!({"text": "b:   2\na: [1,2]\n", "sort_keys": true}), "dev.json", json!({"task": "yaml", "text": "b:   2\na: [1,2]\n", "sort_keys": true})),
+            ("dev.hex", json!({"text": "hi", "output": "text", "uppercase": true}), "dev.base64", json!({"task": "hex", "text": "hi", "hex_output": "text", "uppercase": true})),
+            ("dev.binary_text", json!({"text": "A", "format": "bin", "separator": "-"}), "dev.base64", json!({"task": "binary", "text": "A", "format": "bin", "binary_separator": "-"})),
+            ("dev.url_encode", json!({"text": "a b&c", "mode": "encode"}), "text.escape", json!({"task": "url", "text": "a b&c", "direction": "encode"})),
+            ("text.slugify", json!({"text": "Crème Brûlée!"}), "text.case", json!({"task": "slug", "text": "Crème Brûlée!"})),
+            ("text.number_lines", json!({"text": "a\n\nb"}), "text.prefix_suffix", json!({"task": "number", "text": "a\n\nb"})),
+            ("text.dedupe_lines", json!({"text": "b\na\nb"}), "text.sort_lines", json!({"task": "dedupe", "text": "b\na\nb"})),
+            ("data.delimiter", json!({"text": "a,b\n1,2\n"}), "data.convert", json!({"task": "delimiter", "text": "a,b\n1,2\n"})),
+            ("dev.timestamp", json!({"value": "0"}), "dev.datetime", json!({"task": "timestamp", "value": "0"})),
+            ("network.ip_info", json!({"ip": "10.1.2.3"}), "network.cidr", json!({"task": "address", "ip": "10.1.2.3"})),
+        ];
+        for (old, old_params, new, new_params) in cases {
+            let want = members.run(old, old_params.clone()).await.unwrap();
+            for (id, params) in [(old, old_params), (new, new_params)] {
+                let got = merged.run(id, params).await.unwrap_or_else(|e| panic!("{id}: {e}"));
+                assert_eq!(got.text, want.text, "{id} as {old}");
+                assert_eq!(got.data, want.data, "{id} as {old}");
+                assert_eq!(got.text_mime, want.text_mime, "{id} as {old}");
+            }
+        }
+        // The first task keeps its id and parameters: no task means JSON.
+        let json = merged.run("dev.json", json!({"text": "{\"b\":1}", "mode": "minify"})).await.unwrap();
+        assert_eq!(json.text.as_deref(), Some("{\"b\":1}"));
+    }
+
+    #[tokio::test]
+    async fn each_task_checks_its_own_parameters() {
+        use serde_json::json;
+        let (merged, _) = harnesses();
+        // YAML has no minify: the choice exists only for JSON and XML.
+        let e = merged
+            .run("dev.json", json!({"task": "yaml", "text": "a: 1", "mode": "minify"}))
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("'mode'") && e.contains("yaml"), "{e}");
+        // A parameter only one task requires is required for that task.
+        let e = merged
+            .run("data.validate", json!({"task": "json_schema", "text": "{}"}))
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("'json_schema'") && e.contains("required"), "{e}");
+        let e = merged
+            .run("dev.json", json!({"task": "nope", "text": "{}"}))
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("'task'"), "{e}");
+        // A retired id runs its own task whatever task it is given.
+        let out = merged
+            .run("dev.toml", json!({"task": "json", "text": "a = 1"}))
+            .await
+            .unwrap();
+        assert!(out.text.unwrap().contains("a = 1"));
     }
 
     #[test]

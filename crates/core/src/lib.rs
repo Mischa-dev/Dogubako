@@ -24,6 +24,7 @@ pub mod llm;
 pub mod manifest;
 #[cfg(not(target_os = "wasi"))]
 mod manifest_http;
+pub mod merged;
 #[cfg(not(target_os = "wasi"))]
 pub mod models;
 #[cfg(not(target_os = "wasi"))]

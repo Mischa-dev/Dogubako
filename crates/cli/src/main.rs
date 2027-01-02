@@ -132,10 +132,11 @@ fn cli(engine: &Engine) -> Command {
         }
         // Retired tools keep their commands (hidden), running the tool
         // that replaced them.
-        for a in dogubako_core::aliases::ALIASES {
+        for a in dogubako_core::aliases::all() {
             if a.old.split_once('.').map(|x| x.0) == Some(cat.id()) {
                 if let Some(t) = registry.get(a.new) {
-                    c = c.subcommand(toolcmd::alias_command(a, t.spec()));
+                    let spec = t.retired_spec(a.old).unwrap_or(t.spec());
+                    c = c.subcommand(toolcmd::alias_command(a, spec));
                 }
             }
         }

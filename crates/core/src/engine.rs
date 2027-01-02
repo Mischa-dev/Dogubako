@@ -851,7 +851,11 @@ impl Engine {
 
         let fs = req.fs.clone().unwrap_or_else(|| self.config.fs.clone());
         let mut raw = req.params.clone();
-        crate::aliases::apply(req.tool_id, &mut raw);
+        // Only when the id was retired here: a registry of one crate's
+        // tools (its tests) still has tools that became tasks elsewhere.
+        if spec.id != req.tool_id {
+            crate::aliases::apply(req.tool_id, &mut raw);
+        }
         let params = validate(&spec, &raw, req.resolver, &fs)?;
         self.check_requirements(&spec, &params)?;
         Ok((tool, params, fs))

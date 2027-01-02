@@ -6,7 +6,9 @@
 //! policies, agent calls, CLI scripts and MCP clients keep working. Retired
 //! ids are never listed or searched.
 
+use crate::merged;
 use serde_json::{Map, Value};
+use std::sync::LazyLock;
 
 /// A retired id and the tool that replaced it.
 pub struct Alias {
@@ -17,6 +19,28 @@ pub struct Alias {
     /// Turns the retired tool's parameters into the new tool's: renames,
     /// changed values and the old tool's defaults where they differ.
     rewrite: fn(&mut Map<String, Value>),
+    /// A tool that became a task of a merged tool (see [`crate::merged`]).
+    task: Option<&'static merged::Mode>,
+}
+
+impl Alias {
+    /// Whether the retired tool became a task of a merged tool, which keeps
+    /// its spec ([`crate::tool::Tool::retired_spec`]).
+    pub fn is_task(&self) -> bool {
+        self.task.is_some()
+    }
+
+    /// Turn the retired tool's parameters into the new tool's.
+    pub fn rewrite(&self, p: &mut Map<String, Value>) {
+        (self.rewrite)(p);
+        if let Some(mode) = self.task {
+            for (from, to) in mode.renames {
+                rename(p, from, to);
+            }
+            // The retired id always runs its own task.
+            force(p, merged::TASK, mode.value);
+        }
+    }
 }
 
 fn keep(_: &mut Map<String, Value>) {}
@@ -40,11 +64,13 @@ pub static ALIASES: &[Alias] = &[
         old: "audio.extract_from_video",
         new: "video.extract_audio",
         rewrite: keep,
+        task: None,
     },
     Alias {
         old: "dev.qr_read",
         new: "dev.barcode_read",
         rewrite: keep,
+        task: None,
     },
     Alias {
         old: "design.qr_style",
@@ -53,11 +79,13 @@ pub static ALIASES: &[Alias] = &[
             preset(p, "module_style", "rounded".into());
             preset(p, "eye_style", "rounded".into());
         },
+        task: None,
     },
     Alias {
         old: "text.markdown_preview",
         new: "text.markdown_to_html",
         rewrite: keep,
+        task: None,
     },
     Alias {
         old: "text.regex_replace",
@@ -67,21 +95,25 @@ pub static ALIASES: &[Alias] = &[
             rename(p, "replacement", "replace");
             preset(p, "regex", true.into());
         },
+        task: None,
     },
     Alias {
         old: "image.dominant_colors",
         new: "design.palette_extract",
         rewrite: |p| preset(p, "count", 5.into()),
+        task: None,
     },
     Alias {
         old: "design.image_dimensions",
         new: "image.info",
         rewrite: |p| preset(p, "fast", true.into()),
+        task: None,
     },
     Alias {
         old: "dev.hash",
         new: "files.hash",
         rewrite: dev_hash,
+        task: None,
     },
     Alias {
         old: "files.checksum_verify",
@@ -97,6 +129,7 @@ pub static ALIASES: &[Alias] = &[
                 p.insert("checksums".into(), NO_CHECKSUMS.into());
             }
         },
+        task: None,
     },
     Alias {
         old: "text.word_frequency",
@@ -119,11 +152,13 @@ pub static ALIASES: &[Alias] = &[
             // Word Frequency returned the list as CSV.
             preset(p, "output", "csv".into());
         },
+        task: None,
     },
     Alias {
         old: "dev.string_inspect",
         new: "text.unicode_inspect",
         rewrite: keep,
+        task: None,
     },
     Alias {
         old: "network.reverse_dns",
@@ -132,6 +167,7 @@ pub static ALIASES: &[Alias] = &[
             rename(p, "ips", "name");
             preset(p, "reverse", true.into());
         },
+        task: None,
     },
     Alias {
         old: "image.thumbnail",
@@ -151,69 +187,107 @@ pub static ALIASES: &[Alias] = &[
             preset(p, "format", "jpg".into());
             preset(p, "quality", 80.into());
         },
+        task: None,
     },
     Alias {
         old: "files.archive_list",
         new: "files.archive_extract",
         rewrite: |p| force(p, "list_only", true),
+        task: None,
     },
     Alias {
         old: "files.decompress",
         new: "files.archive_extract",
         // Decompress removed only the compression layer (.tar.gz -> .tar).
         rewrite: |p| preset(p, "decompress_only", true.into()),
+        task: None,
     },
     Alias {
         old: "files.compress",
         new: "files.archive_create",
         rewrite: |p| preset(p, "format", "gzip".into()),
+        task: None,
     },
     Alias {
         old: "system.cpu",
         new: "system.overview",
         rewrite: |p| force(p, "section", "cpu"),
+        task: None,
     },
     Alias {
         old: "system.memory",
         new: "system.overview",
         rewrite: |p| force(p, "section", "memory"),
+        task: None,
     },
     Alias {
         old: "system.disks",
         new: "system.overview",
         rewrite: |p| force(p, "section", "disks"),
+        task: None,
     },
     Alias {
         old: "system.hardware",
         new: "system.overview",
         rewrite: |p| force(p, "section", "hardware"),
+        task: None,
     },
     Alias {
         old: "system.os",
         new: "system.overview",
         rewrite: |p| force(p, "section", "os"),
+        task: None,
     },
     Alias {
         old: "system.network_interfaces",
         new: "system.overview",
         rewrite: |p| force(p, "section", "network_interfaces"),
+        task: None,
     },
     Alias {
         old: "system.uptime",
         new: "system.overview",
         rewrite: |p| force(p, "section", "uptime"),
+        task: None,
     },
     Alias {
         old: "system.temperatures",
         new: "system.overview",
         rewrite: |p| force(p, "section", "temperatures"),
+        task: None,
     },
     Alias {
         old: "system.battery",
         new: "system.overview",
         rewrite: |p| force(p, "section", "battery"),
+        task: None,
     },
 ];
+
+/// Every retired id: [`ALIASES`] and the tools that became tasks of a
+/// merged tool ([`crate::merged::GROUPS`]).
+pub fn all() -> &'static [Alias] {
+    static ALL: LazyLock<Vec<Alias>> = LazyLock::new(|| {
+        ALIASES
+            .iter()
+            .map(|a| Alias {
+                old: a.old,
+                new: a.new,
+                rewrite: a.rewrite,
+                task: a.task,
+            })
+            .chain(merged::GROUPS.iter().flat_map(|g| {
+                g.modes[1..].iter().map(move |m| Alias {
+                    old: m.tool,
+                    new: g.id,
+                    rewrite: keep,
+                    task: Some(m),
+                })
+            }))
+            .collect()
+    });
+    &ALL
+}
 
 /// `dev.hash`: one `file`, `sha3_256`-style names, `HEX` encoding, and four
 /// algorithms by default.
@@ -312,7 +386,7 @@ pub fn narrow_grant(requested: &str, new_id: &str) -> Option<&'static str> {
 /// `system.cpu` does not open System Info's network interfaces, and one for
 /// `files.archive_list` does not open extraction.
 pub fn narrows(old: &str) -> bool {
-    old.starts_with("system.") || old == "files.archive_list"
+    old.starts_with("system.") || old == "files.archive_list" || merged::retired(old).is_some()
 }
 
 /// A tool id as an MCP tool name (`dev.hash` -> `dev_hash`).
@@ -322,7 +396,7 @@ pub fn mcp_name(id: &str) -> String {
 
 /// The alias for a retired id or its MCP name (`audio_extract_from_video`).
 pub fn lookup(name: &str) -> Option<&'static Alias> {
-    ALIASES
+    all()
         .iter()
         .find(|a| a.old == name || mcp_name(a.old) == name)
 }
@@ -338,13 +412,13 @@ pub fn resolve(name: &str) -> &str {
 /// more than once.
 pub fn apply(name: &str, params: &mut Map<String, Value>) -> Option<&'static str> {
     let a = lookup(name)?;
-    (a.rewrite)(params);
+    a.rewrite(params);
     Some(a.new)
 }
 
 /// The retired ids that `id` replaced.
 pub fn retired_for(id: &str) -> impl Iterator<Item = &'static str> + '_ {
-    ALIASES.iter().filter(move |a| a.new == id).map(|a| a.old)
+    all().iter().filter(move |a| a.new == id).map(|a| a.old)
 }
 
 /// Retired id → replacing id, for interfaces that only need the mapping
@@ -357,7 +431,7 @@ pub fn renamed_to(old: &str, name: &str) -> Option<String> {
     let marker = Value::String(format!("\u{0}{name}"));
     let mut p = Map::new();
     p.insert(name.to_string(), marker.clone());
-    (a.rewrite)(&mut p);
+    a.rewrite(&mut p);
     let to: Vec<&String> = p
         .iter()
         .filter(|(k, v)| {
@@ -382,11 +456,11 @@ const NO_CHECKSUMS: &str = "# no checksums given";
 /// rewrite applied to no parameters), as the web app's copy holds them: an
 /// old link to `system.cpu` opens System Info on its CPU section.
 pub fn mapping() -> Map<String, Value> {
-    ALIASES
+    all()
         .iter()
         .map(|a| {
             let mut preset = Map::new();
-            (a.rewrite)(&mut preset);
+            a.rewrite(&mut preset);
             // Not a setting: an empty form must stay empty.
             preset.retain(|_, v| v != NO_CHECKSUMS);
             // Old option names the new tool calls differently, found by
@@ -426,7 +500,7 @@ mod tests {
     #[test]
     fn aliases_are_unique_and_never_chain() {
         let mut seen = std::collections::HashSet::new();
-        for a in ALIASES {
+        for a in all() {
             assert!(seen.insert(a.old), "{} retired twice", a.old);
             assert!(
                 lookup(a.new).is_none(),

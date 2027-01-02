@@ -75,6 +75,13 @@ pub fn command_for(spec: &ToolSpec) -> Command {
 /// tool's options plus the retired tool's own option names, with choices
 /// left unchecked so the retired values still reach the alias rewrite.
 pub fn alias_command(alias: &dogubako_core::aliases::Alias, spec: &ToolSpec) -> Command {
+    if alias.is_task() {
+        // A task of a merged tool (`spec` is the retired tool's own): the
+        // retired command as it was.
+        return command_named(spec, command_name(alias.old), true)
+            .hide(true)
+            .about(format!("Retired: runs {}", alias.new));
+    }
     let spec = &alias_spec(alias.old, spec);
     let mut c = command_named(spec, command_name(alias.old), false)
         .hide(true)
@@ -236,7 +243,9 @@ pub async fn run_generated(engine: Engine, id: &str, m: &ArgMatches, out: &Out) 
     };
     let spec = tool.spec().clone();
     let alias = dogubako_core::aliases::lookup(id).is_some();
-    let cli_spec = if alias {
+    let cli_spec = if let Some(own) = tool.retired_spec(id) {
+        own.clone()
+    } else if alias {
         alias_spec(id, &spec)
     } else {
         spec.clone()
