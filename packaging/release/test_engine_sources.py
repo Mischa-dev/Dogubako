@@ -81,6 +81,24 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(digest, self.src['sha256'])
         self.assertEqual((self.root / name).read_bytes(), self.data)
 
+    def test_mirror_takes_over_when_the_server_times_out(self):
+        url = 'https://cairographics.org/releases/cairo-1.18.6.tar.xz'
+        seen = []
+        def fake_get(u, timeout=60):
+            seen.append(u)
+            if 'cairographics' in u:
+                raise sources.urllib.error.URLError(TimeoutError(110, 'Connection timed out'))
+            return self.data
+        with patch.object(sources, 'get', side_effect=fake_get):
+            _, digest, _ = sources.fetch_source('cairo', '1.18.6', {**self.src, 'url': url}, self.root)
+        self.assertEqual(seen[1], 'https://ftp.osuosl.org/pub/blfs/conglomeration/cairo/cairo-1.18.6.tar.xz')
+        self.assertEqual(digest, self.src['sha256'])
+
+    def test_package_folder_comes_from_the_file_name(self):
+        self.assertEqual(sources.mirrors_of('https://cairographics.org/releases/pixman-0.46.4.tar.gz'),
+                         ['https://ftp.osuosl.org/pub/blfs/conglomeration/pixman/pixman-0.46.4.tar.gz'])
+        self.assertEqual(sources.mirrors_of('https://example.org/x-1.tar.gz'), [])
+
     def test_mirror_must_match_the_pinned_hash(self):
         url = 'https://downloads.sourceforge.net/project/exiftool/Image-ExifTool-1.2.tar.gz'
         def fake_get(u, timeout=60):
