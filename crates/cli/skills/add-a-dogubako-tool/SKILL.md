@@ -32,7 +32,21 @@ What you find decides the next step:
 | An installed tool (`installed` is not false) | Use it: `dogubako_describe_tool`, then call it. Done |
 | A turned-off pack (`pack` is set) | Ask the owner to run `dogubako packs enable <pack>`. Done |
 | A store tool (`source` is the store) | `dogubako_store_install` with `{"id": "<id>"}` (CLI: `dogubako store install <id>`). If the report lists `unset_settings`, ask the owner to set them (step 5). Done |
-| Nothing | Write a new tool (steps 2 to 5) |
+| Nothing (or the store is turned off: `unsupported: the tool store is turned off`) | Write a new tool (steps 2 to 5) |
+
+`dogubako tools info <id>` shows a tool's parameters. `dogubako tools search`
+prints `0 tools` and exits 1 when nothing matches; that is not an error.
+
+### What one manifest can't do
+
+A manifest is **one** HTTP GET or **one** program run, with its output picked
+apart by JSON paths or regexes. It can't call other Dogubako tools, loop over
+a folder, rename or move files, or reformat a value it extracted (dates,
+numbers). If the request needs any of that (for example "rename my scans by
+date and shop": read each file, find a date and a shop, rename it), don't
+force it into a manifest. Say which part can't be built, offer the nearest
+built-in tools (`files.batch_rename`, `pdf.extract_text`, `image.ocr`), and
+stop.
 
 ## 2. Pick the instance
 
@@ -62,6 +76,9 @@ A tool is one TOML file. Pick the shape and start from its golden manifest:
   <https://docs.dogubako.app/store/data.weather/manifest.toml>.
 - **Runs a program** (with per-install settings such as a printer queue): copy
   the print tool, <https://docs.dogubako.app/store/system.print/manifest.toml>.
+
+The two worked examples below are complete; the links are only the same
+tools as published in the store.
 
 ### Worked example: HTTP GET (weather)
 
@@ -103,7 +120,21 @@ expect = { text = "Now 21.5°C", json = { "$.temperature" = 21.5 }, url_contains
 ```
 
 Only GET; scheme and host are written out, placeholders fill the path, query
-and headers. An API key is a `[[settings]]` text with `secret = true`, used as
+and headers. Don't mark a setting `required` when a parameter can stand in
+for it (`{latitude|settings.latitude}`): a required setting that is unset
+stops every run, even one that passes the parameter. A setting can have a
+`default` (`default = "fahrenheit"`). If the person already told you a value
+(their city, their printer), put it in your handoff as the `config` command
+for the owner to run; don't set it yourself.
+
+JSON paths are RFC 9535: `$.*.title` when the top key varies (a response
+keyed by the input, such as `{"ISBN:123": {...}}`); a path that matches
+several values joins them with `, `. Every `json` path must match, or the run
+fails with `failed` (an empty `{}` for "not found" fails that way too).
+`extract` (regex) is for `[command]` output only.
+
+An HTTP error is recorded as `http = { status = 500, json = { error = true } }`
+and expected as `expect = { error = "external_failure" }`. An API key is a `[[settings]]` text with `secret = true`, used as
 `headers = { Authorization = "Bearer {settings.api_key}" }`. Lists of results:
 `[output.table]` with `rows = "$.items"` (`rows = "$"` when the body is the
 array) and `columns = [{ name = "title", path = "$.title" }]`.
@@ -119,7 +150,7 @@ description = "Send a PDF to a CUPS printer queue. Returns the job ID once queue
 version = "1.0.0"
 permissions = ["network"]        # lp talks to CUPS on localhost:631
 platforms = ["linux", "macos"]
-requires = ["cups"]              # dependency ids from `dogubako deps`
+requires = ["cups"]              # dependency ids: the `id` of each entry in `--json deps`
 destructive = true               # it acts outside Dogubako: agents ask first
 action = "Print"
 
@@ -167,13 +198,21 @@ Each placeholder is exactly one argument. Use `{output}` with
 Rules: always add `[[tests]]` with recorded `http` or `command` output (plus
 an `expect = { error = "..." }` case); never hardcode an install's values,
 make them `[[settings]]`; set `destructive = true` when running it changes
-something outside Dogubako.
+something outside Dogubako (not for a tool that only shows something).
+
+Error codes a test can expect: `invalid_input` (a parameter is missing or
+wrong), `not_configured` (a setting is unset; test it with no `settings`
+and no `required` on that setting, or the test is skipped), `external_failure`
+(the API answered with an error status, or the program failed), `failed`
+(the response didn't have what `[output]` asked for).
 
 ## 4. Install in your dev slot and test
 
 - MCP: `dogubako_extension_install` with `{"manifest": "<TOML text>"}`; add
   `"replace": true` for each later version.
 - CLI: `dogubako extensions install --dev <file>.toml` (add `--replace`).
+  Add `--json` before `extensions` to see `passed`, `missing`, `access` and
+  `dev`; the plain report shows only each test.
 
 Read the report and fix until `passed` is true and your tests show `passed`,
 not `skipped` (`passed` stays true when every test is skipped, and `loaded`
@@ -187,8 +226,12 @@ alone is not enough: a tool with failing tests still loads):
 
 Rerun tests with `dogubako_extension_test` (CLI: `dogubako extensions test <id>`)
 and check loading with `dogubako_extension_status`. The tool is callable right
-away by its MCP name (or `dogubako run <id> -s key=value`). Try one real run,
-but ask the owner first if the tool is `destructive`. While a required setting is
+away by its MCP name (or `dogubako run <id> -s key=value`, one `-s` per value;
+a file is `-s file=report.pdf`). Try one real run, but ask the owner first if
+the tool is `destructive`. A dev tool that runs a program runs it only inside
+the sandbox (bubblewrap on Linux), so it gets exactly the permissions it
+declared. Where there is no sandbox (macOS, Windows) the run returns
+`permission_denied`: rely on the recorded tests and say so in the handoff. While a required setting is
 unset the run returns `not_configured`, so save it for after the owner fills it in.
 
 ## 5. Hand it to the owner
@@ -196,7 +239,9 @@ unset the run returns `not_configured`, so save it for after the owner fills it 
 Making a tool trusted is the owner's decision. Don't promote your own tool, and
 don't install it without `--dev`. Tell the owner, in one message:
 
-1. The tool id, what it does, its permissions and `requires`.
+1. The tool id, what it does, and what it can reach: the report's `access`
+   (the one web host, or the program and whether it may use the network, the
+   files and folders it gets), plus `requires` and any `missing` program.
 2. Settings to fill in: Settings → Extensions, or `dogubako extensions config <id> key=value`.
    On a server, the owner sees them only after promoting the tool.
 3. To promote it (review the manifest first, so include its text): the Promote

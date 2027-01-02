@@ -1420,7 +1420,9 @@ impl Tool for ExternalTool {
                     )),
                 }
             };
-            return http.run(&ctx, self.recorded.as_ref(), &lookup).await;
+            return http
+                .run(&ctx, self.recorded.as_ref(), &lookup, self.spec.dev)
+                .await;
         }
         if let Some(fixture) = &self.recorded_command {
             return self.finish_recorded(fixture, &ctx, &params, &settings);
@@ -1477,6 +1479,11 @@ impl Tool for ExternalTool {
         if self.spec.permissions.contains(&Permission::Network) {
             cmd = cmd.allow_network();
         }
+        // Nobody has reviewed a dev-slot tool yet: it runs its program only
+        // inside the sandbox, so its declared permissions are what it gets.
+        if self.spec.dev {
+            cmd = cmd.require_sandbox();
+        }
         let out = cmd.run().await?;
         let mut result = self.stdout_result(&out.stdout_text(), &params, &settings)?;
         if let Some(p) = output_path {
@@ -1490,6 +1497,55 @@ impl Tool for ExternalTool {
             }
         }
         Ok(result)
+    }
+}
+
+/// What a manifest tool can reach, worked out from the manifest itself so a
+/// person can review it before adding the tool. Each line is enforced by the
+/// engine: an `[http]` tool only ever requests its one literal host (checked
+/// again at run time); a `[command]` tool runs one program with its declared
+/// permissions, and in the dev slot only inside the sandbox.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct ToolAccess {
+    /// The one host an `[http]` tool sends GET requests to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub http_host: Option<String>,
+    /// The program a `[command]` tool runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+    /// A `[command]` tool with the network permission may reach any host.
+    pub any_network: bool,
+    /// Parameters that take the person's files (only the files given to a run).
+    pub files: Vec<String>,
+    /// Saved folder or file settings the program can read.
+    pub folders: Vec<String>,
+    /// Those saved folders are writable too.
+    pub writes_folders: bool,
+    /// Secret settings (API keys) the owner fills in.
+    pub secrets: Vec<String>,
+    /// Running it changes something outside Dogubako (agents ask first).
+    pub destructive: bool,
+}
+
+impl ExternalTool {
+    /// What this tool can reach. See [`ToolAccess`].
+    pub fn access(&self) -> ToolAccess {
+        let is_http = self.http.is_some();
+        let names = |ps: &[ParamSpec], f: &dyn Fn(&ParamSpec) -> bool| -> Vec<String> {
+            ps.iter().filter(|p| f(p)).map(|p| p.name.clone()).collect()
+        };
+        ToolAccess {
+            http_host: self.http.as_ref().map(|h| h.host().to_string()),
+            program: (!is_http).then(|| self.program.clone()),
+            any_network: !is_http && self.spec.permissions.contains(&Permission::Network),
+            files: names(&self.spec.params, &|p| p.is_file()),
+            folders: names(&self.spec.settings, &|p| {
+                matches!(p.kind, ParamKind::Path { .. })
+            }),
+            writes_folders: self.spec.permissions.contains(&Permission::HostFsWrite),
+            secrets: names(&self.spec.settings, &|p| p.is_secret()),
+            destructive: self.spec.destructive,
+        }
     }
 }
 
@@ -2213,6 +2269,83 @@ stdout = "text/plain"
         std::env::remove_var("DOGUBAKO_PANDOC_PATH");
         assert_eq!(main_out, "fake-pandoc-3 -a\n");
         assert_eq!(sibling_out, "fake-pandoc-lua -a\n");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_unreviewed_dev_tool_runs_its_program_only_in_the_sandbox() {
+        let bin = fake_bins(&["lp", "lpstat"]);
+        let mut tool = parse_manifest(LPSTAT, "dev/x.toml").unwrap();
+        tool.spec.dev = true;
+        let h = crate::testing::TestHarness::with_bin_dirs(
+            vec![std::sync::Arc::new(tool)],
+            vec![bin.path().to_path_buf()],
+        );
+        let run = h.run("system.ext_printers", serde_json::json!({})).await;
+        let sandbox = cfg!(target_os = "linux")
+            && std::process::Command::new("bwrap")
+                .args(["--ro-bind", "/", "/", "true"])
+                .status()
+                .is_ok_and(|s| s.success());
+        if sandbox {
+            assert_eq!(run.unwrap().text.as_deref(), Some("fake-lpstat -a\n"));
+        } else {
+            let err = run.unwrap_err();
+            assert_eq!(err.code(), "permission_denied", "{err}");
+            assert!(err.to_string().contains("unreviewed"), "{err}");
+        }
+        // The same manifest, reviewed (not dev), runs directly as before.
+        assert_eq!(run_with_bins(LPSTAT, bin.path()).await, "fake-lpstat -a\n");
+    }
+
+    #[test]
+    fn access_lists_what_a_tool_can_reach() {
+        let http = r#"
+[tool]
+id = "data.ext_weather_access"
+name = "Weather"
+category = "data"
+[http]
+url = "https://api.open-meteo.com/v1/forecast?latitude={settings.latitude}"
+headers = { Authorization = "Bearer {settings.key}" }
+[output]
+body = "application/json"
+[[settings]]
+name = "latitude"
+type = "number"
+[[settings]]
+name = "key"
+type = "text"
+secret = true
+"#;
+        let a = parse_manifest(http, "x").unwrap().access();
+        assert_eq!(a.http_host.as_deref(), Some("api.open-meteo.com"));
+        assert_eq!(a.program, None);
+        assert!(!a.any_network && !a.destructive && a.files.is_empty());
+        assert_eq!(a.secrets, ["key"]);
+
+        let print = r#"
+[tool]
+id = "system.ext_print_access"
+name = "Print"
+category = "system"
+permissions = ["network"]
+destructive = true
+[command]
+program = "lp"
+args = ["{file}"]
+[output]
+stdout = "text/plain"
+[[params]]
+name = "file"
+type = "file"
+required = true
+"#;
+        let a = parse_manifest(print, "x").unwrap().access();
+        assert_eq!(a.http_host, None);
+        assert_eq!(a.program.as_deref(), Some("lp"));
+        assert!(a.any_network && a.destructive && !a.writes_folders);
+        assert_eq!(a.files, ["file"]);
     }
 
     const PRINT: &str = r#"

@@ -93,3 +93,32 @@
 .do-step-full > div { display: grid; grid-template-columns: minmax(80px, max-content) 1fr; gap: 10px; align-items: baseline; }
 .do-step-full dt { color: var(--text-3); font-size: var(--fs-sm); }
 .do-step-full dd { margin: 0; font-size: 12px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 160px; overflow: auto; }
+
+/* Make a tool */
+.make-page { max-width: 880px; }
+.make-form { display: grid; gap: var(--sp-3); }
+.make-input { width: 100%; min-height: 84px; font-size: var(--fs-md); resize: vertical; }
+.make-form-row { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.make-form-row { justify-content: flex-end; }
+.make-examples { display: flex; gap: var(--sp-2); flex-wrap: wrap; flex: 1 1 100%; }
+.make-examples .chip { border: 1px solid var(--border); background: var(--surface); color: var(--text-2); border-radius: 999px; padding: 4px 10px; font-size: var(--fs-sm); cursor: pointer; }
+.make-examples .chip:hover { border-color: var(--accent); color: var(--text); }
+.make-stages { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.make-stage { display: flex; gap: var(--sp-2); align-items: flex-start; color: var(--text-2); }
+.make-stage > span:first-child { flex: none; width: 18px; display: grid; place-items: center; padding-top: 2px; color: var(--success); }
+.make-stage.is-fixing > span:first-child { color: var(--warn); }
+.make-problem { display: block; white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--fs-xs); margin-top: 2px; }
+.make-review { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--sp-3); }
+.make-card { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); padding: var(--sp-4); display: grid; gap: var(--sp-2); align-content: start; }
+.make-card-title { margin: 0; font-size: var(--fs-md); display: flex; gap: var(--sp-2); align-items: center; }
+.make-access, .make-tests { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.make-access-line { display: flex; gap: var(--sp-2); align-items: flex-start; }
+.make-access-line svg { flex: none; margin-top: 3px; }
+.make-access-line.is-ok svg { color: var(--success); }
+.make-access-line.is-note svg { color: var(--accent); }
+.make-access-line.is-warn svg { color: var(--warn); }
+.make-test.is-passed { color: var(--success); }
+.make-test.is-failed { color: var(--danger); }
+.make-manifest { margin-top: var(--sp-3); }
+.make-manifest pre { background: var(--surface-sunken); border-radius: var(--r-md); padding: var(--sp-3); overflow: auto; font-size: var(--fs-xs); max-height: 360px; }
+.pre-wrap { white-space: pre-wrap; }

@@ -6,7 +6,32 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Make a tool** (desktop app and servers, with a Plain words model): describe
+  a tool ("look up a book by its ISBN") and the model writes its manifest from
+  the same skill agents use. Dogubako installs it as a draft only you can see,
+  runs its recorded tests, sends failures back to the model (three tries at
+  most) and shows what the tool can reach (the one web host, or the program
+  and whether it may use the internet, the files and folders it gets) before
+  you add it or throw it away. A request one manifest can't do ("rename my
+  scans by date and shop") gets a plain explanation and the nearest tools.
+  Open it from the command palette (Make a tool), or from a search nothing
+  matches. Install reports (`--json extensions install`) now include `access`.
+
 ### Changed
+
+- **Unreviewed tools are held to what they declare.** A dev-slot tool that runs
+  a program now runs it only inside the sandbox (bubblewrap on Linux), even
+  when the instance's sandbox is off; where there is no sandbox (macOS,
+  Windows) the run is refused until the tool is reviewed and promoted. Its
+  recorded tests still run everywhere. A dev-slot `[http]` tool no longer
+  follows redirects to another host.
+- **The add-a-tool skill** (`dogubako skill`) now lists the error codes a test
+  can expect, how to record an HTTP error, when not to mark a setting
+  `required`, JSON path tips, where dependency ids come from, and what one
+  manifest can't do (chaining tools, folder loops, renaming files), found by
+  having fresh agents build five tools from the skill alone.
 
 - **The browser edition is now a whole site that opens on the tools.** Open or
   drop a file, or pick a tool, with nothing to read first. A plain top bar

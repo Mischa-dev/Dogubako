@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Clock, CornerDownLeft, Folder, History, House, Moon, Search, Settings, Shield, Pin, Sun, Package, KeyRound, Sparkles, type LucideIcon,
+  Clock, CornerDownLeft, Folder, History, House, Moon, Search, Settings, Shield, Pin, Sun, Package, KeyRound, Sparkles, Wand2, type LucideIcon,
 } from 'lucide-react';
 import { useApp } from '../lib/app';
 import { navigate, href } from '../lib/router';
@@ -76,6 +76,7 @@ export function CommandPalette({ open, onClose, initialQuery = '' }: { open: boo
       { key: 'a:settings', kind: 'action', label: 'Open settings', icon: Settings, run: () => navigate(href.settings()) },
       { key: 'a:favs', kind: 'action', label: 'Pinned tools', icon: Pin, run: () => navigate(href.favorites) },
       { key: 'a:recent', kind: 'action', label: 'Recently used', icon: Clock, run: () => navigate(href.recent) },
+      ...(backend.mode !== 'browser' ? [{ key: 'a:make-page', kind: 'action' as const, label: 'Make a tool', sub: 'Describe it in plain words', icon: Wand2, run: () => navigate(href.make()) }] : []),
     ];
     if (backend.mode !== 'browser') {
       a.push({ key: 'a:deps', kind: 'action', label: 'Dependencies', sub: 'Settings', icon: Package, run: () => navigate(href.settings('dependencies')) });
@@ -161,6 +162,13 @@ export function CommandPalette({ open, onClose, initialQuery = '' }: { open: boo
           sub: 'Set up a model to run requests like this for you', section: 'In plain words', run: () => navigate(href.do(query)),
         }]
         : [];
+    // Nothing fits: offer to make a tool from the words (needs a model and a host that installs).
+    if (assistant.on && backend.mode !== 'browser' && !tools.length && query.trim().length > 3) {
+      doIt.push({
+        key: 'a:make', kind: 'action', label: `Make a tool: “${query}”`, ranges: [], icon: Wand2,
+        sub: 'Writes a small tool, tests it and shows what it can reach before you add it', section: 'In plain words', run: () => navigate(href.make(query)),
+      });
+    }
     return sentence || !tools.length
       ? [...doIt, ...tools, ...meant, ...missing, ...cats, ...acts]
       : [...tools, ...doIt, ...meant, ...missing, ...cats, ...acts];

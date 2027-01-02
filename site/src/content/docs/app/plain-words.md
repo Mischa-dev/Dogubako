@@ -141,3 +141,26 @@ includes an optional Ollama service for a fully local model.
 
 See [Configuration reference](/reference/configuration/#plain-words) for every
 setting.
+
+## Make a tool
+
+When no tool fits, describe one. Open **Make a tool** from the command palette
+(or pick **Make a tool: "…"** when a search finds nothing), type what you want,
+such as "look up a book by its ISBN", and press **Make it**. Your chosen model
+writes the tool's [manifest](/develop/extensions/) using the same skill agents
+use, and Dogubako:
+
+1. installs it as a **draft** that only you can see,
+2. runs its recorded tests (nothing touches the network or your files), and
+   sends any failure back to the model, three tries at most,
+3. shows **What it can reach**: the one web address it may request, or the
+   program it runs and whether that program may use the internet, plus the
+   files and folders it gets.
+
+Dogubako enforces that list: a web tool can only send read-only requests to
+its one host, and a draft that runs a program runs only inside the sandbox
+(bubblewrap on Linux; on macOS and Windows such a draft can't run until you
+add it). **Try it** opens the draft's page, **Add to my tools** makes it a
+reviewed tool, and **Discard** removes it. A request one tool can't do, such as
+renaming a folder of scans by their contents, gets a plain answer and the
+nearest built-in tools instead.

@@ -332,6 +332,18 @@ async fn install_dev_extension(app: tauri::AppHandle, state: State<'_, Desktop>,
     Ok(report)
 }
 
+/// Install manifest text (from "Make a tool") into the dev slot: untrusted,
+/// visible only here, and run inside the sandbox if it runs a program.
+#[tauri::command]
+async fn install_dev_manifest(app: tauri::AppHandle, state: State<'_, Desktop>, manifest: String, replace: Option<bool>) -> Result<dogubako_core::extensions::ExtensionReport, String> {
+    use dogubako_core::extensions as ext;
+    let opts = ext::InstallOptions { replace: replace.unwrap_or(false) };
+    let author = dogubako_core::manifest::LOCAL_AUTHOR;
+    let report = ext::install_dev(&state.engine, &state.dirs.extensions, &manifest, author, opts).await.map_err(|e| e.to_string())?;
+    let _ = app.emit(TOOLS_CHANGED, json!({ "added": [report.id.clone()] }));
+    Ok(report)
+}
+
 /// Promote a dev tool to trusted (the desktop user is the owner).
 #[tauri::command]
 async fn promote_extension(app: tauri::AppHandle, state: State<'_, Desktop>, id: String) -> Result<dogubako_core::extensions::ExtensionReport, String> {
@@ -724,6 +736,7 @@ pub fn run() {
             uninstall_extension,
             test_extension,
             install_dev_extension,
+            install_dev_manifest,
             promote_extension,
             discard_run_outputs,
             reload_tools

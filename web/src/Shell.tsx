@@ -17,6 +17,7 @@ import { retiredTool } from './lib/toolAliases';
 const ToolPage = lazy(() => import('./tools/ToolPage'));
 const IntentPage = lazy(() => import('./pages/Intent'));
 const DoPage = lazy(() => import('./pages/Do'));
+const MakeToolPage = lazy(() => import('./pages/MakeTool'));
 const HistoryPage = lazy(() => import('./pages/History'));
 const FilesPage = lazy(() => import('./pages/Files'));
 const SettingsPage = lazy(() => import('./pages/Settings'));
@@ -132,6 +133,7 @@ export function Shell() {
     case undefined: page = <HomePage onSearch={openPalette} />; break;
     case 'open': page = <IntentPage key={route.query.get('v') ?? ''} />; break;
     case 'do': page = backend.mode === 'browser' ? <NotFound /> : <DoPage key={route.query.get('t') ?? ''} request={route.query.get('q') ?? ''} withFiles={route.query.get('files') === '1'} runKey={route.query.get('t') ?? ''} />; break;
+    case 'make': page = backend.mode === 'browser' ? <NotFound /> : <MakeToolPage key={route.query.get('q') ?? ''} initial={route.query.get('q') ?? ''} />; break;
     case 'tool': page = retired ? null : <ToolPage key={p1} toolId={p1} />; break;
     case 'category': page = <CategoryPage key={p1} categoryId={p1} />; break;
     case 'favorites': page = <FavoritesPage />; break;

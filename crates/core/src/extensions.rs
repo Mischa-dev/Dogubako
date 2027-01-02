@@ -76,6 +76,9 @@ pub struct ExtensionReport {
     /// Install replaced an earlier copy of the same extension.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub replaced: bool,
+    /// What the tool can reach, for review before it is added.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access: Option<crate::manifest::ToolAccess>,
     pub tests: Vec<TestResult>,
     /// True when nothing failed: no error and no failing test.
     pub passed: bool,
@@ -275,6 +278,7 @@ pub async fn install(
     r.trusted = true;
     r.loaded = true;
     r.replaced = !existing.is_empty();
+    r.access = Some(tool.access());
     drop(guard);
     let src = Source {
         dir,
@@ -314,6 +318,7 @@ pub async fn test(engine: &Engine, dir: &Path, id: &str) -> ToolResult<Extension
     r.trusted = trusted;
     r.dev = status.dev;
     r.loaded = status.loaded && loaded.is_some();
+    r.access = Some(parsed.access());
     if sha256_hex(text.as_bytes()) != status.sha256 {
         r.error = Some(format!(
             "{} changed since it was loaded; reload or reinstall it",
@@ -596,6 +601,7 @@ pub async fn install_dev(
     r.loaded = true;
     r.dev = true;
     r.replaced = !existing.is_empty();
+    r.access = Some(tool.access());
     drop(guard);
     let src = Source {
         dir,
