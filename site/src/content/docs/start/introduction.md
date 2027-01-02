@@ -19,8 +19,8 @@ desktop use, no telemetry and no paywalls.
 Dogubako ships 167 tools in twelve categories:
 
 :::note[Coming in the next version]
-These docs follow the next version, where 167 tools became tasks of other
-tools. The 0.1.0-alpha.3 app you can download today still has them as separate
+These docs follow the next version, where 58 of the tools became tasks of
+other tools. The 0.1.0-alpha.3 app you can download today still has them as separate
 tools (225 in all). Their ids and commands work in both. See the
 [tool catalog](/tools/).
 :::
