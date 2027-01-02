@@ -379,7 +379,7 @@
 .dl-hero { text-align: left; }
 .lid-mark { width: 72px; height: 72px; font-size: 72px; margin-bottom: 26px; color: var(--text); }
 .dl-hero .lid-mark.open .box-lid { transform: var(--box-open); }
-.dl-hero .lid-mark:hover .box-lid { transform: translate3d(0, -0.16em, -0.22em) rotateX(42deg); }
+.dl-hero .lid-mark:hover .box-lid { transform: rotate(-24deg); }
 .choose { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 40px; }
 .choose-card { position: relative; display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; align-items: center; gap: 20px; padding: 18px 22px 18px 18px; border-radius: 24px; background: var(--pg-card); box-shadow: var(--tile-shadow); transition: transform 300ms var(--ease-out), box-shadow var(--dur) var(--ease); }
 .choose-card:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-pop); }

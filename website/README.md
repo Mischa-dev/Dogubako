@@ -46,7 +46,7 @@ from a sub-folder.
 ## The box mark
 
 The logo with a lid that opens (`.boxmark` in `site.css`) is two SVGs, body and lid, so the lid
-can turn in 3D: it is hinged along the back edge and opens backwards, away from the viewer. Set
+can tip open: it is hinged at its left corner and swings up (`--box-open`). Set
 `font-size` to the mark's width; add `is-open` (or `open` on the download marks) to open it.
 
 ## Preview
