@@ -16,6 +16,11 @@ of asking people to install them, the desktop app manages them itself:
 The homelab Docker image bakes the same engines in at pinned versions (see
 [Homelab](#homelab)).
 
+Dogubako is replacing most engines with its own code. The decisions that
+shape that work (HEIC read-only through the system's reader, one shared AI
+model runner, FFmpeg kept on servers, PostScript kept as an optional download)
+are in [decisions/2027-01-02-engine-questions.md](decisions/2027-01-02-engine-questions.md).
+
 ## Tiers
 
 Sizes are real numbers from the current lock (macOS, Apple silicon).
@@ -30,7 +35,7 @@ Sizes are real numbers from the current lock (macOS, Apple silicon).
 | **Bundled total** | | | **36 MB** (in the DMG) | **97 MB** | |
 | ImageMagick | on-demand | 7.1.2-35 | 9 MB | 29 MB | HEIC/PSD/exotic formats only; native code covers the rest |
 | Tesseract (eng + osd) | on-demand | 5.5.4 | 10 MB | 23 MB | 8 OCR tools |
-| Ghostscript | on-demand | 10.08.0 | 20 MB | 46 MB | PDF compress, PostScript |
+| Ghostscript | on-demand | 10.08.0 | 20 MB | 46 MB | PDF compress (lossy presets, grayscale); stays as the optional PostScript download |
 | Real-ESRGAN (+ models) | on-demand | 0.2.5.0 | 51 MB | 73 MB | 1 upscaling tool |
 | Pandoc | on-demand | 3.13 | 63 MB | 281 MB | 6 document tools; one huge binary |
 | whisper.cpp | on-demand | v1.7.6 | ~3 MB | ~5 MB | Speech tools need a model download first anyway |
@@ -204,6 +209,10 @@ Plain-words mode needs no engine. Its server settings
 (`DOGUBAKO_ASSISTANT_BASE_URL`, `_MODEL`, `_API_KEY`, `_ALLOW_PRIVATE`) are in
 `docker-compose.yml` and read from `.env` (see `.env.example`); the compose file
 also has an optional Ollama service (`--profile local-model`).
+
+FFmpeg stays in the image even after the desktop app and the browser move
+to Dogubako's own media pipeline: Linux servers have no VideoToolbox or
+WebCodecs, so FFmpeg remains the codec backend there.
 
 Versions differ between platforms (for example FFmpeg 9.0 on macOS, 7.1 in
 Debian 13). Tools already handle version differences (see "Known engine
