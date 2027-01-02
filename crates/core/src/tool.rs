@@ -70,6 +70,19 @@ pub trait Tool: Send + Sync + 'static {
     fn retired_spec(&self, _id: &str) -> Option<&ToolSpec> {
         None
     }
+
+    /// The spec a call with these (raw) params is authorized as: a merged
+    /// tool answers with the spec of the task it would run, so permission
+    /// rules keep their meaning for each task.
+    fn spec_for(&self, _params: &serde_json::Map<String, serde_json::Value>) -> &ToolSpec {
+        self.spec()
+    }
+
+    /// The specs of the tasks a merged tool runs (empty for other tools), so
+    /// a listing can show it to anyone granted one of its tasks.
+    fn task_specs(&self) -> Vec<&ToolSpec> {
+        vec![]
+    }
 }
 
 /// An output file produced by a tool.

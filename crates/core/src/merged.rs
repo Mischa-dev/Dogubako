@@ -506,6 +506,51 @@ pub fn retired(id: &str) -> Option<(&'static Group, &'static Mode)> {
         .find_map(|g| g.modes[1..].iter().find(|m| m.tool == id).map(|m| (g, m)))
 }
 
+/// The merged tool with id `id`, if it is one.
+pub fn group(id: &str) -> Option<&'static Group> {
+    GROUPS.iter().find(|g| g.id == id)
+}
+
+/// The merged tool's id when `id` is the own id of one of its later tasks
+/// (`files.hexdump` -> `dev.base64`).
+pub fn merged_into(id: &str) -> Option<&'static str> {
+    retired(id).map(|(g, _)| g.id)
+}
+
+/// Whether a deny rule names the whole merged tool that task `id` belongs
+/// to by its exact id (or MCP name): such a rule blocks every task. Wildcard
+/// and category rules see each task as its own tool, as before the merge.
+pub fn denies_whole(pattern: &str, id: &str) -> bool {
+    let p = pattern.trim();
+    merged_into(id).is_some_and(|g| p == g || crate::aliases::mcp_name(g) == p)
+}
+
+/// Merged tool `spec` as permission rules see each later task, for
+/// listings: the task's own id and that id's category (every member's id
+/// starts with its category; a test checks it). Empty for other tools.
+/// Runs are authorized with the task's real spec ([`Tool::spec_for`]).
+pub fn task_views(spec: &ToolSpec) -> Vec<ToolSpec> {
+    let Some(g) = group(&spec.id) else {
+        return vec![];
+    };
+    g.modes[1..]
+        .iter()
+        .map(|m| {
+            let mut v = spec.clone();
+            v.id = m.tool.to_string();
+            if let Some(c) = m
+                .tool
+                .split('.')
+                .next()
+                .and_then(crate::spec::Category::parse)
+            {
+                v.category = c;
+            }
+            v
+        })
+        .collect()
+}
+
 /// A member parameter's name in the merged tool.
 pub fn merged_name<'a>(mode: &'a Mode, name: &'a str) -> &'a str {
     mode.renames
@@ -945,6 +990,21 @@ impl Tool for MergedTool {
 
     fn runs_programs(&self) -> bool {
         self.tasks.iter().any(|t| t.tool.runs_programs())
+    }
+
+    fn spec_for(&self, params: &serde_json::Map<String, Value>) -> &ToolSpec {
+        let value = params.get(TASK).and_then(Value::as_str);
+        let task = match value {
+            None => self.tasks.first(),
+            Some(v) => self.tasks.iter().find(|t| t.value == v),
+        };
+        // An unknown task is refused by validation; until then the merged
+        // spec stands in.
+        task.map_or(&self.spec, |t| t.tool.spec())
+    }
+
+    fn task_specs(&self) -> Vec<&ToolSpec> {
+        self.tasks.iter().map(|t| t.tool.spec()).collect()
     }
 
     fn retired_spec(&self, id: &str) -> Option<&ToolSpec> {

@@ -254,6 +254,112 @@ mod tests {
         assert_eq!(json.text.as_deref(), Some("{\"b\":1}"));
     }
 
+    /// The engine authorizes a merged tool as the task the call runs, with
+    /// that task's own spec, whether the call names the merged tool or the
+    /// retired id.
+    #[tokio::test]
+    async fn runs_are_authorized_as_the_chosen_task() {
+        use dogubako_core::spec::ToolSpec;
+        use serde_json::json;
+        use std::sync::Mutex;
+        let (h, _) = harnesses();
+        let resolver = dogubako_core::params::LocalFileResolver::unrestricted();
+        let seen = Mutex::new(vec![]);
+        let record = |s: &ToolSpec| {
+            seen.lock().unwrap().push((s.id.clone(), s.category.id()));
+            true
+        };
+        for (id, params) in [
+            ("dev.base64", json!({"text": "hi"})),
+            ("dev.base64", json!({"task": "hexdump", "text": "hi"})),
+            ("files.hexdump", json!({"text": "hi"})),
+            ("text.escape", json!({"task": "url", "text": "a b"})),
+        ] {
+            // Authorization comes before parameter checks: the outcome of
+            // the run does not matter here.
+            let _ = h
+                .engine
+                .run(dogubako_core::engine::RunRequest {
+                    tool_id: id,
+                    params: params.as_object().cloned().unwrap(),
+                    resolver: &resolver,
+                    out_dir: h.path("o"),
+                    permissions: dogubako_core::policy::PermissionSet::all(),
+                    authorize: Some(&record),
+                    progress: None,
+                    cancel: Default::default(),
+                    timeout: None,
+                    fs: None,
+                })
+                .await;
+        }
+        let got: Vec<(String, &str)> = seen.into_inner().unwrap();
+        let want = [
+            ("dev.base64", "dev"),
+            ("files.hexdump", "files"),
+            ("files.hexdump", "files"),
+            ("dev.url_encode", "dev"),
+        ];
+        assert_eq!(
+            got.iter()
+                .map(|(a, b)| (a.as_str(), *b))
+                .collect::<Vec<_>>(),
+            want
+        );
+    }
+
+    /// Every task of every merged tool: its spec is the member's own, its id
+    /// starts with its category (permission listings rely on it, see
+    /// `merged::task_views`), and each of the member's options reaches the
+    /// merged tool under its merged name when called by the retired id.
+    #[test]
+    fn every_task_keeps_its_spec_and_options() {
+        use dogubako_core::{aliases, merged};
+        use serde_json::{Map, Value};
+        let tools = builtin_tools();
+        let members = member_tools();
+        for g in merged::GROUPS {
+            let tool = tools.iter().find(|t| t.spec().id == g.id).unwrap();
+            assert_eq!(tool.spec_for(&Map::new()).id, g.modes[0].tool);
+            for (i, m) in g.modes.iter().enumerate() {
+                let own = members.iter().find(|t| t.spec().id == m.tool).unwrap();
+                let own = own.spec();
+                assert_eq!(
+                    own.id.split('.').next(),
+                    Some(own.category.id()),
+                    "{}",
+                    m.tool
+                );
+                let mut task = Map::new();
+                task.insert(merged::TASK.into(), Value::from(m.value));
+                assert_eq!(tool.spec_for(&task).id, m.tool);
+                if i == 0 {
+                    continue;
+                }
+                let mut p = Map::new();
+                for param in &own.params {
+                    p.insert(
+                        param.name.clone(),
+                        Value::from(format!("\u{0}{}", param.name)),
+                    );
+                }
+                assert_eq!(aliases::apply(m.tool, &mut p), Some(g.id));
+                assert_eq!(tool.spec_for(&p).id, m.tool, "{}", m.tool);
+                for param in &own.params {
+                    let to = merged::merged_name(m, &param.name);
+                    assert_eq!(
+                        p.get(to).and_then(Value::as_str),
+                        Some(format!("\u{0}{}", param.name).as_str()),
+                        "{}: {} -> {to}",
+                        m.tool,
+                        param.name
+                    );
+                    assert!(tool.spec().param_spec(to).is_some(), "{}: {to}", m.tool);
+                }
+            }
+        }
+    }
+
     #[tokio::test]
     async fn each_task_checks_its_own_parameters() {
         use serde_json::json;
