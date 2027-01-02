@@ -140,9 +140,13 @@ impl Registry {
     /// Look up by id or MCP-style name (`image_convert`), retired ones
     /// included.
     pub fn find(&self, name: &str) -> Option<&Arc<dyn Tool>> {
-        let name = crate::aliases::resolve(name);
-        self.get(name)
-            .or_else(|| self.tools.iter().find(|t| t.spec().mcp_name() == name))
+        let by_name = |name: &str| {
+            self.by_id
+                .get(name)
+                .map(|i| &self.tools[*i])
+                .or_else(|| self.tools.iter().find(|t| t.spec().mcp_name() == name))
+        };
+        by_name(name).or_else(|| by_name(crate::aliases::resolve(name)))
     }
 
     pub fn len(&self) -> usize {

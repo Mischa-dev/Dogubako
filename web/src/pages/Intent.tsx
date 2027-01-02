@@ -5,6 +5,7 @@ import { useApp } from '../lib/app';
 import { href, navigate } from '../lib/router';
 import { benchKindClass, kindOf } from '../lib/bench';
 import { matchIntent, rankTools, shortHint, toolsForFiles } from '../lib/intent';
+import { taskEntries } from '../lib/toolAliases';
 import { droppedNow, favorites, pendingInput, recents, setDropped, useStore, type PendingInput } from '../lib/store';
 import { formatBytes, plural } from '../lib/format';
 import type { ToolInfo } from '../lib/types';
@@ -47,7 +48,9 @@ export default function IntentPage() {
 
   const cands = useMemo(() => toolsForFiles(visibleTools, files), [visibleTools, files]);
   const ranked = useMemo(() => rankTools(cands, files, { pinned, recent: recent.map((r) => r.id) }), [cands, files, pinned, recent]);
-  const list = useMemo(() => (q.trim() ? matchIntent(ranked, docs, q) : ranked), [ranked, docs, q]);
+  // Typed words may name a merged tool's task ("unlock", "delete pages"): offer it by its old name.
+  const taskCands = useMemo(() => toolsForFiles(taskEntries(visibleTools), files), [visibleTools, files]);
+  const list = useMemo(() => (q.trim() ? matchIntent([...ranked, ...taskCands], docs, q) : ranked), [ranked, taskCands, docs, q]);
   const top = list.slice(0, TOP);
   const rest = list.slice(TOP);
 

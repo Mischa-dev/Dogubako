@@ -12,7 +12,7 @@
       "winget": "Gyan.FFmpeg",
       "url": "https://ffmpeg.org/download.html"
     },
-    "tools": 53
+    "tools": 35
   },
   {
     "id": "ffprobe",
@@ -27,7 +27,7 @@
       "winget": "Gyan.FFmpeg",
       "url": "https://ffmpeg.org/download.html"
     },
-    "tools": 52
+    "tools": 34
   },
   {
     "id": "imagemagick",
@@ -132,7 +132,7 @@
       "winget": null,
       "url": "https://github.com/ggml-org/whisper.cpp#quick-start"
     },
-    "tools": 3
+    "tools": 1
   },
   {
     "id": "ytdlp",

@@ -118,6 +118,32 @@ fn even(v: f64) -> u32 {
     ((v / 2.0).round() as u32 * 2).max(2)
 }
 
+/// Keep all the pixels when encoding at the original size. These encoders
+/// require even dimensions in the 4:2:0 format we request. Others, such as
+/// libvpx, can keep an odd width or height.
+fn pad_for_encoder(
+    enc: &VideoEnc,
+    f: &InputFile,
+    pr: &Probe,
+    warnings: &mut Vec<String>,
+) -> Option<String> {
+    if !matches!(enc.encoder.as_str(), "libx264" | "libx265" | "libsvtav1") {
+        return None;
+    }
+    let (w, h) = pr.dims()?;
+    if w.is_multiple_of(2) && h.is_multiple_of(2) {
+        return None;
+    }
+    warnings.push(format!(
+        "{}: padded {w}x{h} to {}x{} because {} needs even dimensions",
+        f.name,
+        w.next_multiple_of(2),
+        h.next_multiple_of(2),
+        enc.encoder
+    ));
+    Some("pad=ceil(iw/2)*2:ceil(ih/2)*2".into())
+}
+
 fn require_dur(pr: &Probe, f: &InputFile) -> ToolResult<f64> {
     pr.duration().ok_or_else(|| {
         ToolError::input(format!("could not determine the duration of '{}'", f.name))
@@ -238,6 +264,12 @@ fn convert() -> Arc<dyn Tool> {
                         format!("{src} video cannot be copied into {fmt}; choose a codec or MKV"),
                     ));
                 }
+                if fmt == "avi" && pr.rotation().rem_euclid(360) != 0 {
+                    rep.warnings.push(format!(
+                        "{}: AVI cannot keep the {}° rotation when copying video. Choose Auto for the video codec to keep the picture upright.",
+                        f.name, pr.rotation()
+                    ));
+                }
                 (
                     vec!["-c:v".to_string(), "copy".to_string()],
                     format!("copy ({src})"),
@@ -303,9 +335,13 @@ fn convert() -> Arc<dyn Tool> {
             if has_audio && asel != "none" {
                 ff = ff.args(["-map", "0:a?"]);
             }
-            if let Some(e) = &venc {
-                if let Some(vf) = e.vf(vec![]) {
+            if let (Some(e), Some(codec)) = (&venc, vcodec) {
+                let pad = pad_for_encoder(e, f, &pr, &mut rep.warnings);
+                if let Some(vf) = e.vf(pad.into_iter().collect()) {
                     ff = ff.args(["-vf", &vf]);
+                }
+                if e.hardware.is_none() && fmt != "avi" {
+                    ff = keep_frame_times(ff, &pr, codec, 0.0, None);
                 }
             }
             let out = out_path(&ctx, f, "converted", &fmt);
@@ -605,6 +641,61 @@ fn fps() -> Arc<dyn Tool> {
 // ---------------------------------------------------------------------------
 // video.trim & video.cut
 
+/// Picture start relative to the file and length, excluding any audio tail.
+/// Matroska often reports an end timestamp in a tag instead of stream duration.
+fn picture_range(pr: &Probe) -> Option<(f64, f64)> {
+    let v = pr.video()?;
+    let start = num(&v["start_time"]).unwrap_or(0.0);
+    let offset = (start - num(&pr.format()["start_time"]).unwrap_or(0.0)).max(0.0);
+    let duration = num(&v["duration"]).or_else(|| {
+        let end = dogubako_core::util::parse_timestamp(v["tags"]["DURATION"].as_str()?)?;
+        Some(end - start)
+    });
+    let duration = if pr.streams().len() == 1 {
+        pr.duration().map(|d| d - offset).or(duration)
+    } else {
+        duration
+    }?;
+    (duration.is_finite() && duration > 0.0).then_some((offset, duration))
+}
+
+/// An encoder using the nominal frame rate as its clock can round sparse
+/// frames out of a cut entirely. Keep the source clock for variable rates.
+fn keep_frame_times(mut ff: Ff, pr: &Probe, codec: VCodec, start: f64, len: Option<f64>) -> Ff {
+    let Some(v) = pr.video() else { return ff };
+    let rate = |key: &str| v[key].as_str().and_then(ratio).filter(|r| *r > 0.0);
+    let (Some(avg), Some(nominal), Some(base)) = (
+        rate("avg_frame_rate"),
+        rate("r_frame_rate"),
+        v["time_base"].as_str(),
+    ) else {
+        return ff;
+    };
+    if avg == nominal
+        || matches!(codec, VCodec::Mpeg4 | VCodec::Prores)
+        || !ratio(base).is_some_and(|s| s > 0.0 && s.is_finite())
+    {
+        return ff;
+    }
+    ff = ff.args(["-fps_mode", "passthrough", "-enc_time_base:v", base]);
+    // B-frame reordering can make the muxer use the wrong duration at EOF.
+    if matches!(codec, VCodec::H264 | VCodec::H265) {
+        ff = ff.args(["-bf:v", "0"]);
+    }
+    // Bound the final packet by the picture (not trailing audio) and by
+    // the cut. FFmpeg 5 in the browser otherwise uses a nominal frame here.
+    if let Some((offset, duration)) = picture_range(pr) {
+        let end = (duration + offset - start).min(len.unwrap_or(f64::INFINITY));
+        if end > 0.0 && end.is_finite() {
+            let bsf = format!(
+                "setts=duration='if(gt(NEXT_PTS,PTS),NEXT_PTS-PTS,max(1,round({end:.6}/TB)-PTS))'"
+            );
+            ff = ff.args(["-bsf:v", &bsf]);
+        }
+    }
+    ff
+}
+
 fn trim_range(p: &Params, dur: Option<f64>) -> ToolResult<(f64, Option<f64>)> {
     let start = opt_time(p, "start")?.unwrap_or(0.0);
     let end = opt_time(p, "end")?;
@@ -681,7 +772,12 @@ async fn write_segment(
         ]);
     } else {
         let re = reencode(ctx, f, pr, p, false, warnings).await?;
-        let _ = out_ext;
+        if out_ext != "avi" {
+            ff = keep_frame_times(ff, pr, re.vcodec, start, len);
+        }
+        if let Some(pad) = pad_for_encoder(&re.venc, f, pr, warnings) {
+            ff = ff.args(["-vf", &pad]);
+        }
         ff = ff
             .args(["-map", "0:V:0", "-map", "0:a?"])
             .args(re.tail())
@@ -733,6 +829,8 @@ fn trim() -> Arc<dyn Tool> {
                 ext.to_string()
             };
             let out = out_path(&ctx, f, "trimmed", &ext);
+            let sp = span(i, files.len());
+            let cutting = sub(sp, 0.0, 0.95);
             write_segment(
                 &ctx,
                 f,
@@ -743,11 +841,31 @@ fn trim() -> Arc<dyn Tool> {
                 copy,
                 &ext,
                 &out,
-                span(i, files.len()),
+                cutting,
                 &mut rep.warnings,
             )
             .await?;
-            let end = len.map(|l| start + l).or(pr.duration()).unwrap_or(start);
+            ctx.progress(
+                cutting.1,
+                format!("Checking the trimmed video for {}", f.name),
+            );
+            // A seek into an audio tail or between sparse video frames
+            // can succeed while writing an empty or audio-only container.
+            let result = probe(&ctx, &out).await?;
+            if result.video().is_none() {
+                return Err(ToolError::invalid(
+                    "start",
+                    format!(
+                        "{}: no video frames in the range starting at {}. Try an earlier start or a longer range.",
+                        f.name, hms(start)
+                    ),
+                ));
+            }
+            let end = len
+                .map(|l| start + l)
+                .or(pr.duration())
+                .or_else(|| result.duration().map(|d| start + d))
+                .unwrap_or(start);
             rep.file(
                 &ctx,
                 f,
@@ -755,6 +873,7 @@ fn trim() -> Arc<dyn Tool> {
                 vec![json!(format!("{} – {}", hms(start), hms(end)))],
                 json!({"start": start, "end": end}),
             )?;
+            ctx.progress(sp.1, format!("Trimmed {}", f.name));
         }
         Ok(rep.finish())
     })
@@ -1627,6 +1746,55 @@ fn trim_fps(f: f64) -> f64 {
     (f * 1000.0).round() / 1000.0
 }
 
+/// Write one image and return its timestamp, or None when there is no frame.
+/// Keep the source PTS until after selection, even when seeking into a VFR gap.
+async fn frame_at(
+    ctx: &ToolContext,
+    f: &InputFile,
+    time: f64,
+    mut filters: Vec<String>,
+    scale: Option<&str>,
+    fmt: &str,
+    path: &Path,
+) -> ToolResult<Option<f64>> {
+    filters.push("trim=end_frame=1,showinfo,setpts=PTS-STARTPTS".into());
+    if let Some(scale) = scale {
+        filters.push(scale.to_owned());
+    }
+    let vf = filters.join(",");
+    let grab = seek_to(time)
+        .input(&f.path)
+        .args(["-map", "0:V:0", "-frames:v", "1", "-vf", &vf])
+        .verbose()
+        .no_progress();
+    let (result, log) = grab
+        .clone()
+        .args(["-update", "1"])
+        .args(image_args(fmt))
+        .out(path)
+        .run_logged(ctx)
+        .await;
+    let pts = last_showinfo_pts(&log).map(|(_, t)| t);
+    if let Err(e) = result {
+        // JPEG and WebP encoders can fail on an empty input. Only treat
+        // this as a miss if decoding without the encoder confirms it.
+        if matches!(e, ToolError::External { .. })
+            && pts.is_none()
+            && grab
+                .null_out()
+                .run(ctx)
+                .await
+                .is_ok_and(|o| last_showinfo_pts(&o.log).is_none())
+        {
+            return Ok(None);
+        }
+        return Err(e);
+    }
+    // With no frame, libwebp can still write an empty file or just a header.
+    // Only publish an image if showinfo saw a frame pass through the filter.
+    Ok(pts.filter(|_| path.metadata().is_ok_and(|m| m.len() > 0)))
+}
+
 fn extract_frames() -> Arc<dyn Tool> {
     let spec = video_spec("video.extract_frames", "Extract Frames")
         .describe("Export frames as images: every N seconds, at a frame rate, at specific timestamps, at scene changes, keyframes only, or every frame — optionally zipped")
@@ -1670,34 +1838,38 @@ fn extract_frames() -> Arc<dyn Tool> {
                         "give at least one timestamp",
                     ));
                 }
-                for (k, t) in ts.iter().take(max as usize).enumerate() {
+                let total = ts.len().min(max as usize);
+                for (k, t) in ts.iter().take(total).enumerate() {
                     if pr.duration().map(|d| *t > d).unwrap_or(false) {
                         warnings.push(format!("{}: {} is beyond the end", f.name, hms(*t)));
-                        continue;
+                    } else {
+                        // Repeated requests and times rounded to the same
+                        // millisecond must each own their file until publishing.
+                        let name = format!("{stem}-{}", hms(*t).replace(':', "-"));
+                        let mut path = dir.join(format!("{name}.{fmt}"));
+                        if path.exists() {
+                            path = dir.join(format!("{name}-{}.{fmt}", k + 1));
+                        }
+                        match frame_at(&ctx, f, *t, vec![], scale.as_deref(), &fmt, &path).await? {
+                            Some(actual) => produced.push((path, actual)),
+                            None => warnings.push(format!(
+                                "{}: no video frame at or after {}",
+                                f.name,
+                                hms(*t)
+                            )),
+                        }
                     }
-                    let path = dir.join(format!("{stem}-{}.{fmt}", hms(*t).replace(':', "-")));
-                    let mut ff = Ff::new().args(["-ss", &secs(*t)]).input(&f.path).args([
-                        "-frames:v",
-                        "1",
-                        "-update",
-                        "1",
-                        "-an",
-                    ]);
-                    if let Some(s) = &scale {
-                        ff = ff.args(["-vf", s]);
-                    }
-                    ff.args(image_args(&fmt))
-                        .out(&path)
-                        .no_progress()
-                        .run(&ctx)
-                        .await?;
                     ctx.progress(
-                        sp.0 + (sp.1 - sp.0) * (k + 1) as f32 / ts.len() as f32,
-                        format!("Frame {}/{}", k + 1, ts.len()),
+                        sp.0 + (sp.1 - sp.0) * (k + 1) as f32 / (total + 1) as f32,
+                        format!("Timestamp {}/{}", k + 1, total),
                     );
-                    if path.exists() {
-                        produced.push((path, *t));
-                    }
+                }
+                if total < ts.len() {
+                    warnings.push(format!(
+                        "{}: checked the first {total} of {} timestamps because of the frame limit",
+                        f.name,
+                        ts.len()
+                    ));
                 }
             } else {
                 let mut vf: Vec<String> = vec![];
@@ -1784,7 +1956,7 @@ fn extract_frames() -> Arc<dyn Tool> {
                     ));
                 }
             }
-            if produced.is_empty() {
+            if produced.is_empty() && mode != "timestamps" {
                 warnings.push(format!("{}: no frames matched", f.name));
             }
             for (path, t) in &produced {
@@ -1800,6 +1972,19 @@ fn extract_frames() -> Arc<dyn Tool> {
             } else {
                 artifacts.extend(publish(&ctx, &paths)?);
             }
+            if mode == "timestamps" && !frames_data.is_empty() {
+                ctx.progress(sp.1, format!("Checked timestamps in {}", f.name));
+            }
+        }
+        if mode == "timestamps" && frames_data.is_empty() {
+            let reason = warnings
+                .first()
+                .map(String::as_str)
+                .unwrap_or("No video input");
+            return Err(ToolError::invalid(
+                "timestamps",
+                format!("No frames matched. {reason}. Try an earlier timestamp."),
+            ));
         }
         let mut o = ToolOutput::files(artifacts).with_data(json!({"count": frames_data.len(), "frames": frames_data, "table": {"columns": ["Video", "Frame", "Time"], "rows": rows}}));
         o.warnings = warnings;
@@ -1810,13 +1995,14 @@ fn extract_frames() -> Arc<dyn Tool> {
 // ---------------------------------------------------------------------------
 // video.thumbnail
 
-/// Input position for FFmpeg. The start needs none, and raw streams (which
-/// carry no timestamps) give no frames at all when asked to seek.
+/// Keep timestamps relative to the start of the file, independent of where
+/// the seek lands. Raw streams can give no frames even with an explicit -ss 0.
 fn seek_to(from: f64) -> Ff {
+    let ff = Ff::new().args(["-copyts", "-start_at_zero"]);
     if from > 0.0 {
-        Ff::new().args(["-ss", &secs(from)])
+        ff.args(["-ss", &format!("{from:.6}")])
     } else {
-        Ff::new()
+        ff
     }
 }
 
@@ -1824,7 +2010,7 @@ fn seek_to(from: f64) -> Ff {
 struct LastFrame {
     /// Where the scan that found it started (seconds, a seek position).
     from: f64,
-    /// Its timestamp in that scan, in time base units.
+    /// Its timestamp from the start of the file, in time base units.
     pts: i64,
     /// Seconds from the start of the video.
     time: f64,
@@ -1851,9 +2037,8 @@ fn last_showinfo_pts(log: &[String]) -> Option<(i64, f64)> {
 /// durations are often rounded, so this decodes the end of the video rather
 /// than trusting its duration, looking further back until a frame turns up.
 async fn last_frame(ctx: &ToolContext, f: &InputFile, pr: &Probe) -> ToolResult<Option<LastFrame>> {
-    let end = pr
-        .video()
-        .and_then(|v| num(&v["duration"]))
+    let end = picture_range(pr)
+        .map(|(start, duration)| start + duration)
         .or_else(|| pr.duration())
         .unwrap_or(0.0);
     let mut starts = vec![(end - 2.0).max(0.0), (end - 20.0).max(0.0), 0.0];
@@ -1861,14 +2046,13 @@ async fn last_frame(ctx: &ToolContext, f: &InputFile, pr: &Probe) -> ToolResult<
     for from in starts {
         let out = seek_to(from)
             .input(&f.path)
-            .args(["-an", "-sn", "-vf", "showinfo"])
+            .args(["-map", "0:V:0", "-vf", "showinfo"])
             .null_out()
             .verbose()
             .no_progress()
             .run(ctx)
             .await?;
-        if let Some((pts, t)) = last_showinfo_pts(&out.log) {
-            let time = ((from + t) * 1e6).round() / 1e6;
+        if let Some((pts, time)) = last_showinfo_pts(&out.log) {
             return Ok(Some(LastFrame { from, pts, time }));
         }
     }
@@ -1896,6 +2080,10 @@ fn thumbnail() -> Arc<dyn Tool> {
             let pr = probe_video(&ctx, f).await?;
             let mut dur = pr.duration();
             let mut last = None;
+            ctx.progress(
+                span(i, files.len()).0,
+                format!("Choosing a thumbnail for {}", f.name),
+            );
             if !best && dur.is_none() && percent.is_some() {
                 // A percentage of an unknown duration: measure it.
                 last = last_frame(&ctx, f, &pr).await?;
@@ -1917,36 +2105,25 @@ fn thumbnail() -> Arc<dyn Tool> {
                     to_last = true;
                 }
             }
-            let mut scale = vec![];
-            if let Some(w) = p.opt_int("width") {
+            let scale = p.opt_int("width").map(|w| {
                 if let Some(note) = upscale_note(f, &pr, w) {
                     rep.warnings.push(note);
                 }
-                scale.push(format!("scale={w}:-2:flags=lanczos"));
-            }
+                format!("scale={w}:-2:flags=lanczos")
+            });
             let out = out_path(&ctx, f, "thumbnail", &fmt);
-            let grab = |from: f64, mut vf: Vec<String>| {
+            let grab = |from: f64, mut filters: Vec<String>| {
                 if best {
-                    vf.push("thumbnail=n=120".to_string());
+                    filters.push("thumbnail=n=120".into());
                 }
-                vf.extend(scale.iter().cloned());
-                let mut ff = seek_to(from).input(&f.path).args([
-                    "-an",
-                    "-sn",
-                    "-frames:v",
-                    "1",
-                    "-update",
-                    "1",
-                ]);
-                if !vf.is_empty() {
-                    ff = ff.args(["-vf", &vf.join(",")]);
-                }
-                ff.args(image_args(&fmt)).out(&out).no_progress()
+                frame_at(&ctx, f, from, filters, scale.as_deref(), &fmt, &out)
             };
             if !to_last {
-                grab(t, vec![]).run(&ctx).await?;
-                // A seek that finds no frame succeeds without writing a file.
-                to_last = !out.exists();
+                match grab(t, vec![]).await? {
+                    Some(actual) if !best => t = actual,
+                    Some(_) => {} // Representative mode reports the search start.
+                    None => to_last = true,
+                }
             }
             if to_last {
                 if last.is_none() {
@@ -1962,7 +2139,7 @@ fn thumbnail() -> Arc<dyn Tool> {
                 let (from, wanted) = if t < l.time && !whole {
                     // The frame is there, but this file can't seek to it.
                     let from = if t < l.from { 0.0 } else { l.from };
-                    (from, format!("gte(t\\,{})", secs(t - from)))
+                    (from, format!("gte(t\\,{t:.6})"))
                 } else {
                     if !whole && hms(t) != hms(l.time) {
                         rep.warnings.push(format!(
@@ -1975,11 +2152,15 @@ fn thumbnail() -> Arc<dyn Tool> {
                     t = l.time;
                     (l.from, format!("gte(pts\\,{})", l.pts))
                 };
-                let pick = vec![
-                    format!("select={wanted}"),
-                    "setpts=PTS-STARTPTS".to_string(),
-                ];
-                grab(from, pick).run(&ctx).await?;
+                let Some(actual) = grab(from, vec![format!("select={wanted}")]).await? else {
+                    return Err(ToolError::input(format!(
+                        "Could not decode the selected frame of '{}'",
+                        f.name
+                    )));
+                };
+                if !best {
+                    t = actual;
+                }
             }
             ctx.progress(span(i, files.len()).1, format!("Thumbnail {}", f.name));
             let a = ctx.artifact(&out)?;
@@ -2550,7 +2731,16 @@ fn preview() -> Arc<dyn Tool> {
         let mut rep = Report::files(&["Segments"]);
         for (i, f) in files.iter().enumerate() {
             let pr = probe_video(&ctx, f).await?;
-            let dur = require_dur(&pr, f)?;
+            // The container may include minutes of audio after the picture ends.
+            let media_duration = require_dur(&pr, f)?;
+            let (offset, dur) = picture_range(&pr).unwrap_or((0.0, media_duration));
+            if pr.audio().is_some() && media_duration - offset - dur > 0.05 {
+                rep.warnings.push(format!(
+                    "{}: the picture ends at {}, so the preview skips the remaining audio",
+                    f.name,
+                    hms(offset + dur)
+                ));
+            }
             let n = p.int_or("segments", 6) as usize;
             let len = p.num_or("segment_seconds", 2.0);
             let (n, len) = if dur <= n as f64 * len {
@@ -2559,45 +2749,6 @@ fn preview() -> Arc<dyn Tool> {
                 (n, len)
             };
             let audio = p.bool("audio") && pr.audio().is_some();
-            let w = p.int_or("width", 640);
-            if w > 0 {
-                if let Some(note) = upscale_note(f, &pr, w) {
-                    rep.warnings.push(note);
-                }
-            }
-            let mut ff = Ff::new();
-            let mut fc = vec![];
-            let mut labels = String::new();
-            let starts: Vec<f64> = (0..n)
-                .map(|k| {
-                    if n == 1 {
-                        0.0
-                    } else {
-                        ((dur - len) * (k as f64 + 0.5) / n as f64).max(0.0)
-                    }
-                })
-                .collect();
-            for (k, s) in starts.iter().enumerate() {
-                ff = ff.args(["-ss", &secs(*s), "-t", &secs(len)]).input(&f.path);
-                let scale = if w > 0 {
-                    format!("scale={w}:-2:flags=lanczos,")
-                } else {
-                    "scale=trunc(iw/2)*2:trunc(ih/2)*2,".into()
-                };
-                fc.push(format!(
-                    "[{k}:v:0]{scale}setsar=1,fps=30,format=yuv420p[v{k}]"
-                ));
-                labels.push_str(&format!("[v{k}]"));
-                if audio {
-                    fc.push(format!("[{k}:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a{k}]"));
-                    labels.push_str(&format!("[a{k}]"));
-                }
-            }
-            fc.push(format!(
-                "{labels}concat=n={n}:v=1:a={}[v]{}",
-                audio as u8,
-                if audio { "[a]" } else { "" }
-            ));
             let (vc, ac) = container_defaults(&fmt);
             let enc = video_encoder(
                 &ctx,
@@ -2609,6 +2760,66 @@ fn preview() -> Arc<dyn Tool> {
                 &mut rep.warnings,
             )
             .await?;
+            let mut w = p.int_or("width", 640);
+            let scale = if w == 0 {
+                pad_for_encoder(&enc, f, &pr, &mut rep.warnings)
+            } else {
+                if fmt == "mp4" && w % 2 != 0 {
+                    rep.warnings.push(format!(
+                        "{}: H.264 needs an even width, so {} px was rounded up to {} px",
+                        f.name,
+                        w,
+                        w + 1
+                    ));
+                    w += 1;
+                }
+                if let Some(note) = upscale_note(f, &pr, w) {
+                    rep.warnings.push(note);
+                }
+                Some(format!("scale={w}:-2:flags=lanczos"))
+            };
+            let scale = scale.map(|s| format!("{s},")).unwrap_or_default();
+            let mut ff = Ff::new();
+            let mut fc = vec![];
+            let mut labels = String::new();
+            // Center each sample in its own interval so adjacent clips never overlap.
+            // A single requested clip still starts at the beginning.
+            let starts: Vec<f64> = (0..n)
+                .map(|k| {
+                    if n == 1 {
+                        offset
+                    } else {
+                        offset + dur * (k as f64 + 0.5) / n as f64 - len / 2.0
+                    }
+                })
+                .collect();
+            // Round cumulative boundaries, so fractional lengths cost at most
+            // half a frame across the whole preview. Keep a one-frame clip visible.
+            let boundary = |k: usize| (k as f64 * len * 30.0).round() as u64;
+            for (k, s) in starts.iter().enumerate() {
+                let frames = (boundary(k + 1) - boundary(k)).max(1);
+                // Keep the frame already on screen at the seek point. In a VFR
+                // gap the next frame may be well past the end of this segment.
+                ff = ff
+                    .args(["-ss", &format!("{s:.6}"), "-noaccurate_seek"])
+                    .input(&f.path);
+                fc.push(format!(
+                    "[{k}:V:0]fps=30:start_time=0:eof_action=pass,trim=end_frame={frames},{scale}setsar=1,format=yuv420p[v{k}]"
+                ));
+                labels.push_str(&format!("[v{k}]"));
+                if audio {
+                    // The resampler trims the same preroll as fps. At 48 kHz
+                    // each 30 fps frame spans exactly 1,600 samples.
+                    let samples = frames * 1600;
+                    fc.push(format!("[{k}:a:0]aresample=48000:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=end_sample={samples}[a{k}]"));
+                    labels.push_str(&format!("[a{k}]"));
+                }
+            }
+            fc.push(format!(
+                "{labels}concat=n={n}:v=1:a={}[v]{}",
+                audio as u8,
+                if audio { "[a]" } else { "" }
+            ));
             ff = ff.args(["-filter_complex", &fc.join(";"), "-map", "[v]"]);
             if audio {
                 ff = ff.args(["-map", "[a]"]).args(ac.args(128));

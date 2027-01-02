@@ -27,7 +27,7 @@ export function summarizePolicy(p: Policy | null | undefined): string {
 }
 
 function PatternInput({ label, values, onChange, id }: { label: string; values: string[]; onChange: (v: string[]) => void; id: string }) {
-  const { docs } = useApp();
+  const { docs, toolMap } = useApp();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -92,11 +92,16 @@ function PatternInput({ label, values, onChange, id }: { label: string; values: 
               <li key={s} id={`${id}-opt-${i}`} role="option" aria-selected={i === active} className={cx('combo-opt', i === active && 'is-active')}
                 onMouseDown={(e) => { e.preventDefault(); add(s); }} onMouseMove={() => setActive(i)}>
                 <Plus size={12} aria-hidden /> <span className="mono">{s}</span>
+                {toolMap.get(s) && <span className="muted"> {toolMap.get(s)!.name}{toolMap.get(s)!.task_of ? ` (a task of ${toolMap.get(toolMap.get(s)!.task_of!)?.name ?? toolMap.get(s)!.task_of})` : ''}</span>}
               </li>
             ))}
           </ul>
         )}
       </div>
+      <small className="muted">
+        Tools with several tasks are granted task by task: a tool's id covers its first task, and each other
+        task has its own id (search for it by name, such as Remove PDF Password). Denying a tool's id blocks all its tasks.
+      </small>
     </div>
   );
 }

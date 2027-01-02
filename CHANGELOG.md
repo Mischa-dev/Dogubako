@@ -8,6 +8,17 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Changed
 
+- **58 more tools became tasks of the tool they share an engine with
+  (225 → 167)**, with nothing lost. A `task` choice at the top picks what the
+  tool does and shows only that task's options: Format & Validate covers JSON,
+  YAML, TOML and XML; Video Subtitles adds, removes, burns in and extracts;
+  Organize Pages reorders, keeps or deletes PDF pages; and so on for 41 tools.
+  The old names stay searchable, and the old ids keep working everywhere, as
+  in the first round: each runs its own task with its own options (a few are
+  renamed where two tasks used one name differently, such as Contact Sheet's
+  `columns`, now `sheet_columns`). A permission rule that names a retired id
+  still grants only that task. `dogubako tools aliases` prints the mapping.
+
 - **The browser edition is now a whole site that opens on the tools.** Open or
   drop a file, or pick a tool, with nothing to read first. A plain top bar
   leads to the documentation, MCP setup, pricing, downloads, an About page
@@ -215,6 +226,19 @@ All notable changes to Dogubako are recorded here. The format follows
   another (0.43 s → 0.19 s here). They run the same probes as before.
 
 ### Fixed
+
+- **Video Preview Clip** samples separate stretches of picture without
+  replaying the end of one clip at the start of the next. A longer audio
+  track could previously leave a preview with no picture.
+- **Trim Video and Convert Video** preserve frame timing on variable-rate
+  recordings with sparse frames. Trim reports an empty selection when the
+  requested interval contains only audio or falls between frames. Encoders
+  that need even dimensions pad odd edges and explain the adjustment.
+- **Extract Frames and Video Thumbnail** report the time of the frame
+  actually decoded for a timestamp. Repeated requests get separate files.
+  Missing frames are reported, including when an image encoder leaves an
+  empty file. JPEG and WebP thumbnails now use the same end-of-video
+  fallback as PNG.
 
 - **Plain words says where requests really go.** With Ollama or LM Studio
   picked, Settings promised that nothing leaves your machine even when the

@@ -66,6 +66,8 @@ fn execute() -> ToolResult<Value> {
     tools.extend(dogubako_tools_docs::tools());
     tools.extend(dogubako_tools_image::tools());
     tools.extend(dogubako_tools_media::tools());
+    // The same catalog as the native registry (see `dogubako_core::merged`).
+    let tools = dogubako_core::merged::merge(tools);
     if std::env::args().nth(1).as_deref() == Some("catalog") {
         return Ok(json!(tools
             .iter()

@@ -1830,6 +1830,8 @@ dependencies = [
  "dogubako-tools-net",
  "dogubako-tools-system",
  "dogubako-tools-text",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

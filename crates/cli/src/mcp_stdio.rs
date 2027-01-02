@@ -55,8 +55,11 @@ fn matches(p: &str, spec: &ToolSpec, deny: bool) -> bool {
             || p == id
     };
     names(&spec.id)
+        || (deny && dogubako_core::merged::denies_whole(p, &spec.id))
         || dogubako_core::aliases::retired_for(&spec.id)
             .filter(|old| deny || !dogubako_core::aliases::narrows(old))
+            // A merged tool's tasks are checked as their own tools.
+            .filter(|old| dogubako_core::merged::retired(old).is_none())
             .any(|old| names(old) || dogubako_core::aliases::mcp_name(old) == p)
 }
 
@@ -78,8 +81,13 @@ impl LocalBackend {
             st.dev || spec.is_some_and(|s| self.permitted(s))
         })
     }
+    /// Whether the tool is offered: a merged tool when any of its tasks is
+    /// permitted (each as its own tool); runs check the chosen task.
     fn permitted(&self, spec: &ToolSpec) -> bool {
         self.permitted_via(spec, &spec.id)
+            || dogubako_core::merged::task_views(spec)
+                .iter()
+                .any(|v| self.permitted_via(v, &v.id))
     }
 
     /// A grant for a narrower retired id admits calls by that id, which run
@@ -222,7 +230,12 @@ impl McpBackend for LocalBackend {
     ) -> Result<JobView, ToolError> {
         let tool = self.engine.find(tool_id)?;
         let spec = tool.spec().clone();
-        if !self.permitted_via(&spec, tool_id) {
+        // A merged tool is authorized as the task the call runs.
+        let mut raw = args.clone();
+        if spec.id != tool_id {
+            dogubako_core::aliases::apply(tool_id, &mut raw);
+        }
+        if !self.permitted_via(tool.spec_for(&raw), tool_id) {
             return Err(ToolError::denied(format!(
                 "'{}' is not permitted for this MCP server",
                 spec.id

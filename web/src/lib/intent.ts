@@ -8,11 +8,11 @@ export interface IntentFile { ref: string; name: string; size: number; mime: str
 
 /** The likeliest actions per kind of file, most useful first. */
 const PRIMARY: Record<BenchKind, string[]> = {
-  image: ['image.compress', 'image.convert', 'image.resize', 'image.strip_metadata', 'image.crop', 'image.remove_background', 'image.redact', 'image.rotate_flip', 'image.ocr', 'image.watermark'],
-  pdf: ['pdf.compress', 'pdf.merge', 'pdf.split', 'pdf.to_images', 'pdf.extract_text', 'pdf.ocr', 'pdf.rotate', 'pdf.protect', 'pdf.page_numbers'],
-  video: ['video.compress', 'video.trim', 'video.convert', 'video.to_gif', 'video.extract_audio', 'video.resize', 'video.thumbnail', 'video.subtitles_burn'],
-  audio: ['audio.convert', 'speech.transcribe', 'audio.trim', 'audio.normalize', 'audio.compress', 'audio.remove_silence', 'audio.denoise', 'audio.waveform'],
-  sheet: ['data.csv_view', 'data.clean', 'data.csv_filter_sort', 'data.stats', 'data.convert', 'data.csv_to_json', 'data.duplicates'],
+  image: ['image.compress', 'image.convert', 'image.resize', 'image.metadata', 'image.crop', 'image.remove_background', 'image.redact', 'image.rotate_flip', 'image.ocr', 'image.watermark'],
+  pdf: ['pdf.compress', 'pdf.merge', 'pdf.split', 'pdf.to_images', 'pdf.extract_text', 'pdf.ocr', 'pdf.rotate', 'pdf.protect', 'pdf.watermark'],
+  video: ['video.compress', 'video.trim', 'video.convert', 'video.to_gif', 'video.extract_audio', 'video.resize', 'video.extract_frames', 'video.subtitles_add'],
+  audio: ['audio.convert', 'speech.transcribe', 'audio.trim', 'audio.normalize', 'audio.remove_silence', 'audio.denoise', 'audio.waveform'],
+  sheet: ['data.csv_view', 'data.clean', 'data.csv_filter_sort', 'data.stats', 'data.convert', 'data.duplicates'],
   text: ['dev.json', 'text.extract', 'text.count', 'text.case', 'text.diff', 'dev.convert', 'text.cleanup'],
   archive: ['files.archive_extract', 'files.hash'],
   file: ['files.type_detect', 'files.hash', 'files.binary_info', 'files.archive_create'],
@@ -20,15 +20,15 @@ const PRIMARY: Record<BenchKind, string[]> = {
 
 /** Plain words people type, mapped to fragments of tool ids they usually mean. */
 const WORDS: Record<string, string[]> = {
-  smaller: ['compress', 'resize', 'convert', 'strip_metadata'], shrink: ['compress', 'resize'], reduce: ['compress', 'resize'],
+  smaller: ['compress', 'resize', 'convert', 'metadata'], shrink: ['compress', 'resize'], reduce: ['compress', 'resize'],
   email: ['compress', 'resize'], web: ['compress', 'convert', 'resize'], size: ['compress', 'resize'],
   jpg: ['convert'], jpeg: ['convert'], png: ['convert'], webp: ['convert'], avif: ['convert'], heic: ['convert'], mp3: ['convert'], mp4: ['convert'], gif: ['to_gif', 'convert'],
   text: ['transcribe', 'ocr', 'extract_text', 'extract'], words: ['transcribe', 'ocr', 'count'], transcript: ['transcribe'], subtitles: ['subtitles', 'transcribe'],
-  location: ['strip_metadata', 'metadata'], gps: ['strip_metadata', 'metadata'], privacy: ['strip_metadata', 'redact', 'face_blur'], private: ['strip_metadata', 'redact'],
+  location: ['strip_metadata', 'metadata'], gps: ['strip_metadata', 'metadata'], privacy: ['strip_metadata', 'redact', 'face_blur', 'metadata'], private: ['strip_metadata', 'redact', 'metadata'],
   blur: ['redact', 'face_blur'], hide: ['redact'], faces: ['face_blur', 'face_detect'], background: ['remove_background'],
-  combine: ['merge', 'combine'], join: ['merge'], together: ['merge'], separate: ['split'], pages: ['split', 'extract_pages', 'reorder'],
+  combine: ['merge', 'combine'], join: ['merge'], together: ['merge'], separate: ['split'], pages: ['split', 'reorder'],
   turn: ['rotate'], cut: ['trim', 'cut', 'crop'], shorter: ['trim', 'cut'], bigger: ['upscale', 'resize'], sharper: ['upscale'],
-  password: ['protect', 'unlock'], lock: ['protect'], unlock: ['unlock'], sound: ['extract_audio', 'audio'], quieter: ['volume', 'normalize'], louder: ['volume', 'normalize'],
+  password: ['protect'], lock: ['protect'], unlock: ['unlock', 'protect'], sound: ['extract_audio', 'audio'], quieter: ['normalize'], louder: ['normalize'],
 };
 
 /** Tools with a file input that takes every one of these files. */

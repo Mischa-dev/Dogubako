@@ -10,7 +10,7 @@ import { useToolForm, type ToolForm } from './useToolForm';
 import { RunBar } from './RunBar';
 import { Spinner, cx } from '../components/ui';
 import { useFileAdder } from '../form/FileField';
-import type { FileItem } from '../lib/schema';
+import { holds, type FileItem } from '../lib/schema';
 
 export const MONO_CATEGORIES = new Set(['dev', 'data', 'network']);
 
@@ -78,7 +78,7 @@ const scrollBehavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motio
 
 export function GenericTool({ tool, jobId, head, meta }: { tool: ToolInfo; jobId?: string | null; head?: React.ReactNode; meta?: React.ReactNode }) {
   const form = useToolForm(tool, { jobId });
-  const live = tool.ui === 'live';
+  const live = tool.ui === 'live' || (!!tool.live_if && holds(tool.live_if, form.values));
   const available = tool.availability.available;
   useToolShortcuts(form);
   useLiveRun(form, live && available);

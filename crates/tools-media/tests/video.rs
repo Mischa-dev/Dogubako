@@ -67,6 +67,91 @@ async fn convert_variants() {
 }
 
 #[tokio::test]
+async fn convert_rotated_video_with_one_odd_dimension() {
+    let h = harness();
+    need!(h, "video.convert");
+    let source = gen(
+        &h,
+        "landscape.mp4",
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=red:s=161x96:r=8:d=1,format=yuv444p,drawbox=x=80:w=81:h=ih:c=blue:t=fill",
+            "-c:v",
+            "libx264",
+            "-metadata",
+            "title=Two halves",
+        ],
+    );
+    let rotated = gen(
+        &h,
+        "portrait.mp4",
+        &["-display_rotation", "90", "-i", &s(&source), "-c", "copy"],
+    );
+    // The displayed height is odd. H.264 with 4:2:0 needs one extra row,
+    // while VP9 can encode the original size.
+    for (fmt, height) in [("mp4", 162), ("webm", 161)] {
+        let out = h
+            .run(
+                "video.convert",
+                json!({"input": [s(&rotated)], "format": fmt}),
+            )
+            .await
+            .unwrap();
+        let path = &out.artifacts[0].path;
+        assert_eq!(dims(path), (96, height));
+        assert!((duration(path) - 1.0).abs() < 0.001);
+        if fmt == "mp4" {
+            assert!(out.warnings[0].contains("padded 96x161 to 96x162"));
+            assert_eq!(probe_json(path)["format"]["tags"]["title"], "Two halves");
+        } else {
+            assert!(out.warnings.is_empty());
+        }
+        // Applying the rotation once puts blue above red.
+        let image = Command::new("ffmpeg")
+            .args(["-v", "error", "-i"])
+            .arg(path)
+            .args([
+                "-vf",
+                "format=rgb24,scale=1:2:flags=neighbor",
+                "-frames:v",
+                "1",
+            ])
+            .args(["-f", "rawvideo", "-"])
+            .output()
+            .unwrap();
+        assert!(image.status.success());
+        assert!(matches!(
+            image.stdout[..],
+            [0..=50, 0..=50, 200..=255, 200..=255, 0..=50, 0..=50]
+        ));
+    }
+    // Copy must leave the coded dimensions intact. AVI loses the display
+    // matrix, so warn about the change in orientation.
+    for fmt in ["mov", "avi"] {
+        let out = h
+            .run(
+                "video.convert",
+                json!({"input": [s(&rotated)], "format": fmt, "video_codec": "copy"}),
+            )
+            .await
+            .unwrap();
+        let path = &out.artifacts[0].path;
+        assert_eq!(dims(path), (161, 96));
+        if fmt == "mov" {
+            assert!(out.warnings.is_empty());
+            assert_eq!(
+                probe_json(path)["streams"][0]["side_data_list"][0]["rotation"],
+                90
+            );
+        } else {
+            assert!(out.warnings[0].contains("AVI cannot keep the 90° rotation"));
+        }
+    }
+}
+
+#[tokio::test]
 async fn compress_to_size_and_quality() {
     let h = harness();
     need!(h, "video.compress");
@@ -972,4 +1057,152 @@ async fn watermark_margin_keeps_logo_on_canvas() {
             "text watermark not visible"
         );
     }
+}
+
+/// Red, blue and green at 0, 0.4 and 1.9 s, then only audio from 2 to 3 s.
+fn sparse_video(h: &TestHarness) -> PathBuf {
+    gen(
+        h,
+        "sparse.mp4",
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=red:s=160x90:r=10:d=2,\
+             drawbox=c=blue:t=fill:enable='gte(n,4)',\
+             drawbox=c=lime:t=fill:enable='eq(n,19)',\
+             select='eq(n,0)+eq(n,4)+eq(n,19)'",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=44100:cl=stereo:d=3",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-fps_mode",
+            "vfr",
+            "-c:a",
+            "aac",
+        ],
+    )
+}
+
+#[tokio::test]
+async fn trim_sparse_video_preserves_frame_times_and_bounds() {
+    let h = harness();
+    need!(h, "video.trim");
+    let v = sparse_video(&h);
+    let trim = |start: &str, duration: &str| {
+        h.run(
+            "video.trim",
+            json!({"input": [s(&v)], "start": start, "duration": duration}),
+        )
+    };
+    let full = trim("0", "3").await.unwrap();
+    let media = probe_json(&full.artifacts[0].path);
+    let video = &media["streams"][0];
+    assert_eq!(video["nb_frames"], "3");
+    assert_eq!(video["duration"], "2.000000");
+    for (start, color) in [("0.4", "blue"), ("1.9", "green")] {
+        let out = trim(start, "0.1").await.unwrap();
+        let path = &out.artifacts[0].path;
+        assert_eq!(middle_color(path), color);
+        assert!((duration(path) - 0.1).abs() < 0.01);
+    }
+    // Neither a gap between frames nor trailing sound makes a video.
+    for start in ["0.45", "2.2"] {
+        let e = trim(start, "0.3").await.unwrap_err();
+        assert_eq!(e.code(), "invalid_input");
+        assert!(e.to_string().contains("no video frames"));
+    }
+}
+
+#[tokio::test]
+async fn trim_sparse_webm_caps_the_last_packet() {
+    let h = harness();
+    need!(h, "video.trim");
+    if !has_encoder("libvpx-vp9") {
+        return;
+    }
+    // WebM puts the picture end in a DURATION tag. The blue frame
+    // lasts 1.5 s in the source but only 0.1 s inside this cut.
+    let source = sparse_video(&h);
+    let webm = gen(
+        &h,
+        "sparse.webm",
+        &[
+            "-i",
+            &s(&source),
+            "-an",
+            "-c:v",
+            "libvpx-vp9",
+            "-fps_mode",
+            "passthrough",
+            "-enc_time_base:v",
+            "1/1000",
+        ],
+    );
+    let out = h
+        .run(
+            "video.trim",
+            json!({
+                "input": [s(&webm)], "start": "0.4", "end": "0.5"
+            }),
+        )
+        .await
+        .unwrap();
+    let path = &out.artifacts[0].path;
+    assert_eq!(middle_color(path), "blue");
+    assert!((duration(path) - 0.1).abs() < 0.001);
+}
+
+#[tokio::test]
+async fn extract_sparse_timestamps_reports_only_decoded_frames() {
+    let h = harness();
+    need!(h, "video.extract_frames");
+    let v = sparse_video(&h);
+    for fmt in ["png", "jpg", "webp"] {
+        if fmt == "webp" && !has_encoder("libwebp") {
+            continue;
+        }
+        let out = h
+            .run(
+                "video.extract_frames",
+                json!({
+                    "input": [s(&v)], "mode": "timestamps", "format": fmt,
+                    "timestamps": "0.1,00:00:00.100,0.41,1.95,3,4,0", "max_frames": 6
+                }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(out.artifacts.len(), 3, "{fmt}");
+        assert_ne!(out.artifacts[0].name, out.artifacts[1].name);
+        for (i, (time, color)) in [(0.4, "blue"), (0.4, "blue"), (1.9, "green")]
+            .into_iter()
+            .enumerate()
+        {
+            let actual = out.data["frames"][i]["time"].as_f64().unwrap();
+            assert!((actual - time).abs() < 1e-6, "{fmt}: {actual}");
+            assert_eq!(middle_color(&out.artifacts[i].path), color, "{fmt}");
+        }
+        for detail in ["01.950", "03.000", "04.000", "first 6 of 7"] {
+            assert!(
+                out.warnings.iter().any(|w| w.contains(detail)),
+                "{:?}",
+                out.warnings
+            );
+        }
+    }
+    let e = h
+        .run(
+            "video.extract_frames",
+            json!({
+                "input": [s(&v)], "mode": "timestamps", "timestamps": "2.2"
+            }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(e.code(), "invalid_input");
+    assert!(e.to_string().contains("earlier timestamp"));
 }

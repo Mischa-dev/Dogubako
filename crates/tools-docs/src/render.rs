@@ -59,7 +59,7 @@ impl Document {
     pub fn load(&self) -> ToolResult<Pdf> {
         Pdf::new(self.data.clone()).map_err(|e| match e {
             LoadPdfError::Decryption(_) => ToolError::input(format!(
-                "{}: the PDF is password protected; remove the password with pdf.unlock first",
+                "{}: the PDF is password protected; remove the password first with PDF Password (task: Remove a password)",
                 self.name
             )),
             LoadPdfError::Invalid => ToolError::input(format!(

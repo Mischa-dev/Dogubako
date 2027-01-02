@@ -43,6 +43,9 @@ MIRRORS = {
     "https://downloads.sourceforge.net/project/exiftool/": ["https://cpan.metacpan.org/authors/id/E/EX/EXIFTOOL/"],
     # ftpmirror.gnu.org redirects to a random mirror, some with broken TLS chains.
     "https://ftpmirror.gnu.org/": ["https://ftp.gnu.org/gnu/", "https://mirrors.kernel.org/gnu/"],
+    # cairographics.org (cairo, pixman) is a single server that sometimes times out; the
+    # Linux From Scratch archive keeps byte-identical copies in one folder per package.
+    "https://cairographics.org/releases/": ["https://ftp.osuosl.org/pub/blfs/conglomeration/{package}/"],
 }
 
 
@@ -99,7 +102,14 @@ def get(url: str, timeout: int = 60, tries: int = 3) -> bytes:
 
 
 def mirrors_of(url: str) -> list[str]:
-    return [m + url[len(prefix):] for prefix, ms in MIRRORS.items() if url.startswith(prefix) for m in ms]
+    """Mirror URLs for a source. {package} in a mirror is the file name before its version."""
+    out = []
+    for prefix, ms in MIRRORS.items():
+        if url.startswith(prefix):
+            rest = url[len(prefix):]
+            package = rest.rsplit("/", 1)[-1].rsplit("-", 1)[0]
+            out += [m.replace("{package}", package) + rest for m in ms]
+    return out
 
 
 def get_pinned(url: str, sha256: str) -> bytes:

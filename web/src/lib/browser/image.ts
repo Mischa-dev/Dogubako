@@ -30,9 +30,6 @@ export function refineImage(tool: ToolInfo): ToolInfo {
             ),
           };
       }
-      if (param.type === 'file' && tool.id === 'image.strip_metadata') {
-        return { ...param, accept: ['image/jpeg', 'image/png', 'image/webp'] };
-      }
       if (param.type !== 'enum') return param;
       if (param.name === 'engine' && tool.id === 'image.metadata') {
         return {

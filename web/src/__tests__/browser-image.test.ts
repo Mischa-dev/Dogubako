@@ -31,6 +31,14 @@ it('converts RGB to a CMYK TIFF using the actual browser color-management engine
     ColorSpace.CMYK,
   ]);
 });
+it('removes metadata in the browser only from JPEG, PNG and WebP images', async () => {
+  for (const [id, params] of [
+    ['image.metadata', { task: 'remove', input: 'local' }],
+    ['image.strip_metadata', { input: ['local'] }],
+  ] as const) {
+    await expect(textHandlers[id]({ ...params }, ctx)).rejects.toThrow(/JPEG, PNG and WebP/);
+  }
+});
 it('supports an AVIF encode/decode round trip using only the isolated job directory', async () => {
   const job = new PreopenDirectory('/job', new Map());
   const run = await loadImageCommand(job);

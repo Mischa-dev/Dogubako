@@ -167,13 +167,12 @@ impl JobManager {
         let mut params = params;
         dogubako_core::aliases::apply(tool_id, &mut params);
         let tools = self.engine.snapshot();
-        let spec = tools
+        let tool = tools
             .catalog
             .find(tool_id)
-            .ok_or_else(|| ApiError::not_found(format!("unknown tool '{tool_id}'")))?
-            .spec()
-            .clone();
-        if !principal.can_use_via(&spec, tool_id) {
+            .ok_or_else(|| ApiError::not_found(format!("unknown tool '{tool_id}'")))?;
+        let spec = tool.spec().clone();
+        if !principal.can_use_via(tool.spec_for(&params), tool_id) {
             self.db.audit(
                 &principal.username,
                 "tool.denied",
