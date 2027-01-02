@@ -24,11 +24,11 @@ const WORDS: Record<string, string[]> = {
   email: ['compress', 'resize'], web: ['compress', 'convert', 'resize'], size: ['compress', 'resize'],
   jpg: ['convert'], jpeg: ['convert'], png: ['convert'], webp: ['convert'], avif: ['convert'], heic: ['convert'], mp3: ['convert'], mp4: ['convert'], gif: ['to_gif', 'convert'],
   text: ['transcribe', 'ocr', 'extract_text', 'extract'], words: ['transcribe', 'ocr', 'count'], transcript: ['transcribe'], subtitles: ['subtitles', 'transcribe'],
-  location: ['metadata'], gps: ['metadata'], privacy: ['metadata', 'redact', 'face_blur'], private: ['metadata', 'redact'],
+  location: ['strip_metadata', 'metadata'], gps: ['strip_metadata', 'metadata'], privacy: ['strip_metadata', 'redact', 'face_blur', 'metadata'], private: ['strip_metadata', 'redact', 'metadata'],
   blur: ['redact', 'face_blur'], hide: ['redact'], faces: ['face_blur', 'face_detect'], background: ['remove_background'],
   combine: ['merge', 'combine'], join: ['merge'], together: ['merge'], separate: ['split'], pages: ['split', 'reorder'],
   turn: ['rotate'], cut: ['trim', 'cut', 'crop'], shorter: ['trim', 'cut'], bigger: ['upscale', 'resize'], sharper: ['upscale'],
-  password: ['protect'], lock: ['protect'], unlock: ['protect'], sound: ['extract_audio', 'audio'], quieter: ['normalize'], louder: ['normalize'],
+  password: ['protect'], lock: ['protect'], unlock: ['unlock', 'protect'], sound: ['extract_audio', 'audio'], quieter: ['normalize'], louder: ['normalize'],
 };
 
 /** Tools with a file input that takes every one of these files. */

@@ -152,7 +152,7 @@ Also found by: validate, csv, data quality, rules, schema, check, lint, json sch
 | `required_columns` | `--required-columns` | text |  | Only used when `task` is `table`. |
 | `rules` | `--rules` | JSON |  | JSON like {"id": {"type": "integer", "required": true, "unique": true}, "email": {"type": "email"}, "age": {"min": 0, "max": 130}, "status": {"values": ["open", "closed"]}}. Types: integer, number, boolean, date, email, url, uuid, string. Only used when `task` is `table`. |
 | `schema` | `--schema` | JSON |  | JSON Schema (for JSON input). Only used when `task` is `table`. *Advanced.* |
-| `json_schema` | `--json-schema` | text (multi-line) |  | Only used when `task` is `json_schema`. |
+| `json_schema` | `--json-schema` | text (multi-line) |  | Only used when `task` is `json_schema`. Required when `task` is `json_schema`. |
 | `format` | `--format` | choice | `json` | Input format. One of: `json`, `yaml`, `toml`. Only used when `task` is `json_schema`. *Advanced.* |
 
 ## Find Duplicate Rows
@@ -227,6 +227,9 @@ Also found by: clean, tidy, csv, normalize, trim, dates, iso 8601, empty rows, d
 | `day_first` | `--day-first` | boolean | `false` | Ambiguous dates are day-first (31/12/2024). *Advanced.* |
 | `output_delimiter` | `--output-delimiter` | choice | `comma` | One of: `comma` (Comma ,), `tab`, `semicolon` (Semicolon ;), `pipe` (Pipe \|). *Advanced.* |
 
+<a id="csv-to-json"></a>
+<a id="json-to-csv"></a>
+<a id="change-csv-delimiter"></a>
 ## Convert Table Data
 
 <div class="tool-meta"><span class="engine-native">native</span></div>
@@ -250,7 +253,7 @@ Also found by: convert, csv to excel, csv to xlsx, xlsx to csv, markdown table, 
 | `header` | `--header` | choice | `auto` | One of: `auto` (Auto-detect), `yes` (First row is a header), `no` (No header). Only used when `task` is one of `convert`, `csv_to_json`, `delimiter`. *Advanced.* |
 | `to` | `--to` | choice | `xlsx` | One of: `xlsx` (Excel (.xlsx)), `csv`, `tsv`, `json`, `ndjson`, `yaml`, `markdown` (Markdown table), `html` (HTML table), `sql` (SQL INSERT statements). Only used when `task` is `convert`. |
 | `infer_types` | `--infer-types` | boolean | `true` | Only used when `task` is one of `convert`, `csv_to_json`. |
-| `table_name` | `--table-name` | text | `data` | SQL table name. Only used when `to` is `sql`. |
+| `table_name` | `--table-name` | text | `data` | SQL table name. Only used when `task` is `convert` and `to` is `sql`. |
 | `shape` | `--shape` | choice | `objects` | One of: `objects` (Array of objects), `arrays` (Array of arrays), `ndjson` (NDJSON (one object per line)). Only used when `task` is `csv_to_json`. |
 | `pretty` | `--pretty` | boolean | `true` | Pretty print. Only used when `task` is `csv_to_json`. |
 | `separator` | `--separator` | text | `.` | Nested key separator. Only used when `task` is `json_to_csv`. |

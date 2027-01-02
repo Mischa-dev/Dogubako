@@ -461,13 +461,7 @@ impl Engine {
                 continue;
             };
             if let Some(cond) = &p.show_if {
-                let cur = params.get(&cond.param);
-                let shown = cond.values.iter().any(|want| match cur {
-                    Some(Value::Array(a)) => a.iter().any(|c| loose_eq(c, want)),
-                    Some(c) => loose_eq(c, want),
-                    None => false,
-                });
-                if !shown {
+                if !cond.holds(&|name| params.get(name)) {
                     continue;
                 }
             }
@@ -1010,18 +1004,6 @@ impl Engine {
             },
         ))
     }
-}
-
-fn loose_eq(a: &Value, b: &Value) -> bool {
-    a == b
-        || match (a, b) {
-            (Value::String(x), y) | (y, Value::String(x)) => match y {
-                Value::Number(n) => x.parse::<f64>().ok() == n.as_f64(),
-                Value::Bool(v) => x.parse::<bool>().ok() == Some(*v),
-                _ => false,
-            },
-            _ => false,
-        }
 }
 
 /// Engines tools may use to read or write formats without listing them in

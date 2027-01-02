@@ -52,6 +52,7 @@ Also found by: checksum, hash, md5, sha256, sha1, sha512, sha3, keccak, blake2, 
 | `compare` | `--compare` | text |  | Compare with expected hash. *Advanced.* |
 | `checksums` | `--checksums` | text (multi-line) |  | Paste a SHA256SUMS-style list or a single hash to check the files against; the algorithm is detected from the hash length. |
 
+<a id="mime-type-lookup"></a>
 ## File Type
 
 <div class="tool-meta"><span class="engine-native">native</span></div>
@@ -69,8 +70,8 @@ Also found by: file type, magic, mime, identify, extension, what is this file, s
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `task` | `--task` | choice | `detect` | One of: `detect` (Detect a file's type), `lookup` (Look up an extension or MIME type). |
-| `input` | positional | files |  | Files. Only used when `task` is `detect`. |
-| `query` | `--query` | text |  | Extensions or MIME types. Only used when `task` is `lookup`. |
+| `input` | positional | files |  | Files. Only used when `task` is `detect`. Required when `task` is `detect`. |
+| `query` | `--query` | text |  | Extensions or MIME types. Only used when `task` is `lookup`. Required when `task` is `lookup`. |
 
 ## Executable Info
 
@@ -179,6 +180,7 @@ Also found by: zip, compress, tar, tar.gz, tgz, 7z, archive, pack, bundle, gzip,
 | `password` | `--password` | secret |  | Encrypt the zip (AES-256) or 7z archive. Only used when `format` is one of `zip`, `7z`. *Advanced.* |
 | `name` | `--name` | text | `archive` | Archive name. |
 
+<a id="find-large-files"></a>
 ## Folder Size
 
 <div class="tool-meta"><span class="engine-native">native</span><span>reads host folders</span><span>progress</span></div>
@@ -315,6 +317,7 @@ Also found by: find, grep, search, locate, ripgrep, content, filename
 | `follow_symlinks` | `--follow-symlinks` | boolean | `false` | Off by default; links leaving the allowed folders are never followed. *Advanced.* |
 | `max_entries` | `--max-entries` | integer 1–100000000 | `1000000` | Maximum entries to scan. *Advanced.* |
 
+<a id="checksum-manifest"></a>
 ## Folder Manifest
 
 <div class="tool-meta"><span class="engine-native">native</span><span>reads host folders</span><span>progress</span></div>
@@ -368,3 +371,11 @@ Also found by: rename, batch rename, bulk rename, mass rename, numbering, regex,
 | `step` | `--step` | integer | `1` | Counter step. *Advanced.* |
 | `sort` | `--sort` | choice | `name` | Numbering order. One of: `name`, `modified` (Modified time), `size`. *Advanced.* |
 | `apply` | `--apply` | boolean | `false` | Off = preview only. On = perform the renames (never overwrites). |
+
+## Moved tools
+
+These tools are now tasks of tools in other categories. Their old ids and commands still work.
+
+<a id="hex-viewer"></a>
+
+- **Hex Viewer** (`files.hexdump`) is the Hex dump of a file task of [Encode Bytes](/tools/dev/#encode-bytes).

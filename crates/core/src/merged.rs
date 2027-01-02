@@ -506,6 +506,74 @@ pub fn retired(id: &str) -> Option<(&'static Group, &'static Mode)> {
         .find_map(|g| g.modes[1..].iter().find(|m| m.tool == id).map(|m| (g, m)))
 }
 
+/// The names the retired tools had, so pins, recents and search can still
+/// show them (a test checks them against the members' own specs).
+pub const OLD_NAMES: &[(&str, &str)] = &[
+    ("dev.yaml", "YAML Formatter & Validator"),
+    ("dev.toml", "TOML Formatter & Validator"),
+    ("dev.xml", "XML Formatter & Validator"),
+    ("dev.hex", "Hex Encode / Decode"),
+    ("dev.binary_text", "Text ↔ Binary"),
+    ("files.hexdump", "Hex Viewer"),
+    ("dev.url_encode", "URL Encode / Decode"),
+    ("dev.html_entities", "HTML Entities Encode / Decode"),
+    ("data.csv_to_json", "CSV to JSON"),
+    ("data.json_to_csv", "JSON to CSV"),
+    ("data.delimiter", "Change CSV Delimiter"),
+    ("dev.jsonpath", "JSONPath Query"),
+    ("dev.json_schema_validate", "JSON Schema Validator"),
+    ("dev.timestamp", "Unix Timestamp Converter"),
+    ("dev.timezone", "Time Zone Converter"),
+    ("text.slugify", "Slugify"),
+    ("text.trim", "Trim & Remove Whitespace"),
+    ("text.dedupe_lines", "Remove Duplicate Lines"),
+    ("text.number_lines", "Number Lines"),
+    ("text.html_to_text", "HTML to Plain Text"),
+    ("network.url_normalize", "URL Normalizer"),
+    ("network.query_params", "Query Parameter Editor"),
+    ("network.whois", "WHOIS Lookup"),
+    ("network.port_check", "Port Checker"),
+    ("network.ip_info", "IP Address Info"),
+    ("network.subnet_plan", "Subnet Planner (VLSM)"),
+    ("network.key_inspect", "Key Inspector"),
+    ("files.mime_types", "MIME Type Lookup"),
+    ("files.large_files", "Find Large Files"),
+    ("files.checksum_manifest", "Checksum Manifest"),
+    ("image.icons", "Generate Icons"),
+    ("image.contact_sheet", "Contact Sheet"),
+    ("design.compose", "Overlay Images"),
+    ("image.strip_metadata", "Remove Image Metadata"),
+    ("video.cut", "Cut / Split Video"),
+    ("video.thumbnail", "Video Thumbnail"),
+    ("video.remove_audio", "Remove Audio"),
+    ("video.subtitles_remove", "Remove Subtitles"),
+    ("video.subtitles_burn", "Burn In Subtitles"),
+    ("video.subtitles_extract", "Extract Subtitles"),
+    ("video.from_gif", "GIF to Video"),
+    ("audio.info", "Audio Info"),
+    ("audio.sample_rate", "Change Sample Rate"),
+    ("audio.compress", "Compress Audio"),
+    ("audio.split", "Split Audio"),
+    ("audio.fade", "Fade In / Out"),
+    ("audio.volume", "Change Volume"),
+    ("audio.detect_silence", "Detect Silence"),
+    ("speech.extract_segments", "Extract Speech Segments"),
+    ("speech.split_by_speech", "Split at Pauses"),
+    ("speech.subtitle_shift", "Shift Subtitle Timing"),
+    ("speech.subtitles", "Generate Subtitles"),
+    ("speech.detect_language", "Detect Spoken Language"),
+    ("pdf.extract_pages", "Extract Pages"),
+    ("pdf.delete_pages", "Delete Pages"),
+    ("pdf.unlock", "Remove PDF Password"),
+    ("pdf.linearize", "Optimize for Web"),
+    ("pdf.page_numbers", "Add Page Numbers"),
+];
+
+/// The name retired task id `id` had.
+pub fn old_name(id: &str) -> Option<&'static str> {
+    OLD_NAMES.iter().find(|(i, _)| *i == id).map(|(_, n)| *n)
+}
+
 /// The merged tool with id `id`, if it is one.
 pub fn group(id: &str) -> Option<&'static Group> {
     GROUPS.iter().find(|g| g.id == id)
@@ -722,7 +790,6 @@ fn join(x: &mut ParamSpec, q: &ParamSpec, users: &[&'static str], task: &'static
         }
         _ => {}
     }
-    x.required &= q.required;
     x.advanced &= q.advanced;
     // "JSON" over a field that also takes YAML: say what it is in general.
     if x.label != q.label {
@@ -734,10 +801,50 @@ fn join(x: &mut ParamSpec, q: &ParamSpec, users: &[&'static str], task: &'static
 }
 
 fn task_cond(tasks: &[&str]) -> ShowIf {
-    ShowIf {
-        param: TASK.to_string(),
-        values: tasks.iter().map(|v| Value::String(v.to_string())).collect(),
+    ShowIf::new(
+        TASK,
+        tasks.iter().map(|v| Value::String(v.to_string())).collect(),
+    )
+}
+
+/// The condition under which a merged field shows: for each task that uses
+/// it, the task plus the field's own condition in that task. `None` when
+/// every task uses it under the same condition (or none).
+fn field_cond(uses: &[(&'static str, ParamSpec)], all: usize) -> Option<ShowIf> {
+    let first = &uses[0].1.show_if;
+    if uses.len() == all && uses.iter().all(|(_, q)| &q.show_if == first) {
+        return first.clone();
     }
+    // Tasks that show the field always, then one alternative per distinct
+    // condition of its own.
+    let plain: Vec<&str> = uses
+        .iter()
+        .filter(|(_, q)| q.show_if.is_none())
+        .map(|(t, _)| *t)
+        .collect();
+    let mut alts: Vec<(ShowIf, Vec<&str>)> = Vec::new();
+    for (t, q) in uses {
+        let Some(c) = &q.show_if else { continue };
+        match alts.iter_mut().find(|(x, _)| x == c) {
+            Some((_, ts)) => ts.push(t),
+            None => alts.push((c.clone(), vec![t])),
+        }
+    }
+    let mut alts: Vec<ShowIf> = alts
+        .into_iter()
+        .map(|(c, ts)| {
+            let mut t = task_cond(&ts);
+            t.also.push(c);
+            t
+        })
+        .collect();
+    let mut top = if plain.is_empty() {
+        alts.remove(0)
+    } else {
+        task_cond(&plain)
+    };
+    top.or.extend(alts);
+    Some(top)
 }
 
 /// Rename references to renamed parameters inside a member's parameter
@@ -780,7 +887,7 @@ impl MergedTool {
         spec.params = Vec::new();
 
         // Which tasks use each merged parameter, in first-use order.
-        let mut used_by: Vec<(ParamSpec, Vec<&'static str>)> = Vec::new();
+        let mut used_by: Vec<(ParamSpec, Vec<(&'static str, ParamSpec)>)> = Vec::new();
         let mut tasks = Vec::new();
         for (i, (mode, tool)) in members.iter().enumerate() {
             let s = tool.spec();
@@ -806,10 +913,11 @@ impl MergedTool {
                                 s.id
                             ));
                         }
-                        join(x, &q, users, mode.value);
-                        users.push(mode.value);
+                        let names: Vec<&str> = users.iter().map(|(t, _)| *t).collect();
+                        join(x, &q, &names, mode.value);
+                        users.push((mode.value, q));
                     }
-                    None => used_by.push((q, vec![mode.value])),
+                    None => used_by.push((q.clone(), vec![(mode.value, q)])),
                 }
                 names.push((name, p.name.clone()));
             }
@@ -847,7 +955,6 @@ impl MergedTool {
                 spec.reports_progress |= s.reports_progress;
                 spec.prechecks |= s.prechecks;
                 if spec.ui != s.ui {
-                    // "live" reruns as you type; only keep it when every task can.
                     spec.ui = None;
                 }
                 if spec.output.text_mime != s.output.text_mime {
@@ -868,6 +975,15 @@ impl MergedTool {
         }
 
         let all: Vec<&str> = members.iter().map(|(m, _)| m.value).collect();
+        // "live" reruns as you type: per task when the tasks differ.
+        let live: Vec<&str> = members
+            .iter()
+            .filter(|(_, t)| t.spec().ui.as_deref() == Some("live"))
+            .map(|(m, _)| m.value)
+            .collect();
+        if !live.is_empty() && live.len() < all.len() {
+            spec.live_if = Some(task_cond(&live));
+        }
         let options = members
             .iter()
             .map(|(m, _)| EnumOption {
@@ -883,17 +999,33 @@ impl MergedTool {
             *o = options;
         }
         spec.params.push(task.default_str(first_mode.value));
-        for (mut p, users) in used_by {
-            if users.len() < all.len() {
-                // A parameter with its own condition is hidden with the
-                // parameter it depends on, which usually belongs to its
-                // task too. (Format & Validate's indent depends on the mode
-                // all four languages share, so YAML and TOML show it for
-                // formatting and ignore it.)
-                if p.show_if.is_none() {
-                    p.show_if = Some(task_cond(&users));
-                }
-                p.required = false;
+        for (mut p, uses) in used_by {
+            // Shown for each task that uses it, under that task's own
+            // condition for it.
+            p.show_if = field_cond(&uses, all.len());
+            // Required, and single-file, as each task has it.
+            let requiring: Vec<&str> = uses
+                .iter()
+                .filter(|(_, q)| q.required)
+                .map(|(t, _)| *t)
+                .collect();
+            p.required = uses.len() == all.len() && requiring.len() == uses.len();
+            p.required_if = (!p.required && !requiring.is_empty()).then(|| task_cond(&requiring));
+            if let ParamKind::File { multiple: true, .. } = p.kind {
+                let single: Vec<&str> = uses
+                    .iter()
+                    .filter(|(_, q)| {
+                        matches!(
+                            q.kind,
+                            ParamKind::File {
+                                multiple: false,
+                                ..
+                            }
+                        )
+                    })
+                    .map(|(t, _)| *t)
+                    .collect();
+                p.single_if = (!single.is_empty()).then(|| task_cond(&single));
             }
             spec.params.push(p);
         }

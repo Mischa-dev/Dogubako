@@ -18,6 +18,7 @@ Offline transcription, voice activity, text to speech and subtitles. 5 tools. Ru
 | [Voice Activity](#voice-activity) | `speech.vad` | FFmpeg, FFprobe |
 | [Transcribe Video URL](#transcribe-video-url) | `speech.transcribe_url` | yt-dlp, network |
 
+<a id="shift-subtitle-timing"></a>
 ## Subtitle Files
 
 <div class="tool-meta"><span class="engine-native">native</span><span>live</span></div>
@@ -46,6 +47,8 @@ Also found by: srt to vtt, vtt to srt, subtitles, captions, transcript, json, co
 | `from_time` | `--from-time` | text |  | Only shift cues starting at or after this time. Only used when `task` is `shift`. *Advanced.* |
 | `shifted_format` | `--shifted-format` | choice | `same` | Output format. One of: `same` (Same as input), `srt`, `vtt` (WebVTT). Only used when `task` is `shift`. |
 
+<a id="generate-subtitles"></a>
+<a id="detect-spoken-language"></a>
 ## Transcribe
 
 <div class="tool-meta"><span class="engine-model">local model</span><span>whisper.cpp</span><span>FFmpeg</span><span>FFprobe</span><span>model: whisper</span><span>progress</span></div>
@@ -63,7 +66,7 @@ Also found by: speech to text, whisper, transcription, dictation, captions, subt
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `task` | `--task` | choice | `transcript` | Output. One of: `transcript`, `subtitles`, `language` (Spoken language). |
-| `input` *(required)* | positional | files |  | Accepts audio/\*, video/\*, .mp3 .m4a .aac .wav .flac .ogg +24 more. |
+| `input` *(required)* | positional | files |  | Accepts audio/\*, video/\*, .mp3 .m4a .aac .wav .flac .ogg +24 more. One file when `task` is `language`. |
 | `formats` | `--formats` | list of choices | `txt,srt` | Any of: `txt` (Text), `srt`, `vtt` (WebVTT), `json`, `md` (Markdown). Only used when `task` is `transcript`. |
 | `model` | `--model` | choice | `auto` | Whisper model (download models in Settings → Models). One of: `auto` (Best installed), `whisper-tiny` (Whisper tiny), `whisper-tiny.en` (Whisper tiny (English)), `whisper-base` (Whisper base), `whisper-base.en` (Whisper base (English)), `whisper-small` (Whisper small), `whisper-small.en` (Whisper small (English)), `whisper-small.en-tdrz` (Whisper small + tinydiarize), `whisper-large-v3-turbo-q5_0` (Whisper large-v3 turbo (q5)), `whisper-large-v3-turbo` (Whisper large-v3 turbo). |
 | `language` | `--language` | text | `auto` | Spoken language code, or 'auto' to detect. Only used when `task` is one of `transcript`, `subtitles`. |
@@ -76,11 +79,11 @@ Also found by: speech to text, whisper, transcription, dictation, captions, subt
 | `format` | `--format` | choice | `srt` | One of: `srt`, `vtt` (WebVTT), `both` (SRT + WebVTT). Only used when `task` is `subtitles`. |
 | `max_chars` | `--max-chars` | integer 0–200 | `42` | 0 = whisper's natural segments. Only used when `task` is `subtitles`. |
 | `embed` | `--embed` | choice | `none` | One of: `none` (Subtitle file only), `soft` (Add to video as a track), `burn` (Burn into the video). Only used when `task` is `subtitles`. |
-| `font_size` | `--font-size` | integer 0–200 | `0` | 0 = automatic. Only used when `embed` is `burn`. |
-| `color` | `--color` | color | `#ffffff` | Only used when `embed` is `burn`. |
-| `outline_color` | `--outline-color` | color | `#000000` | Only used when `embed` is `burn`. *Advanced.* |
-| `position` | `--position` | choice | `bottom` | One of: `bottom`, `top`, `middle`. Only used when `embed` is `burn`. |
-| `margin` | `--margin` | integer 0–500 | `20` | Only used when `embed` is `burn`. *Advanced.* |
+| `font_size` | `--font-size` | integer 0–200 | `0` | 0 = automatic. Only used when `task` is `subtitles` and `embed` is `burn`. |
+| `color` | `--color` | color | `#ffffff` | Only used when `task` is `subtitles` and `embed` is `burn`. |
+| `outline_color` | `--outline-color` | color | `#000000` | Only used when `task` is `subtitles` and `embed` is `burn`. *Advanced.* |
+| `position` | `--position` | choice | `bottom` | One of: `bottom`, `top`, `middle`. Only used when `task` is `subtitles` and `embed` is `burn`. |
+| `margin` | `--margin` | integer 0–500 | `20` | Only used when `task` is `subtitles` and `embed` is `burn`. *Advanced.* |
 | `quality` | `--quality` | choice | `medium` | Encoding quality used when the video must be re-encoded. One of: `high` (High (larger file)), `medium` (Balanced), `low` (Low (smaller file)). Only used when `task` is `subtitles`. *Advanced.* |
 | `offset` | `--offset` | text |  | Where to start listening. Only used when `task` is `language`. |
 
@@ -107,6 +110,8 @@ Also found by: tts, read aloud, voice, narration, speech synthesis, piper, audio
 | `speaker` | `--speaker` | integer 0–1000 |  | Speaker id for multi-speaker voices. *Advanced.* |
 | `format` | `--format` | choice | `wav` | One of: `wav`, `mp3`, `ogg` (Ogg Vorbis), `opus`, `flac`, `m4a` (AAC (M4A)). |
 
+<a id="extract-speech-segments"></a>
+<a id="split-at-pauses"></a>
 ## Voice Activity
 
 <div class="tool-meta"><span class="engine-external">external engine</span><span>FFmpeg</span><span>FFprobe</span><span>progress</span></div>
@@ -133,7 +138,7 @@ Also found by: vad, speech detection, voice detection, speech segments, webrtc, 
 | `export` | `--export` | choice | `none` | One of: `none`, `json`, `csv`, `srt` (SRT (one cue per segment)), `audacity` (Audacity labels). Only used when `task` is `list`. |
 | `mode` | `--mode` | choice | `concat` | One of: `concat` (One file with speech only), `files` (One file per segment). Only used when `task` is `extract`. |
 | `format` | `--format` | choice | `wav` | One of: `wav`, `flac`, `mp3`, `m4a` (AAC (M4A)), `opus`. Only used when `task` is `extract`. |
-| `zip` | `--zip` | boolean | `false` | Return segment files as a ZIP archive. Only used when `mode` is `files`. |
+| `zip` | `--zip` | boolean | `false` | Return segment files as a ZIP archive. Only used when `task` is `extract` and `mode` is `files`. |
 | `max_seconds` | `--max-seconds` | number 5–86400 | `300` | Maximum chunk length (s). Only used when `task` is `split`. |
 | `min_seconds` | `--min-seconds` | number 0–3600 | `10` | Minimum chunk length (s). Only used when `task` is `split`. *Advanced.* |
 | `split_format` | `--split-format` | choice | `same` | Format. One of: `same` (Same as input), `wav`, `flac`, `mp3`, `m4a` (AAC (M4A)), `opus`. Only used when `task` is `split`. |

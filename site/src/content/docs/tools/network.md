@@ -23,6 +23,8 @@ DNS, HTTP, TLS, IP and URL utilities. 10 tools. Run any of them from the app, as
 | [Registration Lookup](#registration-lookup) | `network.rdap` | network |
 | [Domain Inspector](#domain-inspector) | `network.domain_inspect` | network |
 
+<a id="url-normalizer"></a>
+<a id="query-parameter-editor"></a>
 ## URL Tools
 
 <div class="tool-meta"><span class="engine-native">native</span><span>live</span></div>
@@ -40,8 +42,8 @@ Also found by: url, uri, query string, punycode, idn, decode, parse, url normali
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `task` | `--task` | choice | `parse` | One of: `parse`, `normalize`, `query` (Edit query parameters). |
-| `url` | positional | text |  | Only used when `task` is one of `parse`, `query`. |
-| `urls` | `--urls` | text (multi-line) |  | One URL per line. Only used when `task` is `normalize`. |
+| `url` | positional | text |  | Only used when `task` is one of `parse`, `query`. Required when `task` is one of `parse`, `query`. |
+| `urls` | `--urls` | text (multi-line) |  | One URL per line. Only used when `task` is `normalize`. Required when `task` is `normalize`. |
 | `remove_tracking` | `--remove-tracking` | boolean | `true` | Remove tracking parameters (utm\_\*, fbclid, gclid…). Only used when `task` is `normalize`. |
 | `sort_query` | `--sort-query` | boolean | `true` | Sort query parameters. Only used when `task` is `normalize`. |
 | `remove_fragment` | `--remove-fragment` | boolean | `false` | Remove #fragment. Only used when `task` is `normalize`. |
@@ -52,6 +54,8 @@ Also found by: url, uri, query string, punycode, idn, decode, parse, url normali
 | `remove` | `--remove` | text |  | Comma-separated keys; supports a trailing \* wildcard (utm\_\*). Only used when `task` is `query`. |
 | `clear` | `--clear` | boolean | `false` | Remove all existing parameters first. Only used when `task` is `query`. *Advanced.* |
 
+<a id="ip-address-info"></a>
+<a id="subnet-planner-vlsm"></a>
 ## IP & Subnet Calculator
 
 <div class="tool-meta"><span class="engine-native">native</span><span>live</span></div>
@@ -69,14 +73,15 @@ Also found by: cidr, subnet, netmask, calculator, ipv4, ipv6, supernet, aggregat
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `task` | `--task` | choice | `cidr` | One of: `cidr` (CIDR calculator), `address` (Address info), `plan` (Subnet plan (VLSM)). |
-| `cidr` | positional | text (multi-line) |  | One per line, e.g. 10.0.0.0/22, 2001:db8::/48 or 192.168.1.0 255.255.255.0. Only used when `task` is `cidr`. |
+| `cidr` | positional | text (multi-line) |  | One per line, e.g. 10.0.0.0/22, 2001:db8::/48 or 192.168.1.0 255.255.255.0. Only used when `task` is `cidr`. Required when `task` is `cidr`. |
 | `action` | `--action` | choice | `info` | One of: `info` (Subnet details), `contains` (Does it contain an address?), `split` (Split into subnets), `summarize` (Summarize / aggregate list). Only used when `task` is `cidr`. |
-| `address` | `--address` | text |  | Address or CIDR to test. Only used when `action` is `contains`. |
-| `new_prefix` | `--new-prefix` | integer 0–128 | `26` | New prefix length. Only used when `action` is `split`. |
-| `ip` | `--ip` | text |  | IPv4, IPv6 or an integer. Only used when `task` is `address`. |
-| `parent` | `--parent` | text |  | Parent block. Only used when `task` is `plan`. |
-| `requirements` | `--requirements` | text (multi-line) |  | One per line as 'name: hosts' (or JSON [{"name":..,"hosts":..}]). Only used when `task` is `plan`. |
+| `address` | `--address` | text |  | Address or CIDR to test. Only used when `task` is `cidr` and `action` is `contains`. |
+| `new_prefix` | `--new-prefix` | integer 0–128 | `26` | New prefix length. Only used when `task` is `cidr` and `action` is `split`. |
+| `ip` | `--ip` | text |  | IPv4, IPv6 or an integer. Only used when `task` is `address`. Required when `task` is `address`. |
+| `parent` | `--parent` | text |  | Parent block. Only used when `task` is `plan`. Required when `task` is `plan`. |
+| `requirements` | `--requirements` | text (multi-line) |  | One per line as 'name: hosts' (or JSON [{"name":..,"hosts":..}]). Only used when `task` is `plan`. Required when `task` is `plan`. |
 
+<a id="key-inspector"></a>
 ## Certificates & Keys
 
 <div class="tool-meta"><span class="engine-native">native</span><span>live</span></div>
@@ -180,6 +185,7 @@ Also found by: favicon, icon, apple-touch-icon, manifest, logo, website icon
 | `url` *(required)* | positional | text |  | Website URL. |
 | `download` | `--download` | boolean | `true` | Download icon files. |
 
+<a id="port-checker"></a>
 ## Reachability
 
 <div class="tool-meta"><span class="engine-network">network</span><span>network</span><span>progress</span></div>
@@ -197,14 +203,15 @@ Also found by: ping, reachability, tcp, latency, uptime, connect, port, http che
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `task` | `--task` | choice | `targets` | Check. One of: `targets`, `ports` (Ports on a host). |
-| `targets` | positional | text (multi-line) |  | One per line: host:port or http(s):// URL (max 20). Only used when `task` is `targets`. |
+| `targets` | positional | text (multi-line) |  | One per line: host:port or http(s):// URL (max 20). Only used when `task` is `targets`. Required when `task` is `targets`. |
 | `attempts` | `--attempts` | integer 1–10 | `3` | Attempts per target. Only used when `task` is `targets`. |
 | `timeout_ms` | `--timeout-ms` | integer 100–15000 | `3000` | Timeout per attempt (ms). Only used when `task` is `targets`. *Advanced.* |
-| `host` | `--host` | text |  | Only used when `task` is `ports`. |
+| `host` | `--host` | text |  | Only used when `task` is `ports`. Required when `task` is `ports`. |
 | `preset` | `--preset` | choice | `common` | One of: `common` (Common service ports (25)), `custom` (Custom list). Only used when `task` is `ports`. |
-| `ports` | `--ports` | text |  | e.g. 22,80,443,8000-8010 (max 50). Only used when `preset` is `custom`. |
+| `ports` | `--ports` | text |  | e.g. 22,80,443,8000-8010 (max 50). Only used when `task` is `ports` and `preset` is `custom`. |
 | `port_timeout_ms` | `--port-timeout-ms` | integer 100–5000 | `1500` | Windows retries refused connections for about 2 s, so shorter timeouts there report closed ports as filtered. Only used when `task` is `ports`. *Advanced.* |
 
+<a id="whois-lookup"></a>
 ## Registration Lookup
 
 <div class="tool-meta"><span class="engine-network">network</span><span>network</span></div>

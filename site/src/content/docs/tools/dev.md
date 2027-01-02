@@ -105,6 +105,9 @@ Also found by: qr, qr code reader, barcode, scan, read, decode, ean, upc, datama
 |---|---|---|---|---|
 | `input` *(required)* | positional | file |  | Image. Accepts image/\*, .png .jpg .jpeg .webp .gif .bmp +31 more. |
 
+<a id="yaml-formatter--validator"></a>
+<a id="toml-formatter--validator"></a>
+<a id="xml-formatter--validator"></a>
 ## Format & Validate
 
 <div class="tool-meta"><span class="engine-native">native</span><span>live</span></div>
@@ -124,7 +127,7 @@ Also found by: json, pretty print, beautify, minify, validate, lint, sort keys, 
 | `task` | `--task` | choice | `json` | Language. One of: `json`, `yaml`, `toml`, `xml`. |
 | `text` *(required)* | positional | text (multi-line) |  |  |
 | `mode` | `--mode` | choice | `format` | One of: `format`, `minify`, `validate` (Validate only). |
-| `indent` | `--indent` | choice | `2` | One of: `2` (2 spaces), `4` (4 spaces), `tab`. Only used when `mode` is `format`. |
+| `indent` | `--indent` | choice | `2` | One of: `2` (2 spaces), `4` (4 spaces), `tab`. Only used when `task` is one of `json`, `xml` and `mode` is `format`. |
 | `sort_keys` | `--sort-keys` | boolean | `false` | Only used when `task` is one of `json`, `yaml`. |
 | `ascii` | `--ascii` | boolean | `false` | Escape non-ASCII characters. Only used when `task` is `json`. *Advanced.* |
 
@@ -170,6 +173,8 @@ Also found by: json to yaml, yaml to json, toml, xml to json, json to csv, csv t
 | `to` | `--to` | choice | `yaml` | One of: `json`, `json_min` (JSON (minified)), `yaml`, `toml`, `xml`, `csv`, `tsv`, `ndjson` (NDJSON / JSON Lines), `query` (URL query string). |
 | `root` | `--root` | text | `root` | XML root element name. Only used when `to` is `xml`. *Advanced.* |
 
+<a id="hex-encode--decode"></a>
+<a id="text--binary"></a>
 ## Encode Bytes
 
 <div class="tool-meta"><span class="engine-native">native</span></div>
@@ -188,19 +193,19 @@ Also found by: base64, encode, decode, data uri, base64url, atob, btoa, hex enco
 |---|---|---|---|---|
 | `task` | `--task` | choice | `base64` | Encoding. One of: `base64`, `hex`, `binary` (Binary, octal or decimal), `hexdump` (Hex dump of a file). |
 | `mode` | `--mode` | choice | `encode` | One of: `encode`, `decode`, `dump` (Hex dump). Only used when `task` is one of `base64`, `hex`, `binary`. |
-| `text` | positional | text (multi-line) |  | Only used when `task` is one of `base64`, `hex`, `binary`. |
-| `file` | `--file` | file |  | Only used when `mode` is `encode`. |
-| `url_safe` | `--url-safe` | boolean | `false` | URL-safe alphabet (- and \_). Only used when `mode` is `encode`. |
-| `no_padding` | `--no-padding` | boolean | `false` | Omit = padding. Only used when `mode` is `encode`. |
-| `data_uri` | `--data-uri` | boolean | `false` | Output as data: URI. Only used when `mode` is `encode`. *Advanced.* |
-| `wrap` | `--wrap` | integer 0–1000 | `0` | Wrap lines at (0 = no wrapping, 76 = MIME). Only used when `mode` is `encode`. *Advanced.* |
-| `output` | `--output` | choice | `auto` | Decoded output. One of: `auto` (Text if possible, else file), `text`, `file`. Only used when `mode` is `decode`. |
-| `separator` | `--separator` | choice | `space` | One of: `none`, `space`, `colon`, `comma` (Comma + 0x), `escape` (\\x escapes). Only used when `mode` is `encode`. |
-| `uppercase` | `--uppercase` | boolean | `false` | Only used when `mode` is `encode`. |
-| `hex_output` | `--hex-output` | choice | `text` | Decoded output. One of: `text`, `file` (Binary file). Only used when `mode` is `decode`. |
+| `text` | positional | text (multi-line) |  | Only used when `task` is one of `base64`, `hex`, `binary`. Required when `task` is `binary`. |
+| `file` | `--file` | file |  | Only used when `task` is `base64` and `mode` is `encode`, or `task` is `hex` and `mode` is one of `encode`, `dump`. |
+| `url_safe` | `--url-safe` | boolean | `false` | URL-safe alphabet (- and \_). Only used when `task` is `base64` and `mode` is `encode`. |
+| `no_padding` | `--no-padding` | boolean | `false` | Omit = padding. Only used when `task` is `base64` and `mode` is `encode`. |
+| `data_uri` | `--data-uri` | boolean | `false` | Output as data: URI. Only used when `task` is `base64` and `mode` is `encode`. *Advanced.* |
+| `wrap` | `--wrap` | integer 0–1000 | `0` | Wrap lines at (0 = no wrapping, 76 = MIME). Only used when `task` is `base64` and `mode` is `encode`. *Advanced.* |
+| `output` | `--output` | choice | `auto` | Decoded output. One of: `auto` (Text if possible, else file), `text`, `file`. Only used when `task` is `base64` and `mode` is `decode`. |
+| `separator` | `--separator` | choice | `space` | One of: `none`, `space`, `colon`, `comma` (Comma + 0x), `escape` (\\x escapes). Only used when `task` is `hex` and `mode` is `encode`. |
+| `uppercase` | `--uppercase` | boolean | `false` | Only used when `task` is `hex` and `mode` is `encode`. |
+| `hex_output` | `--hex-output` | choice | `text` | Decoded output. One of: `text`, `file` (Binary file). Only used when `task` is `hex` and `mode` is `decode`. |
 | `format` | `--format` | choice | `bin` | One of: `bin` (Binary), `oct` (Octal), `dec` (Decimal), `hex`. Only used when `task` is `binary`. |
-| `binary_separator` | `--binary-separator` | text | ` ` | Separator. Only used when `mode` is `encode`. |
-| `input` | `--input` | file |  | File. Only used when `task` is `hexdump`. |
+| `binary_separator` | `--binary-separator` | text | ` ` | Separator. Only used when `task` is `binary` and `mode` is `encode`. |
+| `input` | `--input` | file |  | File. Only used when `task` is `hexdump`. Required when `task` is `hexdump`. |
 | `offset` | `--offset` | integer ≥ 0 | `0` | Offset (bytes). Only used when `task` is `hexdump`. |
 | `length` | `--length` | integer 1–1048576 | `1024` | Length (bytes). Only used when `task` is `hexdump`. |
 | `width` | `--width` | choice | `16` | One of: `16` (16 bytes per line), `8` (8 bytes per line), `32` (32 bytes per line). Only used when `task` is `hexdump`. *Advanced.* |
@@ -326,6 +331,8 @@ Also found by: jwt, json web token, decode jwt, bearer token, oauth, verify sign
 | `secret_base64` | `--secret-base64` | boolean | `false` | Secret is Base64-encoded. *Advanced.* |
 | `public_key` | `--public-key` | text (multi-line) |  | Public key (PEM) for RS/PS/ES/EdDSA. *Advanced.* |
 
+<a id="unix-timestamp-converter"></a>
+<a id="time-zone-converter"></a>
 ## Date & Time
 
 <div class="tool-meta"><span class="engine-native">native</span><span>live</span></div>
@@ -344,18 +351,18 @@ Also found by: date, time, strftime, format date, add days, date difference, day
 |---|---|---|---|---|
 | `task` | `--task` | choice | `datetime` | One of: `datetime` (Dates and durations), `timestamp` (Unix timestamp), `timezone` (Time zones). |
 | `operation` | `--operation` | choice | `format` | One of: `format` (Parse & format), `add` (Add / subtract duration), `diff` (Difference between dates). Only used when `task` is `datetime`. |
-| `date` | positional | text | `now` | Only used when `task` is one of `datetime`, `timezone`. |
-| `format` | `--format` | text | `%Y-%m-%d %H:%M:%S %Z` | Output format (strftime). Only used when `operation` is one of `format`, `add`. *Advanced.* |
-| `duration` | `--duration` | text |  | Only used when `operation` is `add`. |
-| `date2` | `--date2` | text | `now` | Second date. Only used when `operation` is `diff`. |
+| `date` | positional | text | `now` | Only used when `task` is `datetime`, or `task` is `timezone` and `mode` is `convert`. |
+| `format` | `--format` | text | `%Y-%m-%d %H:%M:%S %Z` | Output format (strftime). Only used when `task` is `datetime` and `operation` is one of `format`, `add`. *Advanced.* |
+| `duration` | `--duration` | text |  | Only used when `task` is `datetime` and `operation` is `add`. |
+| `date2` | `--date2` | text | `now` | Second date. Only used when `task` is `datetime` and `operation` is `diff`. |
 | `timezone` | `--timezone` | text | `UTC` | Only used when `task` is one of `datetime`, `timestamp`. |
 | `day_first` | `--day-first` | boolean | `false` | Ambiguous dates are day-first (03/04 = 3 April). Only used when `task` is `datetime`. *Advanced.* |
 | `value` | `--value` | text | `now` | Timestamp or date. Only used when `task` is `timestamp`. |
 | `unit` | `--unit` | choice | `auto` | One of: `auto` (Auto-detect), `s` (Seconds), `ms` (Milliseconds), `us` (Microseconds), `ns` (Nanoseconds). Only used when `task` is `timestamp`. |
 | `mode` | `--mode` | choice | `convert` | One of: `convert`, `list` (List time zones). Only used when `task` is `timezone`. |
-| `from` | `--from` | text | `UTC` | From zone. Only used when `mode` is `convert`. |
-| `to` | `--to` | text | `America/New_York, Europe/London, Asia/Tokyo` | To zones (comma-separated). Only used when `mode` is `convert`. |
-| `search` | `--search` | text |  | Filter. Only used when `mode` is `list`. |
+| `from` | `--from` | text | `UTC` | From zone. Only used when `task` is `timezone` and `mode` is `convert`. |
+| `to` | `--to` | text | `America/New_York, Europe/London, Asia/Tokyo` | To zones (comma-separated). Only used when `task` is `timezone` and `mode` is `convert`. |
+| `search` | `--search` | text |  | Filter. Only used when `task` is `timezone` and `mode` is `list`. |
 
 ## Cron Expression Explainer
 
@@ -401,6 +408,7 @@ Also found by: regex, regexp, regular expression, tester, match, capture groups,
 | `replacement` | `--replacement` | text |  | Replacement preview (optional). |
 | `max_matches` | `--max-matches` | integer 1–100000 | `1000` | *Advanced.* |
 
+<a id="jsonpath-query"></a>
 ## Query JSON
 
 <div class="tool-meta"><span class="engine-native">native</span><span>live</span></div>
@@ -418,14 +426,14 @@ Also found by: jq, jaq, json transform, filter, query json, map, select, jsonpat
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `task` | `--task` | choice | `jq` | Language. One of: `jq`, `jsonpath`. |
-| `filter` | positional | text | `.` | Only used when `task` is `jq`. |
+| `filter` | positional | text | `.` | Only used when `task` is `jq`. Required when `task` is `jq`. |
 | `text` | `--text` | text (multi-line) |  |  |
 | `file` | `--file` | file |  | Or upload a file. Accepts .json .yaml .yml .toml. |
 | `format` | `--format` | choice | `json` | Input format. One of: `json`, `yaml`, `toml`. *Advanced.* |
 | `compact` | `--compact` | boolean | `false` | Compact output (one result per line). Only used when `task` is `jq`. |
 | `raw` | `--raw` | boolean | `false` | Raw strings (-r). Only used when `task` is `jq`. |
 | `max_results` | `--max-results` | integer 1–1000000 | `10000` | Only used when `task` is `jq`. *Advanced.* |
-| `query` | `--query` | text | `$` | JSONPath. Only used when `task` is `jsonpath`. |
+| `query` | `--query` | text | `$` | JSONPath. Only used when `task` is `jsonpath`. Required when `task` is `jsonpath`. |
 
 ## JSON Diff
 
@@ -502,3 +510,19 @@ Also found by: user agent, ua, browser detection, bot, crawler, useragent parser
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `text` *(required)* | positional | text (multi-line) |  | User-Agent string(s). |
+
+## Moved tools
+
+These tools are now tasks of tools in other categories. Their old ids and commands still work.
+
+<a id="url-encode--decode"></a>
+
+- **URL Encode / Decode** (`dev.url_encode`) is the URL percent-encoding task of [Escape / Encode Text](/tools/text/#escape--encode-text).
+
+<a id="html-entities-encode--decode"></a>
+
+- **HTML Entities Encode / Decode** (`dev.html_entities`) is the HTML entities task of [Escape / Encode Text](/tools/text/#escape--encode-text).
+
+<a id="json-schema-validator"></a>
+
+- **JSON Schema Validator** (`dev.json_schema_validate`) is the JSON Schema task of [Validate Data](/tools/data/#validate-data).

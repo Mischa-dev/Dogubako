@@ -308,6 +308,166 @@ mod tests {
         );
     }
 
+    /// Whether a form shows `p` under `values`, as the web form decides it
+    /// (web/src/lib/schema.ts `isVisible`): its condition holds and every
+    /// field the condition reads is shown itself.
+    fn shown(
+        spec: &dogubako_core::spec::ToolSpec,
+        p: &dogubako_core::spec::ParamSpec,
+        values: &serde_json::Map<String, serde_json::Value>,
+    ) -> bool {
+        fn under(
+            spec: &dogubako_core::spec::ToolSpec,
+            c: &dogubako_core::spec::ShowIf,
+            values: &serde_json::Map<String, serde_json::Value>,
+            depth: usize,
+        ) -> bool {
+            let one = dogubako_core::spec::ShowIf::new(&c.param, c.values.clone());
+            let parent = spec.param_spec(&c.param).filter(|_| depth < 5);
+            let base = one.holds(&|n| values.get(n))
+                && parent.is_none_or(|q| {
+                    q.show_if
+                        .as_ref()
+                        .is_none_or(|pc| under(spec, pc, values, depth + 1))
+                })
+                && c.also.iter().all(|a| under(spec, a, values, depth));
+            base || c.or.iter().any(|o| under(spec, o, values, depth))
+        }
+        p.show_if.as_ref().is_none_or(|c| under(spec, c, values, 0))
+    }
+
+    /// For every retired tool and every combination of the choices its
+    /// fields depend on, the merged tool on that task shows the same fields,
+    /// required and single-file as they were, and nothing else.
+    #[test]
+    fn every_task_shows_the_fields_its_old_tool_showed() {
+        use dogubako_core::merged;
+        use dogubako_core::spec::{ParamKind, ToolSpec};
+        use serde_json::{Map, Value};
+        let tools = builtin_tools();
+        let members = member_tools();
+        let defaults = |spec: &ToolSpec| -> Map<String, Value> {
+            spec.params
+                .iter()
+                .filter_map(|p| p.default.clone().map(|d| (p.name.clone(), d)))
+                .collect()
+        };
+        let mut problems = Vec::new();
+        let mut settings = 0;
+        for g in merged::GROUPS {
+            let tool = tools.iter().find(|t| t.spec().id == g.id).unwrap();
+            let ms = tool.spec();
+            for m in g.modes {
+                let own = members
+                    .iter()
+                    .find(|t| t.spec().id == m.tool)
+                    .unwrap()
+                    .spec();
+                // The choices fields depend on, with every value they take.
+                let mut controls: Vec<(String, Vec<Value>)> = Vec::new();
+                for p in &own.params {
+                    let Some(c) = &p.show_if else { continue };
+                    if controls.iter().any(|(n, _)| *n == c.param) {
+                        continue;
+                    }
+                    let Some(q) = own.param_spec(&c.param) else {
+                        continue;
+                    };
+                    let mut vals: Vec<Value> = match &q.kind {
+                        ParamKind::Enum { options, .. } => options
+                            .iter()
+                            .map(|o| Value::from(o.value.clone()))
+                            .collect(),
+                        ParamKind::Boolean => vec![Value::Bool(false), Value::Bool(true)],
+                        _ => c.values.clone(),
+                    };
+                    vals.push(Value::Null);
+                    controls.push((c.param.clone(), vals));
+                }
+                let mut combos: Vec<Vec<Value>> = vec![vec![]];
+                for (_, vals) in &controls {
+                    combos = combos
+                        .into_iter()
+                        .flat_map(|c| {
+                            vals.iter().map(move |v| {
+                                let mut c = c.clone();
+                                c.push(v.clone());
+                                c
+                            })
+                        })
+                        .collect();
+                }
+                for combo in combos {
+                    settings += 1;
+                    let mut old = defaults(own);
+                    let mut new = defaults(ms);
+                    new.insert(merged::TASK.into(), Value::from(m.value));
+                    for ((name, _), v) in controls.iter().zip(&combo) {
+                        let to = merged::merged_name(m, name).to_string();
+                        if v.is_null() {
+                            old.remove(name);
+                            new.remove(&to);
+                        } else {
+                            old.insert(name.clone(), v.clone());
+                            new.insert(to, v.clone());
+                        }
+                    }
+                    let describe =
+                        |p: &dogubako_core::spec::ParamSpec, values: &Map<String, Value>| {
+                            let required = p.required
+                                || p.required_if
+                                    .as_ref()
+                                    .is_some_and(|c| c.holds(&|n| values.get(n)));
+                            let multiple = match p.kind {
+                                ParamKind::File { multiple, .. } => {
+                                    multiple
+                                        && !p
+                                            .single_if
+                                            .as_ref()
+                                            .is_some_and(|c| c.holds(&|n| values.get(n)))
+                                }
+                                _ => false,
+                            };
+                            (required, multiple)
+                        };
+                    let mut want: Vec<(String, (bool, bool))> = own
+                        .params
+                        .iter()
+                        .filter(|p| shown(own, p, &old))
+                        .map(|p| {
+                            (
+                                merged::merged_name(m, &p.name).to_string(),
+                                describe(p, &old),
+                            )
+                        })
+                        .collect();
+                    let mut got: Vec<(String, (bool, bool))> = ms
+                        .params
+                        .iter()
+                        .filter(|p| p.name != merged::TASK && shown(ms, p, &new))
+                        .map(|p| (p.name.clone(), describe(p, &new)))
+                        .collect();
+                    // Fields from several tasks may sit in another order.
+                    want.sort();
+                    got.sort();
+                    if want != got {
+                        problems.push(format!(
+                            "{} as {} {:?}:\n  old {:?}\n  now {:?}",
+                            m.tool, g.id, combo, want, got
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(settings > 99, "{settings}");
+        assert!(
+            problems.is_empty(),
+            "{} of {settings} settings differ:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+    }
+
     /// Every task of every merged tool: its spec is the member's own, its id
     /// starts with its category (permission listings rely on it, see
     /// `merged::task_views`), and each of the member's options reaches the
@@ -343,6 +503,12 @@ mod tests {
                         Value::from(format!("\u{0}{}", param.name)),
                     );
                 }
+                assert_eq!(
+                    merged::old_name(m.tool),
+                    Some(own.name.as_str()),
+                    "{}",
+                    m.tool
+                );
                 assert_eq!(aliases::apply(m.tool, &mut p), Some(g.id));
                 assert_eq!(tool.spec_for(&p).id, m.tool, "{}", m.tool);
                 for param in &own.params {
@@ -433,25 +599,30 @@ mod tests {
                         );
                     }
                 }
-                let Some(cond) = &p.show_if else { continue };
-                let target = spec
-                    .params
-                    .iter()
-                    .find(|q| q.name == cond.param)
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "{}.{}: show_if on unknown '{}'",
-                            spec.id, p.name, cond.param
-                        )
-                    });
-                if cond.values.iter().any(|v| v.is_boolean()) {
-                    assert!(
-                        matches!(target.kind, dogubako_core::spec::ParamKind::Boolean),
-                        "{}.{}: boolean show_if on non-boolean '{}'",
-                        spec.id,
-                        p.name,
-                        cond.param
-                    );
+                let conds = [&p.show_if, &p.required_if, &p.single_if];
+                let mut stack: Vec<&dogubako_core::spec::ShowIf> =
+                    conds.iter().filter_map(|c| c.as_ref()).collect();
+                while let Some(cond) = stack.pop() {
+                    stack.extend(cond.also.iter().chain(&cond.or));
+                    let target = spec
+                        .params
+                        .iter()
+                        .find(|q| q.name == cond.param)
+                        .unwrap_or_else(|| {
+                            panic!(
+                                "{}.{}: show_if on unknown '{}'",
+                                spec.id, p.name, cond.param
+                            )
+                        });
+                    if cond.values.iter().any(|v| v.is_boolean()) {
+                        assert!(
+                            matches!(target.kind, dogubako_core::spec::ParamKind::Boolean),
+                            "{}.{}: boolean show_if on non-boolean '{}'",
+                            spec.id,
+                            p.name,
+                            cond.param
+                        );
+                    }
                 }
             }
         }

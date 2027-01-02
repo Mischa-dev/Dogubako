@@ -147,3 +147,11 @@ Also found by: canvas, pad, padding, border, extend, letterbox, square, instagra
 | `anchor` | `--anchor` | choice | `center` | Where the original sits on the new canvas. One of: `center`, `top-left` (Top left), `top`, `top-right` (Top right), `left`, `right`, `bottom-left` (Bottom left), `bottom`, `bottom-right` (Bottom right). |
 | `background` | `--background` | color | `#ffffff` | Fill color (#00000000 = transparent). |
 | `format` | `--format` | choice | `same` | One of: `same` (Same as input), `png`, `jpg` (JPEG), `webp`. *Advanced.* |
+
+## Moved tools
+
+These tools are now tasks of tools in other categories. Their old ids and commands still work.
+
+<a id="overlay-images"></a>
+
+- **Overlay Images** (`design.compose`) is the Overlay an image task of [Overlay & Watermark](/tools/image/#overlay--watermark).

@@ -14,7 +14,7 @@
  * prompt and three functions: `tool_details`, `run_tool` and `find_tools`.
  */
 import type { AssistantTarget, Backend } from '../backend';
-import type { Artifact, JobView, ParamSpec, ToolInfo } from '../types';
+import type { Artifact, JobView, ParamSpec, ShowIf, ToolInfo } from '../types';
 import { search, type SearchDoc } from '../search';
 import { touchesFiles } from '../format';
 
@@ -198,7 +198,9 @@ export function describeTool(t: ToolInfo): Record<string, unknown> {
       case 'text': if (p.max_len) o.max_len = p.max_len; break;
       default: break;
     }
-    if (p.show_if) o.only_when = `${p.show_if.param} is ${p.show_if.values.map(String).join(' or ')}`;
+    if (p.show_if) o.only_when = when(p.show_if);
+    if (p.required_if) o.required_when = when(p.required_if);
+    if (p.single_if) o.one_file_when = when(p.single_if);
     return o;
   };
   return {
@@ -335,7 +337,7 @@ export async function runAgent(o: AgentOptions): Promise<AgentResult> {
       const id = String(args.tool_id ?? '');
       switch (call.function.name) {
         case 'find_tools': {
-          const hits = search(o.docs, String(args.query ?? ''), { limit: 8 });
+          const hits = search(o.docs.filter((d) => !d.item.task_of), String(args.query ?? ''), { limit: 8 });
           answer(hits.map((h) => ({ id: h.item.id, name: h.item.name, description: short(h.item.description, 160), available: h.item.availability.available })));
           break;
         }
@@ -479,4 +481,10 @@ export function changesFiles(st: Step, toolMap: Map<string, ToolInfo>): boolean 
 /** Output files of finished steps, newest last. */
 export function outputsOf(steps: Step[]): Artifact[] {
   return steps.flatMap((s) => (s.status === 'done' ? s.job?.result?.artifacts ?? [] : []));
+}
+
+/** A condition in words: "task is a, or task is b and format is wav". */
+function when(c: ShowIf): string {
+  const base = [`${c.param} is ${c.values.map(String).join(' or ')}`, ...(c.also ?? []).map(when)].join(' and ');
+  return [base, ...(c.or ?? []).map(when)].join(', or ');
 }

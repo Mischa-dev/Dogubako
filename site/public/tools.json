@@ -2295,7 +2295,13 @@
      "multiple": true,
      "required": true,
      "advanced": false,
-     "primary": true
+     "primary": true,
+     "single_if": {
+      "param": "task",
+      "values": [
+       "overlay"
+      ]
+     }
     },
     {
      "name": "kind",
@@ -2333,9 +2339,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "kind",
+      "param": "task",
       "values": [
-       "text"
+       "watermark"
+      ],
+      "also": [
+       {
+        "param": "kind",
+        "values": [
+         "text"
+        ]
+       }
       ]
      }
     },
@@ -2350,9 +2364,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "kind",
+      "param": "task",
       "values": [
-       "text"
+       "watermark"
+      ],
+      "also": [
+       {
+        "param": "kind",
+        "values": [
+         "text"
+        ]
+       }
       ]
      }
     },
@@ -2365,9 +2387,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "kind",
+      "param": "task",
       "values": [
-       "text"
+       "watermark"
+      ],
+      "also": [
+       {
+        "param": "kind",
+        "values": [
+         "text"
+        ]
+       }
       ]
      }
     },
@@ -2420,9 +2450,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "kind",
+      "param": "task",
       "values": [
-       "image"
+       "watermark"
+      ],
+      "also": [
+       {
+        "param": "kind",
+        "values": [
+         "image"
+        ]
+       }
       ]
      }
     },
@@ -2437,9 +2475,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "kind",
+      "param": "task",
       "values": [
-       "image"
+       "watermark"
+      ],
+      "also": [
+       {
+        "param": "kind",
+        "values": [
+         "image"
+        ]
+       }
       ]
      }
     },
@@ -2577,9 +2623,17 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "tile",
+      "param": "task",
       "values": [
-       true
+       "watermark"
+      ],
+      "also": [
+       {
+        "param": "tile",
+        "values": [
+         true
+        ]
+       }
       ]
      }
     },
@@ -2593,9 +2647,17 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "kind",
+      "param": "task",
       "values": [
-       "text"
+       "watermark"
+      ],
+      "also": [
+       {
+        "param": "kind",
+        "values": [
+         "text"
+        ]
+       }
       ]
      }
     },
@@ -2736,6 +2798,12 @@
       "values": [
        "overlay"
       ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "overlay"
+      ]
      }
     },
     {
@@ -2805,9 +2873,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "overlay_position",
+      "param": "task",
       "values": [
-       "custom"
+       "overlay"
+      ],
+      "also": [
+       {
+        "param": "overlay_position",
+        "values": [
+         "custom"
+        ]
+       }
       ]
      }
     },
@@ -2820,9 +2896,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "overlay_position",
+      "param": "task",
       "values": [
-       "custom"
+       "overlay"
+      ],
+      "also": [
+       {
+        "param": "overlay_position",
+        "values": [
+         "custom"
+        ]
+       }
       ]
      }
     },
@@ -3112,9 +3196,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "direction",
+      "param": "task",
       "values": [
-       "grid"
+       "combine"
+      ],
+      "also": [
+       {
+        "param": "direction",
+        "values": [
+         "grid"
+        ]
+       }
       ]
      }
     },
@@ -4482,7 +4574,13 @@
      "multiple": true,
      "required": true,
      "advanced": false,
-     "primary": true
+     "primary": true,
+     "single_if": {
+      "param": "task",
+      "values": [
+       "view"
+      ]
+     }
     },
     {
      "name": "engine",
@@ -6671,7 +6769,13 @@
      "multiple": true,
      "required": true,
      "advanced": false,
-     "primary": true
+     "primary": true,
+     "single_if": {
+      "param": "task",
+      "values": [
+       "cut"
+      ]
+     }
     },
     {
      "name": "start",
@@ -6681,7 +6785,29 @@
      "placeholder": "00:00:10 or 10",
      "required": false,
      "advanced": false,
-     "primary": false
+     "primary": false,
+     "show_if": {
+      "param": "task",
+      "values": [
+       "trim"
+      ],
+      "or": [
+       {
+        "param": "task",
+        "values": [
+         "cut"
+        ],
+        "also": [
+         {
+          "param": "operation",
+          "values": [
+           "remove"
+          ]
+         }
+        ]
+       }
+      ]
+     }
     },
     {
      "name": "end",
@@ -6691,7 +6817,29 @@
      "placeholder": "00:01:00",
      "required": false,
      "advanced": false,
-     "primary": false
+     "primary": false,
+     "show_if": {
+      "param": "task",
+      "values": [
+       "trim"
+      ],
+      "or": [
+       {
+        "param": "task",
+        "values": [
+         "cut"
+        ],
+        "also": [
+         {
+          "param": "operation",
+          "values": [
+           "remove"
+          ]
+         }
+        ]
+       }
+      ]
+     }
     },
     {
      "name": "duration",
@@ -6796,9 +6944,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "operation",
+      "param": "task",
       "values": [
-       "split"
+       "cut"
+      ],
+      "also": [
+       {
+        "param": "operation",
+        "values": [
+         "split"
+        ]
+       }
       ]
      }
     },
@@ -6813,9 +6969,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "operation",
+      "param": "task",
       "values": [
-       "every"
+       "cut"
+      ],
+      "also": [
+       {
+        "param": "operation",
+        "values": [
+         "every"
+        ]
+       }
       ]
      }
     }
@@ -7666,6 +7830,12 @@
       "values": [
        "replace"
       ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "replace"
+      ]
      }
     },
     {
@@ -7725,9 +7895,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mix_original",
+      "param": "task",
       "values": [
-       true
+       "replace"
+      ],
+      "also": [
+       {
+        "param": "mix_original",
+        "values": [
+         true
+        ]
+       }
       ]
      }
     },
@@ -7910,9 +8088,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "interval"
+       "frames"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "interval"
+        ]
+       }
       ]
      }
     },
@@ -7927,9 +8113,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "fps"
+       "frames"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "fps"
+        ]
+       }
       ]
      }
     },
@@ -7943,9 +8137,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "timestamps"
+       "frames"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "timestamps"
+        ]
+       }
       ]
      }
     },
@@ -7961,9 +8163,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "scene"
+       "frames"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "scene"
+        ]
+       }
       ]
      }
     },
@@ -8369,9 +8579,17 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "format",
+      "param": "task",
       "values": [
-       "gif"
+       "to_gif"
+      ],
+      "also": [
+       {
+        "param": "format",
+        "values": [
+         "gif"
+        ]
+       }
       ]
      }
     },
@@ -8386,9 +8604,17 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "format",
+      "param": "task",
       "values": [
-       "gif"
+       "to_gif"
+      ],
+      "also": [
+       {
+        "param": "format",
+        "values": [
+         "gif"
+        ]
+       }
       ]
      }
     },
@@ -8412,9 +8638,17 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "format",
+      "param": "task",
       "values": [
-       "gif"
+       "to_gif"
+      ],
+      "also": [
+       {
+        "param": "format",
+        "values": [
+         "gif"
+        ]
+       }
       ]
      }
     },
@@ -9586,7 +9820,13 @@
      "multiple": true,
      "required": true,
      "advanced": false,
-     "primary": true
+     "primary": true,
+     "single_if": {
+      "param": "task",
+      "values": [
+       "add"
+      ]
+     }
     },
     {
      "name": "subtitles",
@@ -9606,6 +9846,18 @@
       "param": "task",
       "values": [
        "add",
+       "burn"
+      ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "add"
+      ]
+     },
+     "single_if": {
+      "param": "task",
+      "values": [
        "burn"
       ]
      }
@@ -10134,14 +10386,22 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "format",
+      "param": "task",
       "values": [
-       "mp3",
-       "m4a",
-       "ogg",
-       "opus",
-       "wma",
-       "ac3"
+       "convert"
+      ],
+      "also": [
+       {
+        "param": "format",
+        "values": [
+         "mp3",
+         "m4a",
+         "ogg",
+         "opus",
+         "wma",
+         "ac3"
+        ]
+       }
       ]
      },
      "max_if": [
@@ -10168,10 +10428,18 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "format",
+      "param": "task",
       "values": [
-       "mp3",
-       "ogg"
+       "convert"
+      ],
+      "also": [
+       {
+        "param": "format",
+        "values": [
+         "mp3",
+         "ogg"
+        ]
+       }
       ]
      }
     },
@@ -10431,11 +10699,27 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "format",
+      "param": "task",
       "values": [
-       "wav",
-       "flac",
-       "aiff"
+       "sample_rate"
+      ],
+      "or": [
+       {
+        "param": "task",
+        "values": [
+         "convert"
+        ],
+        "also": [
+         {
+          "param": "format",
+          "values": [
+           "wav",
+           "flac",
+           "aiff"
+          ]
+         }
+        ]
+       }
       ]
      }
     },
@@ -10702,7 +10986,13 @@
      "multiple": true,
      "required": true,
      "advanced": false,
-     "primary": true
+     "primary": true,
+     "single_if": {
+      "param": "task",
+      "values": [
+       "split"
+      ]
+     }
     },
     {
      "name": "start",
@@ -10827,9 +11117,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "duration"
+       "split"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "duration"
+        ]
+       }
       ]
      }
     },
@@ -10843,9 +11141,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "timestamps"
+       "split"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "timestamps"
+        ]
+       }
       ]
      }
     },
@@ -10860,9 +11166,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "silence"
+       "split"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "silence"
+        ]
+       }
       ]
      }
     },
@@ -10877,9 +11191,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "silence"
+       "split"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "silence"
+        ]
+       }
       ]
      }
     },
@@ -10894,9 +11216,17 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "silence"
+       "split"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "silence"
+        ]
+       }
       ]
      }
     },
@@ -11283,9 +11613,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "loudness"
+       "normalize"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "loudness"
+        ]
+       }
       ]
      }
     },
@@ -11300,9 +11638,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "preset",
+      "param": "task",
       "values": [
-       "custom"
+       "normalize"
+      ],
+      "also": [
+       {
+        "param": "preset",
+        "values": [
+         "custom"
+        ]
+       }
       ]
      }
     },
@@ -11318,9 +11664,17 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "loudness"
+       "normalize"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "loudness"
+        ]
+       }
       ]
      }
     },
@@ -11336,9 +11690,17 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "loudness"
+       "normalize"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "loudness"
+        ]
+       }
       ]
      }
     },
@@ -11353,9 +11715,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "peak"
+       "normalize"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "peak"
+        ]
+       }
       ]
      }
     },
@@ -11638,7 +12008,13 @@
      "multiple": true,
      "required": true,
      "advanced": false,
-     "primary": true
+     "primary": true,
+     "single_if": {
+      "param": "task",
+      "values": [
+       "detect"
+      ]
+     }
     },
     {
      "name": "mode",
@@ -11688,9 +12064,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "all"
+       "remove"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "all"
+        ]
+       }
       ]
      }
     },
@@ -11705,9 +12089,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "all"
+       "remove"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "all"
+        ]
+       }
       ]
      }
     },
@@ -13305,7 +13697,13 @@
      "multiple": true,
      "required": true,
      "advanced": false,
-     "primary": true
+     "primary": true,
+     "single_if": {
+      "param": "task",
+      "values": [
+       "language"
+      ]
+     }
     },
     {
      "name": "formats",
@@ -13620,9 +14018,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "embed",
+      "param": "task",
       "values": [
-       "burn"
+       "subtitles"
+      ],
+      "also": [
+       {
+        "param": "embed",
+        "values": [
+         "burn"
+        ]
+       }
       ]
      }
     },
@@ -13635,9 +14041,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "embed",
+      "param": "task",
       "values": [
-       "burn"
+       "subtitles"
+      ],
+      "also": [
+       {
+        "param": "embed",
+        "values": [
+         "burn"
+        ]
+       }
       ]
      }
     },
@@ -13650,9 +14064,17 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "embed",
+      "param": "task",
       "values": [
-       "burn"
+       "subtitles"
+      ],
+      "also": [
+       {
+        "param": "embed",
+        "values": [
+         "burn"
+        ]
+       }
       ]
      }
     },
@@ -13680,9 +14102,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "embed",
+      "param": "task",
       "values": [
-       "burn"
+       "subtitles"
+      ],
+      "also": [
+       {
+        "param": "embed",
+        "values": [
+         "burn"
+        ]
+       }
       ]
      }
     },
@@ -13697,9 +14127,17 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "embed",
+      "param": "task",
       "values": [
-       "burn"
+       "subtitles"
+      ],
+      "also": [
+       {
+        "param": "embed",
+        "values": [
+         "burn"
+        ]
+       }
       ]
      }
     },
@@ -14205,9 +14643,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "files"
+       "extract"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "files"
+        ]
+       }
       ]
      }
     },
@@ -14824,6 +15270,13 @@
        "keep",
        "delete"
       ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "keep",
+       "delete"
+      ]
      }
     }
    ],
@@ -15167,6 +15620,12 @@
       "values": [
        "add"
       ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "add"
+      ]
      }
     },
     {
@@ -15223,6 +15682,12 @@
      "advanced": false,
      "primary": false,
      "show_if": {
+      "param": "task",
+      "values": [
+       "remove"
+      ]
+     },
+     "required_if": {
       "param": "task",
       "values": [
        "remove"
@@ -16118,9 +16583,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "kind",
+      "param": "task",
       "values": [
-       "text"
+       "watermark"
+      ],
+      "also": [
+       {
+        "param": "kind",
+        "values": [
+         "text"
+        ]
+       }
       ]
      }
     },
@@ -16136,9 +16609,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "kind",
+      "param": "task",
       "values": [
-       "image"
+       "watermark"
+      ],
+      "also": [
+       {
+        "param": "kind",
+        "values": [
+         "image"
+        ]
+       }
       ]
      }
     },
@@ -16153,9 +16634,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "kind",
+      "param": "task",
       "values": [
-       "text"
+       "watermark"
+      ],
+      "also": [
+       {
+        "param": "kind",
+        "values": [
+         "text"
+        ]
+       }
       ]
      }
     },
@@ -16168,9 +16657,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "kind",
+      "param": "task",
       "values": [
-       "text"
+       "watermark"
+      ],
+      "also": [
+       {
+        "param": "kind",
+        "values": [
+         "text"
+        ]
+       }
       ]
      }
     },
@@ -16185,9 +16682,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "kind",
+      "param": "task",
       "values": [
-       "image"
+       "watermark"
+      ],
+      "also": [
+       {
+        "param": "kind",
+        "values": [
+         "image"
+        ]
+       }
       ]
      }
     },
@@ -17407,6 +17912,12 @@
       "values": [
        "detect"
       ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "detect"
+      ]
      }
     },
     {
@@ -17419,6 +17930,12 @@
      "advanced": false,
      "primary": false,
      "show_if": {
+      "param": "task",
+      "values": [
+       "lookup"
+      ]
+     },
+     "required_if": {
       "param": "task",
       "values": [
        "lookup"
@@ -17440,6 +17957,12 @@
    "reports_progress": false,
    "execution": "native",
    "version": "1.0.0",
+   "live_if": {
+    "param": "task",
+    "values": [
+     "lookup"
+    ]
+   },
    "destructive": false,
    "source": "builtin"
   },
@@ -20154,9 +20677,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "direction",
+      "param": "task",
       "values": [
-       "encode"
+       "url"
+      ],
+      "also": [
+       {
+        "param": "direction",
+        "values": [
+         "encode"
+        ]
+       }
       ]
      }
     },
@@ -20184,9 +20715,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "direction",
+      "param": "task",
       "values": [
-       "encode"
+       "html_entities"
+      ],
+      "also": [
+       {
+        "param": "direction",
+        "values": [
+         "encode"
+        ]
+       }
       ]
      }
     }
@@ -22467,9 +23006,18 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "format"
+       "json",
+       "xml"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "format"
+        ]
+       }
       ]
      }
     },
@@ -22902,6 +23450,12 @@
        "hex",
        "binary"
       ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "binary"
+      ]
      }
     },
     {
@@ -22914,9 +23468,34 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "encode"
+       "base64"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "encode"
+        ]
+       }
+      ],
+      "or": [
+       {
+        "param": "task",
+        "values": [
+         "hex"
+        ],
+        "also": [
+         {
+          "param": "mode",
+          "values": [
+           "encode",
+           "dump"
+          ]
+         }
+        ]
+       }
       ]
      }
     },
@@ -22929,9 +23508,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "encode"
+       "base64"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "encode"
+        ]
+       }
       ]
      }
     },
@@ -22944,9 +23531,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "encode"
+       "base64"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "encode"
+        ]
+       }
       ]
      }
     },
@@ -22959,9 +23554,17 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "encode"
+       "base64"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "encode"
+        ]
+       }
       ]
      }
     },
@@ -22976,9 +23579,17 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "encode"
+       "base64"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "encode"
+        ]
+       }
       ]
      }
     },
@@ -23006,9 +23617,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "decode"
+       "base64"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "decode"
+        ]
+       }
       ]
      }
     },
@@ -23044,9 +23663,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "encode"
+       "hex"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "encode"
+        ]
+       }
       ]
      }
     },
@@ -23059,9 +23686,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "encode"
+       "hex"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "encode"
+        ]
+       }
       ]
      }
     },
@@ -23085,9 +23720,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "decode"
+       "hex"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "decode"
+        ]
+       }
       ]
      }
     },
@@ -23135,9 +23778,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "encode"
+       "binary"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "encode"
+        ]
+       }
       ]
      }
     },
@@ -23151,6 +23802,12 @@
      "advanced": false,
      "primary": false,
      "show_if": {
+      "param": "task",
+      "values": [
+       "hexdump"
+      ]
+     },
+     "required_if": {
       "param": "task",
       "values": [
        "hexdump"
@@ -23236,6 +23893,14 @@
    "reports_progress": false,
    "execution": "native",
    "version": "1.0.0",
+   "live_if": {
+    "param": "task",
+    "values": [
+     "base64",
+     "hex",
+     "binary"
+    ]
+   },
    "destructive": false,
    "source": "builtin"
   },
@@ -24149,8 +24814,23 @@
      "show_if": {
       "param": "task",
       "values": [
-       "datetime",
-       "timezone"
+       "datetime"
+      ],
+      "or": [
+       {
+        "param": "task",
+        "values": [
+         "timezone"
+        ],
+        "also": [
+         {
+          "param": "mode",
+          "values": [
+           "convert"
+          ]
+         }
+        ]
+       }
       ]
      }
     },
@@ -24164,10 +24844,18 @@
      "advanced": true,
      "primary": false,
      "show_if": {
-      "param": "operation",
+      "param": "task",
       "values": [
-       "format",
-       "add"
+       "datetime"
+      ],
+      "also": [
+       {
+        "param": "operation",
+        "values": [
+         "format",
+         "add"
+        ]
+       }
       ]
      }
     },
@@ -24181,9 +24869,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "operation",
+      "param": "task",
       "values": [
-       "add"
+       "datetime"
+      ],
+      "also": [
+       {
+        "param": "operation",
+        "values": [
+         "add"
+        ]
+       }
       ]
      }
     },
@@ -24197,9 +24893,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "operation",
+      "param": "task",
       "values": [
-       "diff"
+       "datetime"
+      ],
+      "also": [
+       {
+        "param": "operation",
+        "values": [
+         "diff"
+        ]
+       }
       ]
      }
     },
@@ -24328,9 +25032,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "convert"
+       "timezone"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "convert"
+        ]
+       }
       ]
      }
     },
@@ -24344,9 +25056,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "convert"
+       "timezone"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "convert"
+        ]
+       }
       ]
      }
     },
@@ -24359,9 +25079,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "mode",
+      "param": "task",
       "values": [
-       "list"
+       "timezone"
+      ],
+      "also": [
+       {
+        "param": "mode",
+        "values": [
+         "list"
+        ]
+       }
       ]
      }
     }
@@ -24644,6 +25372,12 @@
       "values": [
        "jq"
       ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "jq"
+      ]
      }
     },
     {
@@ -24754,6 +25488,12 @@
      "advanced": false,
      "primary": false,
      "show_if": {
+      "param": "task",
+      "values": [
+       "jsonpath"
+      ]
+     },
+     "required_if": {
       "param": "task",
       "values": [
        "jsonpath"
@@ -26114,6 +26854,12 @@
       "values": [
        "json_schema"
       ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "json_schema"
+      ]
      }
     },
     {
@@ -26161,6 +26907,12 @@
    "reports_progress": false,
    "execution": "native",
    "version": "1.0.0",
+   "live_if": {
+    "param": "task",
+    "values": [
+     "json_schema"
+    ]
+   },
    "destructive": false,
    "source": "builtin"
   },
@@ -26947,9 +27699,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "to",
+      "param": "task",
       "values": [
-       "sql"
+       "convert"
+      ],
+      "also": [
+       {
+        "param": "to",
+        "values": [
+         "sql"
+        ]
+       }
       ]
      }
     },
@@ -27161,6 +27921,14 @@
    "reports_progress": false,
    "execution": "native",
    "version": "1.0.0",
+   "live_if": {
+    "param": "task",
+    "values": [
+     "csv_to_json",
+     "json_to_csv",
+     "delimiter"
+    ]
+   },
    "destructive": false,
    "source": "builtin"
   },
@@ -27234,6 +28002,13 @@
        "parse",
        "query"
       ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "parse",
+       "query"
+      ]
      }
     },
     {
@@ -27246,6 +28021,12 @@
      "advanced": false,
      "primary": false,
      "show_if": {
+      "param": "task",
+      "values": [
+       "normalize"
+      ]
+     },
+     "required_if": {
       "param": "task",
       "values": [
        "normalize"
@@ -27481,6 +28262,12 @@
       "values": [
        "cidr"
       ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "cidr"
+      ]
      }
     },
     {
@@ -27526,9 +28313,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "action",
+      "param": "task",
       "values": [
-       "contains"
+       "cidr"
+      ],
+      "also": [
+       {
+        "param": "action",
+        "values": [
+         "contains"
+        ]
+       }
       ]
      }
     },
@@ -27543,9 +28338,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "action",
+      "param": "task",
       "values": [
-       "split"
+       "cidr"
+      ],
+      "also": [
+       {
+        "param": "action",
+        "values": [
+         "split"
+        ]
+       }
       ]
      }
     },
@@ -27560,6 +28363,12 @@
      "advanced": false,
      "primary": false,
      "show_if": {
+      "param": "task",
+      "values": [
+       "address"
+      ]
+     },
+     "required_if": {
       "param": "task",
       "values": [
        "address"
@@ -27580,6 +28389,12 @@
       "values": [
        "plan"
       ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "plan"
+      ]
      }
     },
     {
@@ -27593,6 +28408,12 @@
      "advanced": false,
      "primary": false,
      "show_if": {
+      "param": "task",
+      "values": [
+       "plan"
+      ]
+     },
+     "required_if": {
       "param": "task",
       "values": [
        "plan"
@@ -28214,6 +29035,12 @@
       "values": [
        "targets"
       ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "targets"
+      ]
      }
     },
     {
@@ -28264,6 +29091,12 @@
       "values": [
        "ports"
       ]
+     },
+     "required_if": {
+      "param": "task",
+      "values": [
+       "ports"
+      ]
      }
     },
     {
@@ -28302,9 +29135,17 @@
      "advanced": false,
      "primary": false,
      "show_if": {
-      "param": "preset",
+      "param": "task",
       "values": [
-       "custom"
+       "ports"
+      ],
+      "also": [
+       {
+        "param": "preset",
+        "values": [
+         "custom"
+        ]
+       }
       ]
      }
     },

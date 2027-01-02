@@ -171,6 +171,7 @@ Also found by: gif, frames, extract, animation, split gif, apng, webp
 | `every` | `--every` | integer 1–1000 | `1` | Keep every Nth frame. |
 | `max_frames` | `--max-frames` | integer 1–2000 | `300` | Stop after this many extracted frames. |
 
+<a id="generate-icons"></a>
 ## Icons & Favicons
 
 <div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
@@ -299,32 +300,33 @@ Also found by: watermark, logo, copyright, stamp, overlay, brand, protect, overl
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `task` | `--task` | choice | `watermark` | One of: `watermark`, `overlay` (Overlay an image). |
-| `input` *(required)* | positional | files |  | Accepts image/\*, .png .jpg .jpeg .webp .gif .bmp +31 more. |
+| `input` *(required)* | positional | files |  | Accepts image/\*, .png .jpg .jpeg .webp .gif .bmp +31 more. One file when `task` is `overlay`. |
 | `kind` | `--kind` | choice | `text` | One of: `text`, `image` (Image / logo). Only used when `task` is `watermark`. |
-| `text` | `--text` | text | `© Dogubako` | Only used when `kind` is `text`. |
-| `font_size` | `--font-size` | number 0.5–50 | `5` | Text size (% of image width). Only used when `kind` is `text`. |
-| `color` | `--color` | color | `#ffffff` | Only used when `kind` is `text`. |
-| `watermark` | `--watermark` | file |  | Watermark image. Accepts image/\*, .png .jpg .jpeg .webp .gif .bmp +31 more. Only used when `kind` is `image`. |
-| `scale` | `--scale` | number 1–100 | `20` | Logo width (% of image width). Only used when `kind` is `image`. |
+| `text` | `--text` | text | `© Dogubako` | Only used when `task` is `watermark` and `kind` is `text`. |
+| `font_size` | `--font-size` | number 0.5–50 | `5` | Text size (% of image width). Only used when `task` is `watermark` and `kind` is `text`. |
+| `color` | `--color` | color | `#ffffff` | Only used when `task` is `watermark` and `kind` is `text`. |
+| `watermark` | `--watermark` | file |  | Watermark image. Accepts image/\*, .png .jpg .jpeg .webp .gif .bmp +31 more. Only used when `task` is `watermark` and `kind` is `image`. |
+| `scale` | `--scale` | number 1–100 | `20` | Logo width (% of image width). Only used when `task` is `watermark` and `kind` is `image`. |
 | `opacity` | `--opacity` | number 0–1 | `0.5` | Only used when `task` is `watermark`. |
 | `position` | `--position` | choice | `bottom-right` | One of: `center`, `top-left` (Top left), `top`, `top-right` (Top right), `left`, `right`, `bottom-left` (Bottom left), `bottom`, `bottom-right` (Bottom right). Only used when `task` is `watermark`. |
 | `margin` | `--margin` | number 0–25 | `2` | Margin (% of width). Only used when `task` is `watermark`. |
 | `tile` | `--tile` | boolean | `false` | Repeat the watermark across the whole image. Only used when `task` is `watermark`. |
 | `rotation` | `--rotation` | number -180–180 | `0` | Rotation (°). Only used when `task` is `watermark`. |
-| `spacing` | `--spacing` | number 0–5 | `0.6` | Gap between tiles relative to the watermark size. Only used when `tile` is `true`. *Advanced.* |
-| `shadow` | `--shadow` | boolean | `true` | Add a subtle dark shadow behind text for legibility. Only used when `kind` is `text`. *Advanced.* |
+| `spacing` | `--spacing` | number 0–5 | `0.6` | Gap between tiles relative to the watermark size. Only used when `task` is `watermark` and `tile` is `true`. *Advanced.* |
+| `shadow` | `--shadow` | boolean | `true` | Add a subtle dark shadow behind text for legibility. Only used when `task` is `watermark` and `kind` is `text`. *Advanced.* |
 | `format` | `--format` | choice | `same` | Output format. One of: `same` (Same as input), `png`, `jpg` (JPEG), `webp`, `avif`, `gif`, `bmp`, `tiff`, `ico` (ICO (max 256px)), `tga`, `qoi`, `ppm` (PPM/PNM). Only used when `task` is `watermark`. *Advanced.* |
 | `quality` | `--quality` | integer 1–100 | `92` | Quality for lossy formats (JPEG, WebP, AVIF), 1–100. Only used when `task` is `watermark`. *Advanced.* |
-| `overlay` | `--overlay` | file |  | Overlay image. Accepts image/\*, .png .jpg .jpeg .webp .gif .bmp +31 more. Only used when `task` is `overlay`. |
+| `overlay` | `--overlay` | file |  | Overlay image. Accepts image/\*, .png .jpg .jpeg .webp .gif .bmp +31 more. Only used when `task` is `overlay`. Required when `task` is `overlay`. |
 | `overlay_position` | `--overlay-position` | choice | `center` | Position. One of: `center`, `top-left` (Top left), `top`, `top-right` (Top right), `left`, `right`, `bottom-left` (Bottom left), `bottom`, `bottom-right` (Bottom right), `custom` (Custom x/y). Only used when `task` is `overlay`. |
-| `x` | `--x` | integer | `0` | Only used when `overlay_position` is `custom`. |
-| `y` | `--y` | integer | `0` | Only used when `overlay_position` is `custom`. |
+| `x` | `--x` | integer | `0` | Only used when `task` is `overlay` and `overlay_position` is `custom`. |
+| `y` | `--y` | integer | `0` | Only used when `task` is `overlay` and `overlay_position` is `custom`. |
 | `overlay_scale` | `--overlay-scale` | number 0–400 | `0` | Overlay width (% of base, 0 = original). Only used when `task` is `overlay`. |
 | `overlay_opacity` | `--overlay-opacity` | number 0–1 | `1` | Opacity. Only used when `task` is `overlay`. |
 | `blend` | `--blend` | choice | `normal` | One of: `normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `difference`, `add`. Only used when `task` is `overlay`. |
 | `overlay_margin` | `--overlay-margin` | integer 0–10000 | `0` | Margin. Only used when `task` is `overlay`. *Advanced.* |
 | `overlay_format` | `--overlay-format` | choice | `png` | Format. One of: `png`, `jpg` (JPEG), `webp`. Only used when `task` is `overlay`. |
 
+<a id="contact-sheet"></a>
 ## Combine Images
 
 <div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
@@ -344,7 +346,7 @@ Also found by: combine, merge, stitch, collage, join, side by side, grid, montag
 | `task` | `--task` | choice | `combine` | Layout. One of: `combine` (Row, column or grid), `contact_sheet` (Contact sheet). |
 | `input` *(required)* | positional | files |  | Accepts image/\*, .png .jpg .jpeg .webp .gif .bmp +31 more. |
 | `direction` | `--direction` | choice | `horizontal` | One of: `horizontal`, `vertical`, `grid`. Only used when `task` is `combine`. |
-| `columns` | `--columns` | integer 1–100 | `2` | Only used when `direction` is `grid`. |
+| `columns` | `--columns` | integer 1–100 | `2` | Only used when `task` is `combine` and `direction` is `grid`. |
 | `match_size` | `--match-size` | boolean | `true` | Scale images to the same height (horizontal), width (vertical) or cell (grid). Only used when `task` is `combine`. |
 | `spacing` | `--spacing` | integer 0–1000 | `0` | Gap between images in pixels. Only used when `task` is `combine`. |
 | `align` | `--align` | choice | `center` | One of: `center`, `start` (Start (top/left)), `end` (End (bottom/right)). Only used when `task` is `combine`. *Advanced.* |
@@ -474,6 +476,7 @@ Also found by: denoise, noise reduction, grain, median, bilateral, smooth, clean
 | `format` | `--format` | choice | `same` | Output format. One of: `same` (Same as input), `png`, `jpg` (JPEG), `webp`, `avif`, `gif`, `bmp`, `tiff`, `ico` (ICO (max 256px)), `tga`, `qoi`, `ppm` (PPM/PNM). *Advanced.* |
 | `quality` | `--quality` | integer 1–100 | `92` | Quality for lossy formats (JPEG, WebP, AVIF), 1–100. *Advanced.* |
 
+<a id="remove-image-metadata"></a>
 ## Image Metadata
 
 <div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
@@ -491,7 +494,7 @@ Also found by: exif, metadata, xmp, iptc, gps, camera, location, exiftool, inspe
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `task` | `--task` | choice | `view` | One of: `view`, `remove`. |
-| `input` *(required)* | positional | files |  | Accepts image/\*, .png .jpg .jpeg .webp .gif .bmp +31 more. |
+| `input` *(required)* | positional | files |  | Accepts image/\*, .png .jpg .jpeg .webp .gif .bmp +31 more. One file when `task` is `view`. |
 | `engine` | `--engine` | choice | `auto` | One of: `auto` (Auto (ExifTool if installed)), `native` (Built-in EXIF reader), `exiftool` (ExifTool (all metadata)). Only used when `task` is `view`. |
 | `keep_orientation` | `--keep-orientation` | boolean | `true` | Keep the EXIF orientation so photos stay upright. Only used when `task` is `remove`. |
 | `keep_icc` | `--keep-icc` | boolean | `true` | Keep the embedded ICC color profile. Only used when `task` is `remove`. |

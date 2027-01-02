@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { asServer, type Backend } from './backend';
 import type { Category, Me, Status, ToolInfo } from './types';
 import { makeDoc, type SearchDoc } from './search';
+import { taskEntries } from './toolAliases';
 import { clearAssistantKeys } from './assistant/settings';
 import { CATEGORY_DESCRIPTIONS, CATEGORY_LABELS, CATEGORY_ORDER } from './icons';
 
@@ -96,16 +97,20 @@ export function AppProvider(props: {
     const categories = deriveCategories(visibleTools, apiCats);
     const labels = new Map(categories.map((c) => [c.id as string, c.label]));
     const categoryLabel = (id: string) => labels.get(id) ?? CATEGORY_LABELS[id] ?? id;
+    // The merged tools' tasks under their old names: pins, recents and search
+    // show them and open the tool on that task.
+    const tasks = taskEntries(tools);
     return {
       backend,
       status,
       me,
       tools,
       visibleTools,
-      toolMap: new Map(tools.map((t) => [t.id, t])),
+      toolMap: new Map([...tasks, ...tools].map((t) => [t.id, t])),
       categories,
       categoryLabel,
-      docs: visibleTools.map((t) => ({ doc: makeDoc(t, categoryLabel(t.category)), item: t })),
+      docs: [...visibleTools, ...tasks.filter((t) => t.permitted !== false)]
+        .map((t) => ({ doc: makeDoc({ ...t, keywords: t.task_of ? [] : t.keywords }, categoryLabel(t.category)), item: t })),
       isServer: backend.mode === 'server',
       isAdmin: !!me?.user.is_admin,
       reloadTools,

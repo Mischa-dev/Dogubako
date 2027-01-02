@@ -76,6 +76,8 @@ Also found by: separate, burst, pages, divide, pdf
 | `every` | `--every` | integer 1–100000 | `1` | Pages per file. Only used when `mode` is `every`. |
 | `ranges` | `--ranges` | text (multi-line) |  | One output file per group; separate groups with ';' or new lines, e.g. '1-3; 4-6; 7-z'. Only used when `mode` is `ranges`. |
 
+<a id="extract-pages"></a>
+<a id="delete-pages"></a>
 ## Organize Pages
 
 <div class="tool-meta"><span class="engine-native">native</span></div>
@@ -96,7 +98,7 @@ Also found by: order, arrange, reverse, sort, pages, pdf, extract pages, select,
 | `input` *(required)* | positional | file |  | PDF. Accepts .pdf. |
 | `order` | `--order` | text |  | Page list in the desired order, e.g. '3,1,2,4-z'. Only used when `task` is `reorder`. |
 | `reverse` | `--reverse` | boolean | `false` | Reverse all pages. Only used when `task` is `reorder`. |
-| `pages` | `--pages` | text |  | Only used when `task` is one of `keep`, `delete`. |
+| `pages` | `--pages` | text |  | Only used when `task` is one of `keep`, `delete`. Required when `task` is one of `keep`, `delete`. |
 
 ## Rotate Pages
 
@@ -119,6 +121,7 @@ Also found by: turn, orientation, landscape, portrait, pdf
 | `pages` | `--pages` | text |  | Optional page range (default: all pages). |
 | `absolute` | `--absolute` | boolean | `false` | Set the rotation to exactly this angle instead of adding to the current one. *Advanced.* |
 
+<a id="optimize-for-web"></a>
 ## Repair & Optimize
 
 <div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
@@ -157,6 +160,7 @@ Also found by: flatten, forms, annotations, comments, burn in, pdf
 | `input` *(required)* | positional | files |  | PDF files. Accepts .pdf. |
 | `which` | `--which` | choice | `all` | One of: `all` (All annotations), `print` (Only those that print), `screen` (Only those shown on screen). *Advanced.* |
 
+<a id="remove-pdf-password"></a>
 ## PDF Password
 
 <div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
@@ -176,9 +180,9 @@ Also found by: encrypt, password, lock, secure, permissions, aes, pdf, remove pd
 | `task` | `--task` | choice | `add` | One of: `add` (Add a password), `remove` (Remove a password). |
 | `input` *(required)* | positional | files |  | PDF files. Accepts .pdf. |
 | `user_password` | `--user-password` | secret |  | Required to open the document (leave empty to allow opening without a password). Only used when `task` is `add`. |
-| `owner_password` | `--owner-password` | secret |  | Required to change permissions or remove the protection. Only used when `task` is `add`. |
+| `owner_password` | `--owner-password` | secret |  | Required to change permissions or remove the protection. Only used when `task` is `add`. Required when `task` is `add`. |
 | `allow` | `--allow` | list of choices | `print,copy` | Allowed actions. Any of: `print`, `modify` (Modify content), `copy` (Copy text & images), `annotate` (Add comments), `forms` (Fill in forms), `assemble` (Assemble (insert, rotate, delete pages)). Only used when `task` is `add`. |
-| `password` | `--password` | secret |  | The document's open or permissions password. Only used when `task` is `remove`. |
+| `password` | `--password` | secret |  | The document's open or permissions password. Only used when `task` is `remove`. Required when `task` is `remove`. |
 
 ## Compress PDF
 
@@ -350,6 +354,7 @@ Also found by: ocr, scan, searchable, recognize, text recognition, tesseract, pd
 | `pages` | `--pages` | text |  | Optional page range (default: all). *Advanced.* |
 | `image_format` | `--image-format` | choice | `jpeg` | One of: `jpeg` (JPEG (smaller)), `png` (PNG (lossless)). Only used when `output` is `pdf`. *Advanced.* |
 
+<a id="add-page-numbers"></a>
 ## Stamp PDF
 
 <div class="tool-meta"><span class="engine-native">native</span><span>progress</span></div>
@@ -369,11 +374,11 @@ Also found by: watermark, stamp, confidential, draft, overlay, logo, pdf, add pa
 | `task` | `--task` | choice | `watermark` | Stamp. One of: `watermark`, `page_numbers` (Page numbers). |
 | `input` *(required)* | positional | files |  | PDF files. Accepts .pdf. |
 | `kind` | `--kind` | choice | `text` | One of: `text`, `image`. Only used when `task` is `watermark`. |
-| `text` | `--text` | text | `CONFIDENTIAL` | Only used when `kind` is `text`. |
-| `image` | `--image` | file |  | Watermark image. Accepts image/\*. Only used when `kind` is `image`. |
-| `font_size` | `--font-size` | number 4–400 | `60` | Font size (pt). Only used when `kind` is `text`. |
-| `color` | `--color` | color | `#ff0000` | Colour. Only used when `kind` is `text`. |
-| `scale` | `--scale` | number 1–100 | `50` | Image width (% of page). Only used when `kind` is `image`. |
+| `text` | `--text` | text | `CONFIDENTIAL` | Only used when `task` is `watermark` and `kind` is `text`. |
+| `image` | `--image` | file |  | Watermark image. Accepts image/\*. Only used when `task` is `watermark` and `kind` is `image`. |
+| `font_size` | `--font-size` | number 4–400 | `60` | Font size (pt). Only used when `task` is `watermark` and `kind` is `text`. |
+| `color` | `--color` | color | `#ff0000` | Colour. Only used when `task` is `watermark` and `kind` is `text`. |
+| `scale` | `--scale` | number 1–100 | `50` | Image width (% of page). Only used when `task` is `watermark` and `kind` is `image`. |
 | `opacity` | `--opacity` | number 0–1 | `0.3` | Only used when `task` is `watermark`. |
 | `rotation` | `--rotation` | number -360–360 | `45` | Rotation (°). Only used when `task` is `watermark`. |
 | `position` | `--position` | choice | `center` | One of: `center`, `top`, `bottom`. Only used when `task` is `watermark`. *Advanced.* |

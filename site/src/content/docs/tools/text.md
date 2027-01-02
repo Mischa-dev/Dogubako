@@ -32,6 +32,7 @@ Transform, compare and clean up text. 19 tools. Run any of them from the app, as
 | [Inspect Characters](#inspect-characters) | `text.unicode_inspect` | — |
 | [Extract Text from Document](#extract-text-from-document) | `text.extract` | — |
 
+<a id="slugify"></a>
 ## Change Case
 
 <div class="tool-meta"><span class="engine-native">native</span><span>live</span></div>
@@ -80,6 +81,7 @@ Also found by: word count, character count, letters, reading time, statistics, l
 | `ignore_stopwords` | `--ignore-stopwords` | boolean | `true` | Ignore common English words in top words. *Advanced.* |
 | `output` | `--output` | choice | `report` | Word list as CSV returns only the top words as word,count CSV. One of: `report` (Counts), `csv` (Word list as CSV). *Advanced.* |
 
+<a id="remove-duplicate-lines"></a>
 ## Sort & Dedupe Lines
 
 <div class="tool-meta"><span class="engine-native">native</span><span>live</span></div>
@@ -197,9 +199,9 @@ Also found by: escape, unescape, quote, string literal, backslash, html entities
 | `format` | `--format` | choice | `json` | One of: `json` (JSON string), `javascript` (JavaScript string), `html`, `xml`, `url` (URL (percent-encoding)), `csv` (CSV field), `shell` (Shell (POSIX single quotes)), `regex` (Regular expression), `c` (C/C++ string), `java` (Java string), `python` (Python string), `sql` (SQL string literal). Only used when `task` is `escape`. |
 | `mode` | `--mode` | choice | `escape` | One of: `escape`, `unescape`. Only used when `task` is `escape`. |
 | `direction` | `--direction` | choice | `encode` | Mode. One of: `encode`, `decode`. Only used when `task` is one of `url`, `html_entities`. |
-| `scope` | `--scope` | choice | `component` | One of: `component` (Component (encode everything reserved)), `full` (Full URL (keep :/?#&=)). Only used when `direction` is `encode`. |
+| `scope` | `--scope` | choice | `component` | One of: `component` (Component (encode everything reserved)), `full` (Full URL (keep :/?#&=)). Only used when `task` is `url` and `direction` is `encode`. |
 | `plus_spaces` | `--plus-spaces` | boolean | `false` | Use + for spaces (form encoding). Only used when `task` is `url`. |
-| `non_ascii` | `--non-ascii` | boolean | `false` | Also encode non-ASCII characters (&#xE9;). Only used when `direction` is `encode`. |
+| `non_ascii` | `--non-ascii` | boolean | `false` | Also encode non-ASCII characters (&#xE9;). Only used when `task` is `html_entities` and `direction` is `encode`. |
 
 ## Convert Text Encoding
 
@@ -245,6 +247,7 @@ Also found by: markdown, md, preview, render, html, convert, md to html, gfm, re
 | `full_document` | `--full-document` | boolean | `false` | Wrap in a complete HTML document. |
 | `title` | `--title` | text | `Document` | Document title. Only used when `full_document` is `true`. |
 
+<a id="html-to-plain-text"></a>
 ## Convert HTML
 
 <div class="tool-meta"><span class="engine-native">native</span><span>live</span></div>
@@ -267,6 +270,7 @@ Also found by: html, markdown, convert, html to md, html to plain text, strip ta
 | `width` | `--width` | integer 10–10000 | `80` | Line width. Only used when `task` is `text`. |
 | `decorate` | `--decorate` | boolean | `true` | Mark links, emphasis and headings. Only used when `task` is `text`. *Advanced.* |
 
+<a id="trim--remove-whitespace"></a>
 ## Clean Up Text
 
 <div class="tool-meta"><span class="engine-native">native</span><span>live</span></div>
@@ -375,6 +379,7 @@ Also found by: cut, awk, columns, fields, split, delimiter
 | `columns` | `--columns` | text | `1` | e.g. 1,3-4 or -1 for the last column. |
 | `output_delimiter` | `--output-delimiter` | text | `tab` | Any string, or 'tab' / 'space'. |
 
+<a id="number-lines"></a>
 ## Number / Prefix Lines
 
 <div class="tool-meta"><span class="engine-native">native</span><span>live</span></div>

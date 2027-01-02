@@ -44,6 +44,8 @@ const version = execFileSync(bin, ['--version'], { env }).toString().trim().repl
 const list = run('tools', 'list');
 const deps = run('deps');
 const models = run('models', 'list');
+// Retired ids; the tasks of merged tools carry their old names.
+const aliases = JSON.parse(execFileSync(bin, ['tools', 'aliases'], { env, maxBuffer: 64 << 20 }).toString());
 
 // ---------------------------------------------------------------- categories
 
@@ -184,13 +186,19 @@ function describeParam(p) {
     const unless = cap.unless_set?.length ? ` unless ${cap.unless_set.map(code).join(' or ')} is set` : '';
     parts.push(`At most ${cap.max} when ${code(cap.param)} is ${vals.length === 1 ? vals[0] : `one of ${vals.join(', ')}`}${unless}.`);
   }
-  if (p.show_if) {
-    const vals = p.show_if.values.map((v) => code(v));
-    const which = vals.length === 1 ? vals[0] : `one of ${vals.join(', ')}`;
-    parts.push(`Only used when ${code(p.show_if.param)} is ${which}.`);
-  }
+  if (p.show_if) parts.push(`Only used when ${when(p.show_if)}.`);
+  if (p.required_if) parts.push(`Required when ${when(p.required_if)}.`);
+  if (p.single_if) parts.push(`One file when ${when(p.single_if)}.`);
   if (p.advanced) parts.push('*Advanced.*');
   return parts.join(' ');
+}
+
+/** A condition in words: `task` is `a`, or `task` is `b` and `format` is `wav`. */
+function when(c) {
+  const vals = c.values.map((v) => code(v));
+  const which = vals.length === 1 ? vals[0] : `one of ${vals.join(', ')}`;
+  const base = [`${code(c.param)} is ${which}`, ...(c.also ?? []).map(when)].join(' and ');
+  return [base, ...(c.or ?? []).map(when)].join(', or ');
 }
 
 function usage(t) {
@@ -257,8 +265,18 @@ CATEGORIES.forEach(([cat, label, blurb], i) => {
   for (const t of items) lines.push(`| [${esc(t.name)}](#${slugs.get(t.id)}) | ${code(t.id)} | ${needs(t)} |`);
   lines.push('');
 
+  // Old links to a tool that became a task (`#delete-pages`) still land:
+  // on its tool here, or on a note pointing to the page it moved to.
+  const movedHere = (id) => Object.entries(aliases).filter(([old, a]) => a.name && a.id === id && old.split('.')[0] === cat);
+  const movedAway = Object.entries(aliases).filter(([old, a]) => a.name && old.split('.')[0] === cat && !items.some((t) => t.id === a.id));
+  const taskLabel = (a) => {
+    const task = tools.find((t) => t.id === a.id)?.params.find((p) => p.name === 'task');
+    return task?.options?.find((o) => o.value === a.preset.task)?.label ?? a.preset.task;
+  };
+
   for (const t of items) {
     anchors[t.id] = `/tools/${cat}/#${slugs.get(t.id)}`;
+    for (const [, a] of movedHere(t.id)) lines.push(`<a id="${slugger.slug(a.name)}"></a>`);
     lines.push(`## ${t.name}`, '');
     const chips = [`<span class="engine-${t.execution}">${engineChip(t)}</span>`];
     for (const r of t.requires) chips.push(`<span>${depName[r] ?? r}</span>`);
@@ -284,6 +302,14 @@ CATEGORIES.forEach(([cat, label, blurb], i) => {
       lines.push('');
     } else {
       lines.push('This tool has no options.', '');
+    }
+  }
+  if (movedAway.length) {
+    lines.push('## Moved tools', '', 'These tools are now tasks of tools in other categories. Their old ids and commands still work.', '');
+    for (const [old, a] of movedAway) {
+      const to = tools.find((t) => t.id === a.id);
+      lines.push(`<a id="${slugger.slug(a.name)}"></a>`, '');
+      lines.push(`- **${esc(a.name)}** (${code(old)}) is the ${esc(taskLabel(a))} task of [${esc(to?.name ?? a.id)}](/tools/${to?.category ?? a.id.split('.')[0]}/#${new GithubSlugger().slug(to?.name ?? a.id)}).`, '');
     }
   }
   writeFileSync(join(outDir, `${cat}.md`), lines.join('\n'));

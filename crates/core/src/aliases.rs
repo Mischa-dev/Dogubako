@@ -475,10 +475,13 @@ pub fn mapping() -> Map<String, Value> {
                 .chain(task_renames)
                 .filter_map(|n| renamed_to(a.old, n).map(|to| (n.to_string(), Value::String(to))))
                 .collect();
-            (
-                a.old.to_string(),
-                serde_json::json!({"id": a.new, "preset": preset, "rename": rename}),
-            )
+            let mut entry = serde_json::json!({"id": a.new, "preset": preset, "rename": rename});
+            // A task of a merged tool keeps its old name, so pins, recents
+            // and search can still show it and open that task.
+            if let Some(name) = a.task.and_then(|_| merged::old_name(a.old)) {
+                entry["name"] = Value::String(name.to_string());
+            }
+            (a.old.to_string(), entry)
         })
         .collect()
 }

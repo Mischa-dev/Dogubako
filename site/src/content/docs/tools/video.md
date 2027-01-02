@@ -132,6 +132,7 @@ Also found by: framerate, fps, 60fps, 30fps, 24fps, interpolate, slow motion, sm
 | `method` | `--method` | choice | `drop` | One of: `drop` (Drop / duplicate frames (fast)), `blend` (Blend frames), `interpolate` (Motion interpolation (slow)). |
 | `quality` | `--quality` | choice | `medium` | Encoding quality used when the video must be re-encoded. One of: `high` (High (larger file)), `medium` (Balanced), `low` (Low (smaller file)). *Advanced.* |
 
+<a id="cut--split-video"></a>
 ## Trim & Cut Video
 
 <div class="tool-meta"><span class="engine-external">external engine</span><span>FFmpeg</span><span>FFprobe</span><span>progress</span></div>
@@ -149,15 +150,15 @@ Also found by: cut, clip, shorten, start, end, extract part, segment, cut / spli
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `task` | `--task` | choice | `trim` | One of: `trim` (Keep a range), `cut` (Remove a range or split). |
-| `input` *(required)* | positional | files |  | Accepts video/\*, .mkv .mp4 .mov .webm .avi .m4v +10 more. |
-| `start` | `--start` | text |  |  |
-| `end` | `--end` | text |  |  |
+| `input` *(required)* | positional | files |  | Accepts video/\*, .mkv .mp4 .mov .webm .avi .m4v +10 more. One file when `task` is `cut`. |
+| `start` | `--start` | text |  | Only used when `task` is `trim`, or `task` is `cut` and `operation` is `remove`. |
+| `end` | `--end` | text |  | Only used when `task` is `trim`, or `task` is `cut` and `operation` is `remove`. |
 | `duration` | `--duration` | text |  | Length of the clip. Only used when `task` is `trim`. |
 | `mode` | `--mode` | choice | `accurate` | One of: `accurate` (Accurate (re-encode)), `copy` (Fast (stream copy, cuts on keyframes)). |
 | `quality` | `--quality` | choice | `medium` | Encoding quality used when the video must be re-encoded. One of: `high` (High (larger file)), `medium` (Balanced), `low` (Low (smaller file)). *Advanced.* |
 | `operation` | `--operation` | choice | `remove` | One of: `remove` (Remove a section), `split` (Split at timestamps), `every` (Split every N seconds). Only used when `task` is `cut`. |
-| `points` | `--points` | text |  | Split points (comma separated). Only used when `operation` is `split`. |
-| `every_seconds` | `--every-seconds` | number 1–86400 | `60` | Only used when `operation` is `every`. |
+| `points` | `--points` | text |  | Split points (comma separated). Only used when `task` is `cut` and `operation` is `split`. |
+| `every_seconds` | `--every-seconds` | number 1–86400 | `60` | Only used when `task` is `cut` and `operation` is `every`. |
 
 ## Crop Video
 
@@ -249,6 +250,7 @@ Also found by: extract audio from video, audio from video, rip audio, soundtrack
 | `bitrate` | `--bitrate` | integer 32–320 | `192` | Bitrate (kbit/s). Only used when `format` is one of `mp3`, `m4a`, `opus`. |
 | `track` | `--track` | integer 0–64 | `0` | Audio track number (0 = first). *Advanced.* |
 
+<a id="remove-audio"></a>
 ## Video Soundtrack
 
 <div class="tool-meta"><span class="engine-external">external engine</span><span>FFmpeg</span><span>FFprobe</span><span>progress</span></div>
@@ -267,13 +269,14 @@ Also found by: add music, background music, soundtrack, dub, voiceover, mix audi
 |---|---|---|---|---|
 | `task` | `--task` | choice | `replace` | One of: `replace` (Replace or mix), `remove`. |
 | `input` *(required)* | positional | files |  | Videos. Accepts video/\*, .mkv .mp4 .mov .webm .avi .m4v +10 more. |
-| `audio` | `--audio` | file |  | New audio. Accepts audio/\*, video/\*, .mp3 .m4a .aac .wav .flac .ogg +24 more. Only used when `task` is `replace`. |
+| `audio` | `--audio` | file |  | New audio. Accepts audio/\*, video/\*, .mp3 .m4a .aac .wav .flac .ogg +24 more. Only used when `task` is `replace`. Required when `task` is `replace`. |
 | `fit` | `--fit` | choice | `pad` | One of: `shortest` (End with the shorter stream), `loop` (Loop audio to video length), `pad` (Pad audio with silence to video length). Only used when `task` is `replace`. |
 | `mix_original` | `--mix-original` | boolean | `false` | Mix the new audio with the video's existing sound instead of replacing it. Only used when `task` is `replace`. |
-| `original_volume` | `--original-volume` | number 0–4 | `0.3` | Only used when `mix_original` is `true`. |
+| `original_volume` | `--original-volume` | number 0–4 | `0.3` | Only used when `task` is `replace` and `mix_original` is `true`. |
 | `new_volume` | `--new-volume` | number 0–4 | `1` | Only used when `task` is `replace`. *Advanced.* |
 | `offset` | `--offset` | text |  | Delay before the new audio starts. Only used when `task` is `replace`. *Advanced.* |
 
+<a id="video-thumbnail"></a>
 ## Extract Frames
 
 <div class="tool-meta"><span class="engine-external">external engine</span><span>FFmpeg</span><span>FFprobe</span><span>progress</span></div>
@@ -293,10 +296,10 @@ Also found by: frames, images, screenshots, stills, png sequence, scene detectio
 | `task` | `--task` | choice | `frames` | One of: `frames` (Several frames), `thumbnail` (One thumbnail). |
 | `input` *(required)* | positional | files |  | Videos. Accepts video/\*, .mkv .mp4 .mov .webm .avi .m4v +10 more. |
 | `mode` | `--mode` | choice | `interval` | One of: `interval` (Every N seconds), `fps` (Frames per second), `timestamps` (At timestamps), `scene` (At scene changes), `keyframes` (Keyframes only), `all` (Every frame). Only used when `task` is `frames`. |
-| `interval` | `--interval` | number 0.01–86400 | `1` | Interval (seconds). Only used when `mode` is `interval`. |
-| `fps` | `--fps` | number 0.001–240 | `1` | Only used when `mode` is `fps`. |
-| `timestamps` | `--timestamps` | text |  | Only used when `mode` is `timestamps`. |
-| `scene_threshold` | `--scene-threshold` | number 0.01–1 | `0.3` | Scene change sensitivity (lower = more frames). Only used when `mode` is `scene`. |
+| `interval` | `--interval` | number 0.01–86400 | `1` | Interval (seconds). Only used when `task` is `frames` and `mode` is `interval`. |
+| `fps` | `--fps` | number 0.001–240 | `1` | Only used when `task` is `frames` and `mode` is `fps`. |
+| `timestamps` | `--timestamps` | text |  | Only used when `task` is `frames` and `mode` is `timestamps`. |
+| `scene_threshold` | `--scene-threshold` | number 0.01–1 | `0.3` | Scene change sensitivity (lower = more frames). Only used when `task` is `frames` and `mode` is `scene`. |
 | `format` | `--format` | choice | `png` | One of: `png`, `jpg` (JPEG), `webp`. Only used when `task` is `frames`. |
 | `width` | `--width` | integer 16–8192 |  |  |
 | `max_frames` | `--max-frames` | integer 1–20000 | `300` | Only used when `task` is `frames`. |
@@ -305,6 +308,7 @@ Also found by: frames, images, screenshots, stills, png sequence, scene detectio
 | `time` | `--time` | text | `10%` | Time or percentage of the duration; 100% or a time past the end gives the last frame (for 'best', where to start looking). Only used when `task` is `thumbnail`. |
 | `thumbnail_format` | `--thumbnail-format` | choice | `jpg` | Format. One of: `jpg` (JPEG), `png`, `webp`. Only used when `task` is `thumbnail`. |
 
+<a id="gif-to-video"></a>
 ## Video to/from GIF
 
 <div class="tool-meta"><span class="engine-external">external engine</span><span>FFmpeg</span><span>FFprobe</span><span>progress</span></div>
@@ -329,9 +333,9 @@ Also found by: gif, animated, meme, webp, apng, palette, convert to gif, gif to 
 | `width` | `--width` | integer 0–4096 | `480` | Output width in pixels (0 = original). Only used when `task` is `to_gif`. |
 | `loop` | `--loop` | choice | `forever` | One of: `forever` (Loop forever), `once` (Play once), `3` (3 times), `5` (5 times). Only used when `task` is `to_gif`. |
 | `format` | `--format` | choice | `gif` | One of: `gif`, `webp` (Animated WebP), `apng` (Animated PNG). Only used when `task` is `to_gif`. |
-| `dither` | `--dither` | choice | `sierra2_4a` | One of: `sierra2_4a` (Sierra (default)), `floyd_steinberg` (Floyd–Steinberg), `bayer` (Bayer (ordered)), `none`. Only used when `format` is `gif`. *Advanced.* |
-| `colors` | `--colors` | integer 2–256 | `256` | Only used when `format` is `gif`. *Advanced.* |
-| `palette_mode` | `--palette-mode` | choice | `diff` | One of: `diff` (Optimize for motion), `full` (Whole frame). Only used when `format` is `gif`. *Advanced.* |
+| `dither` | `--dither` | choice | `sierra2_4a` | One of: `sierra2_4a` (Sierra (default)), `floyd_steinberg` (Floyd–Steinberg), `bayer` (Bayer (ordered)), `none`. Only used when `task` is `to_gif` and `format` is `gif`. *Advanced.* |
+| `colors` | `--colors` | integer 2–256 | `256` | Only used when `task` is `to_gif` and `format` is `gif`. *Advanced.* |
+| `palette_mode` | `--palette-mode` | choice | `diff` | One of: `diff` (Optimize for motion), `full` (Whole frame). Only used when `task` is `to_gif` and `format` is `gif`. *Advanced.* |
 | `video_format` | `--video-format` | choice | `mp4` | Format. One of: `mp4` (MP4 (H.264)), `webm` (WebM (VP9)). Only used when `task` is `from_gif`. |
 | `repeat` | `--repeat` | integer 0–100 | `0` | Times to play the animation again after the first play: 0 plays it once, 2 plays it three times. Only used when `task` is `from_gif`. |
 | `quality` | `--quality` | choice | `medium` | Encoding quality used when the video must be re-encoded. One of: `high` (High (larger file)), `medium` (Balanced), `low` (Low (smaller file)). Only used when `task` is `from_gif`. *Advanced.* |
@@ -493,6 +497,9 @@ Also found by: screenshot grid, thumbnails, storyboard, mosaic, tile, overview, 
 | `background` | `--background` | color | `#000000` | *Advanced.* |
 | `format` | `--format` | choice | `jpg` | One of: `jpg` (JPEG), `png`, `webp`. |
 
+<a id="remove-subtitles"></a>
+<a id="burn-in-subtitles"></a>
+<a id="extract-subtitles"></a>
 ## Video Subtitles
 
 <div class="tool-meta"><span class="engine-external">external engine</span><span>FFmpeg</span><span>FFprobe</span><span>progress</span></div>
@@ -510,8 +517,8 @@ Also found by: soft subtitles, captions, mux, srt, subtitle track, embed subtitl
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `task` | `--task` | choice | `add` | One of: `add`, `remove`, `burn` (Burn in), `extract` (Extract or list). |
-| `input` *(required)* | positional | files |  | Accepts video/\*, .mkv .mp4 .mov .webm .avi .m4v +10 more. |
-| `subtitles` | `--subtitles` | files |  | Accepts .srt .vtt .ass .ssa. Only used when `task` is one of `add`, `burn`. |
+| `input` *(required)* | positional | files |  | Accepts video/\*, .mkv .mp4 .mov .webm .avi .m4v +10 more. One file when `task` is `add`. |
+| `subtitles` | `--subtitles` | files |  | Accepts .srt .vtt .ass .ssa. Only used when `task` is one of `add`, `burn`. Required when `task` is `add`. One file when `task` is `burn`. |
 | `languages` | `--languages` | text |  | Only used when `task` is one of `add`, `remove`. |
 | `default_track` | `--default-track` | boolean | `true` | Mark the first added track as default. Only used when `task` is `add`. |
 | `format` | `--format` | choice | `same` | One of: `same` (Same as input (AVI → MKV)), `mkv`, `mp4`, `mov`, `webm`. Only used when `task` is `add`. |

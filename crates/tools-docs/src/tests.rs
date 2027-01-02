@@ -1614,7 +1614,7 @@ async fn encryption_on_our_own_code() {
         )
         .await
         .unwrap_err();
-    assert!(err.to_string().contains("pdf.unlock"), "{err}");
+    assert!(err.to_string().contains("Remove a password"), "{err}");
 
     // Files that open without a password keep their encryption through
     // page tools that keep the document, and lose it when merged (as qpdf).

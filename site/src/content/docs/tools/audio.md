@@ -26,6 +26,8 @@ Convert, trim, normalize and analyze audio. 13 tools. Run any of them from the a
 | [Equalizer](#equalizer) | `audio.equalizer` | FFmpeg, FFprobe |
 | [Reverse Audio](#reverse-audio) | `audio.reverse` | FFmpeg, FFprobe |
 
+<a id="change-sample-rate"></a>
+<a id="compress-audio"></a>
 ## Convert Audio
 
 <div class="tool-meta"><span class="engine-external">external engine</span><span>FFmpeg</span><span>FFprobe</span><span>progress</span></div>
@@ -45,16 +47,18 @@ Also found by: mp3, wav, flac, aac, m4a, ogg, opus, aiff, alac, wma, transcode, 
 | `task` | `--task` | choice | `convert` | One of: `convert`, `sample_rate` (Change sample rate), `compress`. |
 | `input` *(required)* | positional | files |  | Audio files. Accepts audio/\*, video/\*, .mp3 .m4a .aac .wav .flac .ogg +24 more. |
 | `format` | `--format` | choice | `mp3` | One of: `mp3`, `m4a` (AAC (M4A)), `ogg` (Ogg Vorbis), `opus`, `flac` (FLAC (lossless)), `wav` (WAV (uncompressed)), `aiff`, `alac` (Apple Lossless (M4A)), `wma`, `ac3` (AC-3 (Dolby Digital)). Only used when `task` is `convert`. |
-| `bitrate` | `--bitrate` | integer 32–640 | `192` | Bitrate (kbit/s). At most 320 when `format` is `mp3` unless `vbr_quality` is set. Only used when `format` is one of `mp3`, `m4a`, `ogg`, `opus`, `wma`, `ac3`. |
-| `vbr_quality` | `--vbr-quality` | integer 0–9 |  | Use variable bitrate instead of a fixed bitrate (MP3 / Vorbis). Only used when `format` is one of `mp3`, `ogg`. *Advanced.* |
+| `bitrate` | `--bitrate` | integer 32–640 | `192` | Bitrate (kbit/s). At most 320 when `format` is `mp3` unless `vbr_quality` is set. Only used when `task` is `convert` and `format` is one of `mp3`, `m4a`, `ogg`, `opus`, `wma`, `ac3`. |
+| `vbr_quality` | `--vbr-quality` | integer 0–9 |  | Use variable bitrate instead of a fixed bitrate (MP3 / Vorbis). Only used when `task` is `convert` and `format` is one of `mp3`, `ogg`. *Advanced.* |
 | `sample_rate` | `--sample-rate` | choice | `keep` | One of: `keep`, `8000` (8 kHz), `11025` (11.025 kHz), `16000` (16 kHz), `22050` (22.05 kHz), `24000` (24 kHz), `32000` (32 kHz), `44100` (44.1 kHz), `48000` (48 kHz), `88200` (88.2 kHz), `96000` (96 kHz), `192000` (192 kHz). Only used when `task` is `convert`. *Advanced.* |
 | `channels` | `--channels` | choice | `keep` | One of: `keep`, `1` (Mono), `2` (Stereo). Only used when `task` is `convert`. *Advanced.* |
-| `bit_depth` | `--bit-depth` | choice | `keep` | One of: `keep` (Keep / default), `16` (16-bit), `24` (24-bit), `32` (32-bit integer), `32f` (32-bit float). Only used when `format` is one of `wav`, `flac`, `aiff`. |
+| `bit_depth` | `--bit-depth` | choice | `keep` | One of: `keep` (Keep / default), `16` (16-bit), `24` (24-bit), `32` (32-bit integer), `32f` (32-bit float). Only used when `task` is `sample_rate`, or `task` is `convert` and `format` is one of `wav`, `flac`, `aiff`. |
 | `rate` | `--rate` | choice | `48000` | One of: `keep`, `8000` (8 kHz), `11025` (11.025 kHz), `16000` (16 kHz), `22050` (22.05 kHz), `24000` (24 kHz), `32000` (32 kHz), `44100` (44.1 kHz), `48000` (48 kHz), `88200` (88.2 kHz), `96000` (96 kHz), `192000` (192 kHz). Only used when `task` is `sample_rate`. |
 | `level` | `--level` | choice | `balanced` | One of: `light` (Light (160 kbit/s)), `balanced` (Balanced (128 kbit/s)), `strong` (Strong (96 kbit/s)), `voice` (Voice (32 kbit/s mono)). Only used when `task` is `compress`. |
 | `compress_format` | `--compress-format` | choice | `mp3` | Format. One of: `mp3`, `m4a` (AAC (M4A)), `opus` (Opus (best quality per size)). Only used when `task` is `compress`. |
 | `mono` | `--mono` | boolean | `false` | Downmix to mono at two thirds of the level's bitrate (ideal for voice). Only used when `task` is `compress`. |
 
+<a id="split-audio"></a>
+<a id="fade-in--out"></a>
 ## Trim & Split Audio
 
 <div class="tool-meta"><span class="engine-external">external engine</span><span>FFmpeg</span><span>FFprobe</span><span>progress</span></div>
@@ -72,18 +76,18 @@ Also found by: cut, clip, shorten, ringtone, excerpt, start, end, split audio, c
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `task` | `--task` | choice | `trim` | One of: `trim` (Keep a range), `split`, `fade` (Fade in and out). |
-| `input` *(required)* | positional | files |  | Accepts audio/\*, video/\*, .mp3 .m4a .aac .wav .flac .ogg +24 more. |
+| `input` *(required)* | positional | files |  | Accepts audio/\*, video/\*, .mp3 .m4a .aac .wav .flac .ogg +24 more. One file when `task` is `split`. |
 | `start` | `--start` | text |  | Only used when `task` is `trim`. |
 | `end` | `--end` | text |  | Only used when `task` is `trim`. |
 | `duration` | `--duration` | text |  | Only used when `task` is `trim`. |
 | `fade_in` | `--fade-in` | number 0–600 | `0` | Only used when `task` is `trim`. *Advanced.* |
 | `fade_out` | `--fade-out` | number 0–600 | `0` | Only used when `task` is `trim`. *Advanced.* |
 | `mode` | `--mode` | choice | `duration` | One of: `duration` (Every N seconds), `timestamps` (At timestamps), `silence` (At silences). Only used when `task` is `split`. |
-| `chunk_seconds` | `--chunk-seconds` | number 1–86400 | `600` | Only used when `mode` is `duration`. |
-| `points` | `--points` | text |  | Only used when `mode` is `timestamps`. |
-| `threshold_db` | `--threshold-db` | number -100–0 | `-40` | Only used when `mode` is `silence`. |
-| `min_silence` | `--min-silence` | number 0.05–60 | `1` | Minimum silence (s). Only used when `mode` is `silence`. |
-| `min_part` | `--min-part` | number 0–3600 | `5` | Minimum part length (s). Only used when `mode` is `silence`. *Advanced.* |
+| `chunk_seconds` | `--chunk-seconds` | number 1–86400 | `600` | Only used when `task` is `split` and `mode` is `duration`. |
+| `points` | `--points` | text |  | Only used when `task` is `split` and `mode` is `timestamps`. |
+| `threshold_db` | `--threshold-db` | number -100–0 | `-40` | Only used when `task` is `split` and `mode` is `silence`. |
+| `min_silence` | `--min-silence` | number 0.05–60 | `1` | Minimum silence (s). Only used when `task` is `split` and `mode` is `silence`. |
+| `min_part` | `--min-part` | number 0–3600 | `5` | Minimum part length (s). Only used when `task` is `split` and `mode` is `silence`. *Advanced.* |
 | `fade_in_duration` | `--fade-in-duration` | number 0–600 | `2` | Fade in (s). Only used when `task` is `fade`. |
 | `fade_out_duration` | `--fade-out-duration` | number 0–600 | `3` | Fade out (s). Only used when `task` is `fade`. |
 | `curve` | `--curve` | choice | `tri` | One of: `tri` (Linear), `qsin` (Quarter sine), `esin` (Exponential sine), `log` (Logarithmic), `exp` (Exponential), `par` (Parabola). Only used when `task` is `fade`. *Advanced.* |
@@ -109,6 +113,7 @@ Also found by: join, concatenate, combine, crossfade, mix tape, append
 | `gap` | `--gap` | number 0–60 | `0` | Silence between files (s). *Advanced.* |
 | `format` | `--format` | choice | `same` | One of: `same` (Same as first file), `mp3`, `m4a` (AAC (M4A)), `wav`, `flac`, `opus`, `ogg` (Ogg Vorbis). |
 
+<a id="change-volume"></a>
 ## Volume & Loudness
 
 <div class="tool-meta"><span class="engine-external">external engine</span><span>FFmpeg</span><span>FFprobe</span><span>progress</span></div>
@@ -128,11 +133,11 @@ Also found by: loudness, lufs, ebu r128, loudnorm, volume leveling, peak, podcas
 | `task` | `--task` | choice | `normalize` | One of: `normalize`, `volume` (Fixed gain). |
 | `input` *(required)* | positional | files |  | Audio files. Accepts audio/\*, video/\*, .mp3 .m4a .aac .wav .flac .ogg +24 more. |
 | `mode` | `--mode` | choice | `loudness` | One of: `loudness` (Loudness (EBU R128)), `peak`. Only used when `task` is `normalize`. |
-| `preset` | `--preset` | choice | `streaming` | One of: `streaming` (Streaming (−14 LUFS)), `podcast` (Podcast (−16 LUFS)), `broadcast` (Broadcast EBU R128 (−23 LUFS)), `custom`. Only used when `mode` is `loudness`. |
-| `target_lufs` | `--target-lufs` | number -70–-5 | `-16` | Only used when `preset` is `custom`. |
-| `true_peak` | `--true-peak` | number -9–0 | `-1.5` | Ceiling for peaks after normalizing; only changes the result when the louder audio would peak above it. Only used when `mode` is `loudness`. *Advanced.* |
-| `lra` | `--lra` | number 1–50 | `11` | Only applies when normalization has to compress dynamics (shown as "dynamic" in the result); a plain gain change keeps the original range. Only used when `mode` is `loudness`. *Advanced.* |
-| `peak_db` | `--peak-db` | number -30–0 | `-1` | Peak level (dBFS). Only used when `mode` is `peak`. |
+| `preset` | `--preset` | choice | `streaming` | One of: `streaming` (Streaming (−14 LUFS)), `podcast` (Podcast (−16 LUFS)), `broadcast` (Broadcast EBU R128 (−23 LUFS)), `custom`. Only used when `task` is `normalize` and `mode` is `loudness`. |
+| `target_lufs` | `--target-lufs` | number -70–-5 | `-16` | Only used when `task` is `normalize` and `preset` is `custom`. |
+| `true_peak` | `--true-peak` | number -9–0 | `-1.5` | Ceiling for peaks after normalizing; only changes the result when the louder audio would peak above it. Only used when `task` is `normalize` and `mode` is `loudness`. *Advanced.* |
+| `lra` | `--lra` | number 1–50 | `11` | Only applies when normalization has to compress dynamics (shown as "dynamic" in the result); a plain gain change keeps the original range. Only used when `task` is `normalize` and `mode` is `loudness`. *Advanced.* |
+| `peak_db` | `--peak-db` | number -30–0 | `-1` | Peak level (dBFS). Only used when `task` is `normalize` and `mode` is `peak`. |
 | `unit` | `--unit` | choice | `db` | One of: `db` (Decibels), `factor`. Only used when `task` is `volume`. |
 | `amount` | `--amount` | number -60–60 | `6` | dB (e.g. +6, −3) or factor (e.g. 1.5, 0.5). Only used when `task` is `volume`. |
 | `limiter` | `--limiter` | boolean | `true` | Prevent clipping with a limiter at −1 dBFS. Only used when `task` is `volume`. |
@@ -156,6 +161,7 @@ Also found by: mono, stereo, downmix, left channel, right channel, swap, 5.1, su
 | `input` *(required)* | positional | files |  | Audio files. Accepts audio/\*, video/\*, .mp3 .m4a .aac .wav .flac .ogg +24 more. |
 | `operation` | `--operation` | choice | `mono` | One of: `mono` (Mix to mono), `stereo` (Make stereo), `downmix` (Downmix surround to stereo), `left` (Left channel only (mono)), `right` (Right channel only (mono)), `swap` (Swap left/right). |
 
+<a id="detect-silence"></a>
 ## Silence
 
 <div class="tool-meta"><span class="engine-external">external engine</span><span>FFmpeg</span><span>FFprobe</span><span>progress</span></div>
@@ -173,11 +179,11 @@ Also found by: silence, pauses, dead air, trim silence, tighten, silenceremove, 
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `task` | `--task` | choice | `remove` | One of: `remove` (Remove silence), `detect` (List silences). |
-| `input` *(required)* | positional | files |  | Accepts audio/\*, video/\*, .mp3 .m4a .aac .wav .flac .ogg +24 more. |
+| `input` *(required)* | positional | files |  | Accepts audio/\*, video/\*, .mp3 .m4a .aac .wav .flac .ogg +24 more. One file when `task` is `detect`. |
 | `mode` | `--mode` | choice | `edges` | One of: `edges` (Start and end only), `all` (All pauses). Only used when `task` is `remove`. |
 | `threshold_db` | `--threshold-db` | number -100–0 | `-50` |  |
-| `min_silence` | `--min-silence` | number 0.05–60 | `0.5` | Minimum pause (s). Only used when `mode` is `all`. |
-| `keep_silence` | `--keep-silence` | number 0–10 | `0.25` | Pause to keep (s). Only used when `mode` is `all`. |
+| `min_silence` | `--min-silence` | number 0.05–60 | `0.5` | Minimum pause (s). Only used when `task` is `remove` and `mode` is `all`. |
+| `keep_silence` | `--keep-silence` | number 0–10 | `0.25` | Pause to keep (s). Only used when `task` is `remove` and `mode` is `all`. |
 | `min_duration` | `--min-duration` | number 0.01–600 | `0.5` | Minimum duration (s). Only used when `task` is `detect`. |
 
 ## Audio Waveform
@@ -346,3 +352,11 @@ Also found by: backwards, reverse, backmasking, areverse
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `input` *(required)* | positional | files |  | Audio files. Accepts audio/\*, video/\*, .mp3 .m4a .aac .wav .flac .ogg +24 more. |
+
+## Moved tools
+
+These tools are now tasks of tools in other categories. Their old ids and commands still work.
+
+<a id="audio-info"></a>
+
+- **Audio Info** (`audio.info`) is the Audio summary and loudness task of [Media Info](/tools/video/#media-info).
