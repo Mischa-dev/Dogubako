@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dogubako, before and after</title>
+<meta name="claude:search" content="A colourful homepage redesign concept for Dogubako, a free and open-source app of 225 file tools. Each band is a flat colour field with a before-and-after slider you can drag: a photo four times smaller, an interview turned into subtitles, a scan made searchable, a messy spreadsheet cleaned. Then categories, four ways to run a tool, privacy and the alpha download.">
+<style>
+@font-face { font-family: "Instrument Sans"; src: url("assets/instrument-sans-latin-wght-normal.woff2") format("woff2-variations"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "DM Mono"; src: url("assets/dm-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "DM Mono"; src: url("assets/dm-mono-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+:root {
+  color-scheme: light dark;
+  --sand: light-dark(#efdcc4, #2a2119); --sand-ink: light-dark(#2a1d12, #f3e6d6);
+  --blue: #1f3a52; --paper: light-dark(#f7f4ee, #171614); --paper-ink: light-dark(#161616, #edeae4);
+  --ochre: light-dark(#e8b84e, #5a4317); --ochre-ink: light-dark(#21180a, #f6e7c4);
+  --ink: #141312; --red: #e0533d; --white: light-dark(#ffffff, #1f1e1b); --line: light-dark(#e4e1da, #2e2c28); --mute: light-dark(#625e57, #a29e96);
+  --sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; --mono: "DM Mono", ui-monospace, Menlo, monospace;
+}
+:root[data-theme=light] { color-scheme: light } :root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+html { scroll-padding-top: 72px }
+body { margin: 0; background: var(--paper); color: var(--paper-ink); font: 16px/1.55 var(--sans); overflow-x: clip; -webkit-font-smoothing: antialiased }
+a { color: inherit } h1, h2, h3, p { margin: 0 }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px }
+.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 20px; border-radius: 999px; font-weight: 600; font-size: 15px; text-decoration: none }
+.btn-ink { background: currentColor; } .btn-ink span { color: var(--sand) }
+.btn-line { box-shadow: inset 0 0 0 1.5px currentColor }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 3px }
+.nav { position: sticky; top: 0; z-index: 50; background: var(--sand); color: var(--sand-ink) }
+.nav .wrap { display: flex; align-items: center; gap: 28px; height: 64px }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 17px; text-decoration: none }
+.logo svg { width: 26px; height: 26px }
+.nav nav { display: flex; gap: 22px; font-size: 15px } .nav nav a { text-decoration: none; opacity: .78 } .nav nav a:hover { opacity: 1 }
+.nav .btn { margin-left: auto; min-height: 40px; font-size: 14px }
+@media (max-width: 760px) { .nav nav { display: none } }
+
+.band { padding: clamp(56px, 8vw, 112px) 0 }
+.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 5vw, 72px); align-items: center }
+.split.rev { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr) }
+.split.rev > :first-child { order: 2 }
+@media (max-width: 900px) { .split, .split.rev { grid-template-columns: minmax(0, 1fr) } .split.rev > :first-child { order: 0 } }
+h1 { font-size: clamp(42px, 5.6vw, 76px); line-height: 1; letter-spacing: -.04em; font-weight: 650 }
+h2 { font-size: clamp(32px, 4vw, 52px); line-height: 1.05; letter-spacing: -.03em; font-weight: 650 }
+.lede { margin-top: 18px; font-size: 18px; max-width: 32em; opacity: .85 }
+.ctas { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px }
+.facts { margin-top: 18px; font-size: 14px; opacity: .7 }
+.tool { margin-top: 20px; display: inline-flex; gap: 10px; align-items: center; font: 13.5px var(--mono); padding: 6px 12px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px currentColor; opacity: .85; text-decoration: none }
+
+/* the compare slider */
+.cmp { position: relative; aspect-ratio: 4 / 3; border-radius: 22px; overflow: hidden; touch-action: pan-y; user-select: none; cursor: ew-resize; box-shadow: 0 40px 80px -40px rgba(0,0,0,.45) }
+.cmp > .a, .cmp > .b { position: absolute; inset: 0 }
+.cmp > .b { clip-path: inset(0 0 0 var(--x, 50%)) }
+.cmp .hd { position: absolute; top: 0; bottom: 0; left: var(--x, 50%); width: 0; z-index: 3 }
+.cmp .hd::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1.5px; width: 3px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.12) }
+.cmp .knob { position: absolute; top: 50%; left: -22px; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; background: #fff; color: #161616; display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0,0,0,.3) }
+.cmp .knob svg { width: 22px; height: 22px }
+.tag { position: absolute; z-index: 2; bottom: 16px; padding: 8px 12px; border-radius: 12px; background: rgba(20,19,18,.78); color: #fff; font: 13px/1.35 var(--mono); backdrop-filter: blur(6px) }
+.tag b { display: block; font: 600 15px var(--sans) }
+.a .tag { left: 16px } .b .tag { right: 16px; text-align: right }
+.b .tag.good b { color: #8fe0ae }
+@media (max-width: 600px) { .tag { font-size: 11px; padding: 6px 9px; bottom: 10px } .tag b { font-size: 13px } .a .tag { left: 10px } .b .tag { right: 10px } }
+
+/* hero */
+.hero { background: var(--sand); color: var(--sand-ink); padding-top: clamp(40px, 6vw, 80px) }
+.hero .btn-ink { color: var(--sand-ink) }
+.photo svg { width: 100%; height: 100% }
+/* the "before" is the same picture with JPEG-ish noise, so the eye has something to look for */
+.grain { position: absolute; inset: 0; background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0,0,0,.035) 0 1px, transparent 1px 3px) }
+
+/* speech */
+.speech { background: var(--blue); color: #eef2f6 }
+.speech .cmp { background: #16293b }
+.wv { position: absolute; inset: 0; display: flex; align-items: center; gap: 3px; padding: 0 6% 40px }
+.wv i { flex: 1; background: #8fb4d3; border-radius: 2px; opacity: .9 }
+.srt { position: absolute; inset: 0; background: #f6f3ec; color: #1b1a18; padding: 7% 7% 60px; font: 15px/1.6 var(--mono); display: grid; align-content: start; gap: 14px; overflow: hidden }
+.srt div b { display: block; font-weight: 400; color: #6a6862; font-size: 13px }
+.srt div span { font-family: var(--sans); font-size: 17px }
+
+/* scan */
+.scan .cmp { background: #e6e1d6 }
+.sheet { position: absolute; inset: 7% 12%; background: #fbfaf6; padding: 7% 8%; font: 500 clamp(11px, 1.35vw, 15px)/1.5 var(--mono); color: #2b2926; box-shadow: 0 2px 6px rgba(0,0,0,.12) }
+.sheet p { margin-bottom: .6em } .sheet .r { display: flex; justify-content: space-between } .sheet .t { border-top: 1px solid #ccc5b6; padding-top: .4em; font-weight: 700 }
+.a .sheet { transform: rotate(-2.2deg); filter: blur(.5px) contrast(.85); background: #f1ece0 }
+.a .sheet::after { content: ""; position: absolute; inset: 0; background: radial-gradient(80% 60% at 70% 30%, transparent 40%, rgba(110,90,60,.18)); }
+.b .sheet mark { background: #f6e3a6; color: inherit; border-radius: 2px; box-shadow: 0 0 0 2px #f6e3a6 }
+.b .sheet .sel { background: rgba(47,95,138,.22) }
+
+/* csv */
+.csv { background: var(--ochre); color: var(--ochre-ink) }
+.tbl { position: absolute; inset: 9% 7%; background: #fff; color: #1b1a18; border-radius: 10px; overflow: hidden; font: clamp(11px, 1.3vw, 14px)/1 var(--mono); box-shadow: 0 2px 6px rgba(0,0,0,.12) }
+.tbl div { display: grid; grid-template-columns: 1.2fr 1.2fr .9fr; border-bottom: 1px solid #ece9e3; min-height: 15% }
+.tbl div:first-child { background: #f1efea; color: #6a6862 }
+.tbl span { display: flex; align-items: center; padding: 0 10px; border-right: 1px solid #ece9e3; white-space: pre; overflow: hidden }
+.tbl .bad { color: #b8382b } .tbl .ws { background: rgba(184,56,43,.13) } .tbl .ok { color: #1f7a45 }
+.csv .cmp { background: #c99a37 }
+
+/* categories */
+.cats { background: var(--ink); color: #f1ede6 }
+.clist { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: clamp(28px, 4.2vw, 58px); line-height: 1.15; font-weight: 620; letter-spacing: -.03em }
+.clist a { text-decoration: none; color: #6d6862; transition: color .3s }
+.clist a sup { font: 500 .3em var(--mono); letter-spacing: 0; margin-left: .15em; vertical-align: .9em; color: #8f8a81 }
+.clist a:hover, .clist a.lit { color: #f1ede6 } .clist a.lit sup { color: var(--red) }
+
+/* ways */
+.ways4 { margin-top: 40px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px }
+.ways4 article { border-radius: 18px; background: var(--white); box-shadow: inset 0 0 0 1px var(--line); padding: 20px; display: grid; gap: 10px; align-content: start }
+.ways4 h3 { font-size: 17px; font-weight: 600 }
+.ways4 pre { margin: 0; font: 12.5px/1.6 var(--mono); color: var(--mute); white-space: pre-wrap; overflow-wrap: anywhere }
+.ways4 a { font-size: 14px; color: var(--red); font-weight: 600; text-decoration: none }
+@media (max-width: 960px) { .ways4 { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@media (max-width: 520px) { .ways4 { grid-template-columns: minmax(0, 1fr) } }
+.priv { background: var(--red); color: #fff }
+.pv { margin-top: 36px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; font-size: 15.5px }
+.pv h3 { font-size: 18px; font-weight: 620; margin-bottom: 6px }
+.pv p { opacity: .9 }
+@media (max-width: 760px) { .pv { grid-template-columns: minmax(0, 1fr) } }
+.tz { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
+.tz a { padding: 28px; border-radius: 22px; background: var(--white); box-shadow: inset 0 0 0 1px var(--line); text-decoration: none; display: grid; gap: 10px }
+.tz h3 { font-size: 24px; font-weight: 620; letter-spacing: -.02em } .tz p { color: var(--mute) } .tz span { color: var(--red); font-weight: 600 }
+@media (max-width: 760px) { .tz { grid-template-columns: minmax(0, 1fr) } }
+.dl { background: var(--sand); color: var(--sand-ink); text-align: center }
+.dl .ctas { justify-content: center } .dl .btn-ink { color: var(--sand-ink) }
+.plats { margin: 28px auto 0; max-width: 780px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px }
+.plats div { padding: 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 25%, transparent); text-align: left; display: grid }
+.plats span { font-size: 13.5px; opacity: .75 }
+@media (max-width: 640px) { .plats { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+footer { padding: 48px 0 64px; font-size: 14px; color: var(--mute) }
+footer .wrap { display: grid; grid-template-columns: 2fr repeat(3, 1fr); gap: 24px }
+footer b { display: block; color: var(--paper-ink); margin-bottom: 6px; font-weight: 600 }
+footer a { display: block; text-decoration: none; line-height: 1.9 }
+@media (max-width: 700px) { footer .wrap { grid-template-columns: 1fr 1fr } }
+.nav .btn { white-space: nowrap }
+@media (max-width: 420px) { .nav .btn { padding: 0 14px; font-size: 13px } .logo { font-size: 16px } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="g-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b5079"/><stop offset=".55" stop-color="#b98a9c"/><stop offset=".78" stop-color="#e2b4a6"/></linearGradient>
+    <radialGradient id="g-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff1dc" stop-opacity=".95"/><stop offset="1" stop-color="#ffe3cc" stop-opacity="0"/></radialGradient>
+  </defs>
+  <symbol id="ph-dune" viewBox="0 0 224 150" preserveAspectRatio="xMidYMid slice">
+    <rect width="224" height="150" fill="url(#g-sky)"/><circle cx="98" cy="84" r="36" fill="url(#g-glow)"/><circle cx="98" cy="84" r="8.5" fill="#fff4e4"/>
+    <path d="M0 98 C30 92 52 84 78 88 S120 80 148 86 S196 92 224 88 V150 H0Z" fill="#c4898a"/><path d="M0 112 C40 104 70 108 104 102 S170 98 224 108 V150 H0Z" fill="#9c6873"/>
+    <path d="M0 124 C50 118 92 126 140 120 S200 118 224 122 V150 H0Z" fill="#5e3e4f"/><path d="M0 138 C60 132 120 136 224 134 V150 H0Z" fill="#2f2028"/>
+  </symbol>
+  <symbol id="logo" viewBox="0 0 100 100"><rect x="10" y="24" width="80" height="58" rx="10" fill="none" stroke="currentColor" stroke-width="8"/><line x1="10" y1="46" x2="90" y2="46" stroke="currentColor" stroke-width="8"/><rect x="41" y="39" width="18" height="14" rx="2" fill="#e0533d"/></symbol>
+  <symbol id="arrows" viewBox="0 0 24 24"><path d="m9 6-6 6 6 6M15 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="nav"><div class="wrap">
+  <a class="logo" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>Dogubako</a>
+  <nav aria-label="Main"><a href="https://dogubako.app/tools/">Tools</a><a href="https://dogubako.app/self-hosting/">Self-hosting</a><a href="https://dogubako.app/agents/">Agents</a><a href="https://docs.dogubako.app/">Docs</a></nav>
+  <a class="btn btn-ink" href="https://dogubako.app/download/"><span>Download alpha release</span></a>
+</div></header>
+
+<main id="top">
+<section class="band hero" aria-labelledby="h1">
+  <div class="wrap split">
+    <div>
+      <h1 id="h1">The file tools you keep googling, in one app.</h1>
+      <p class="lede">The same photo, a quarter of the size. 225 tools like this one, free and open source, on your computer or your own server. Drag the line to compare.</p>
+      <div class="ctas"><a class="btn btn-ink" href="https://dogubako.app/download/"><span>Download alpha release</span></a><a class="btn btn-line" href="https://demo.dogubako.app/">Try it in your browser</a></div>
+      <p class="facts">No account. Macs with Apple silicon and Linux today, and any Linux server.</p>
+    </div>
+    <div class="cmp photo" data-auto>
+      <div class="a"><svg viewBox="0 0 224 150" preserveAspectRatio="xMidYMid slice"><use href="#ph-dune"/></svg><span class="grain"></span><span class="tag"><b>4.2 MB</b>IMG_2041.heic</span></div>
+      <div class="b"><svg viewBox="0 0 224 150" preserveAspectRatio="xMidYMid slice"><use href="#ph-dune"/></svg><span class="tag good"><b>1.1 MB</b>IMG_2041.webp, quality 75</span></div>
+      <div class="hd"><span class="knob" role="slider" tabindex="0" aria-label="Compare the original and the compressed photo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><svg><use href="#arrows"/></svg></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band speech" aria-labelledby="h-sp">
+  <div class="wrap split rev">
+    <div>
+      <h2 id="h-sp">An hour of interview, turned into subtitles.</h2>
+      <p class="lede">Offline speech to text with whisper.cpp. Text, SRT, WebVTT, JSON or Markdown, with word timestamps if you want them.</p>
+      <a class="tool" href="https://dogubako.app/tools/?q=Transcribe">speech.transcribe</a>
+    </div>
+    <div class="cmp" data-auto>
+      <div class="a"><div class="wv" id="wv"></div><span class="tag"><b>interview.m4a</b>58:12 · 38 MB</span></div>
+      <div class="b"><div class="srt">
+        <div><b>1 · 00:00:00,400 → 00:00:02,600</b><span>So, how did the move to Lisbon go?</span></div>
+        <div><b>2 · 00:00:02,950 → 00:00:05,900</b><span>Honestly, better than I expected. The first week was chaos,</span></div>
+        <div><b>3 · 00:00:06,150 → 00:00:08,100</b><span>but the studio was ready by Friday.</span></div>
+        <div><b>4 · 00:00:08,600 → 00:00:11,200</b><span>And the light there, for photos?</span></div>
+      </div><span class="tag good"><b>interview.srt</b>812 cues</span></div>
+      <div class="hd"><span class="knob" role="slider" tabindex="0" aria-label="Compare the recording and its subtitles" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><svg><use href="#arrows"/></svg></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band scan" aria-labelledby="h-sc">
+  <div class="wrap split">
+    <div>
+      <h2 id="h-sc">A photo of a page, made searchable.</h2>
+      <p class="lede">OCR adds an invisible text layer to a scanned PDF, so you can search it, select it and copy from it. Or take the text out on its own.</p>
+      <a class="tool" href="https://dogubako.app/tools/?q=OCR">pdf.ocr</a>
+    </div>
+    <div class="cmp" data-auto>
+      <div class="a"><div class="sheet"><p style="font-weight:700">INVOICE 0427</p><p style="opacity:.7">Studio Hanami, Lisboa</p><p class="r"><span>Lamp repair</span><span>45.00</span></p><p class="r"><span>Paper shades (2)</span><span>38.00</span></p><p class="r"><span>Delivery</span><span>12.00</span></p><p class="r t"><span>Total</span><span>95.00</span></p></div><span class="tag"><b>scan.pdf</b>Not searchable</span></div>
+      <div class="b"><div class="sheet"><p style="font-weight:700">INVOICE 0427</p><p style="opacity:.7">Studio Hanami, Lisboa</p><p class="r"><span class="sel">Lamp repair</span><span class="sel">45.00</span></p><p class="r"><span>Paper shades (2)</span><span>38.00</span></p><p class="r"><span>Delivery</span><span>12.00</span></p><p class="r t"><span><mark>Total</mark></span><span>95.00</span></p></div><span class="tag good"><b>scan.pdf</b>“total”: 1 match</span></div>
+      <div class="hd"><span class="knob" role="slider" tabindex="0" aria-label="Compare the scan before and after OCR" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><svg><use href="#arrows"/></svg></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band csv" aria-labelledby="h-cv">
+  <div class="wrap split rev">
+    <div>
+      <h2 id="h-cv">The spreadsheet someone sent you, cleaned.</h2>
+      <p class="lede">Trim cells, blank out N/A and NULL, turn dates into ISO 8601, drop empty rows and columns.</p>
+      <a class="tool" href="https://dogubako.app/tools/?q=Clean%20CSV">data.clean</a>
+    </div>
+    <div class="cmp" data-auto>
+      <div class="a"><div class="tbl"><div><span>name</span><span>joined</span><span>city</span></div><div><span class="ws">  Ana Ruiz </span><span>03/15/2024</span><span>Porto</span></div><div><span>Ben Ito</span><span class="bad">N/A</span><span class="ws"> Osaka</span></div><div><span></span><span></span><span></span></div><div><span>Chloé Martin</span><span>07/30/2025</span><span class="bad">NULL</span></div></div><span class="tag"><b>members.csv</b>5 rows</span></div>
+      <div class="b"><div class="tbl"><div><span>name</span><span>joined</span><span>city</span></div><div><span>Ana Ruiz</span><span class="ok">2024-03-15</span><span>Porto</span></div><div><span>Ben Ito</span><span></span><span>Osaka</span></div><div><span>Chloé Martin</span><span class="ok">2025-07-30</span><span></span></div></div><span class="tag good"><b>members.csv</b>4 rows, 6 cells fixed</span></div>
+      <div class="hd"><span class="knob" role="slider" tabindex="0" aria-label="Compare the CSV before and after cleaning" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><svg><use href="#arrows"/></svg></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band cats" aria-labelledby="h-ct">
+  <div class="wrap">
+    <h2 id="h-ct">And <span id="more">221</span> more, in twelve drawers.</h2>
+    <div class="clist" id="clist"></div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="h-w">
+  <div class="wrap">
+    <h2 id="h-w">One tool, four ways in.</h2>
+    <p class="lede" style="color:var(--mute);opacity:1">Each tool is described once. The app's form, the command, the HTTP call and the MCP call come from that description and run on the same engine.</p>
+    <div class="ways4">
+      <article><h3>Desktop and web app</h3><pre>Compress Images
+Quality 75 · WebP · Run</pre><a href="https://dogubako.app/download/">Download →</a></article>
+      <article><h3>Command line</h3><pre>$ dogubako image compress dune.jpg --quality 75 --format webp</pre><a href="https://docs.dogubako.app/cli/overview/">CLI guide →</a></article>
+      <article><h3>HTTP API</h3><pre>POST /api/v1/tools/image.compress/run</pre><a href="https://docs.dogubako.app/reference/http-api/">API reference →</a></article>
+      <article><h3>MCP, for agents</h3><pre>dogubako_run_tool { "tool": "image.compress" }</pre><a href="https://docs.dogubako.app/agents/overview/">MCP guide →</a></article>
+    </div>
+  </div>
+</section>
+
+<section class="band priv" aria-labelledby="h-pv">
+  <div class="wrap">
+    <h2 id="h-pv">Your files go where Dogubako runs, and nowhere else.</h2>
+    <div class="pv">
+      <div><h3>No account</h3><p>Nothing to sign up for: no account with us, no Dogubako cloud, no telemetry.</p></div>
+      <div><h3>In the desktop app</h3><p>Files are processed on your computer, by engines that run on it.</p></div>
+      <div><h3>On your own server</h3><p>Files go to your server and stay there. You decide who gets an account.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-label="Self-hosting and agents">
+  <div class="wrap tz">
+    <a href="https://dogubako.app/self-hosting/"><h3>Run it on your own server</h3><p>Build it with Docker Compose on any Linux machine. The web UI works on phones, and everyone gets an account of their own.</p><span>Self-hosting →</span></a>
+    <a href="https://dogubako.app/agents/"><h3>Give your agents the same tools</h3><p>MCP, an HTTP API and a CLI, with one token per agent that only opens the tools you list.</p><span>Agents →</span></a>
+  </div>
+</section>
+
+<section class="band dl" aria-labelledby="h-dl">
+  <div class="wrap">
+    <h2 id="h-dl">The third alpha is out.</h2>
+    <p class="lede" style="margin-left:auto;margin-right:auto">0.1.0-alpha.3 is for Macs with Apple silicon on macOS 15 or later and for Linux on x86-64.</p>
+    <div class="plats"><div><b>macOS</b><span>Apple silicon</span></div><div><b>Linux desktop</b><span>x86-64 .deb</span></div><div><b>Server</b><span>Docker, from source</span></div><div><b>Windows</b><span>After the alpha</span></div></div>
+    <div class="ctas"><a class="btn btn-ink" href="https://dogubako.app/download/"><span>Download page</span></a><a class="btn btn-line" href="https://demo.dogubako.app/">Try it in your browser</a></div>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">
+  <div><a class="logo" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>Dogubako</a><p style="margin-top:8px">Free and open source, AGPL-3.0-or-later.</p></div>
+  <div><b>Product</b><a href="https://dogubako.app/tools/">Tools</a><a href="https://dogubako.app/download/">Download</a><a href="https://demo.dogubako.app/">Try in your browser</a></div>
+  <div><b>Docs</b><a href="https://docs.dogubako.app/">Documentation</a><a href="https://docs.dogubako.app/cli/overview/">CLI</a><a href="https://docs.dogubako.app/agents/overview/">MCP</a></div>
+  <div><b>Project</b><a href="https://github.com/Mischa-dev/Dogubako">Source code</a><a href="https://github.com/Mischa-dev/Dogubako/releases">Releases</a></div>
+</div></footer>
+
+<script src="assets/tools-data.js"></script>
+<script>
+{
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const TOOLS = window.DGB_TOOLS || [], CATS = window.DGB_CATS || [];
+
+/* waveform */
+document.getElementById('wv').innerHTML = Array.from({ length: 64 }, (_, i) => { const quiet = i % 17 > 13; const h = quiet ? 4 + (i % 3) * 2 : 14 + 70 * Math.abs(Math.sin(i * 1.31) * Math.cos(i / 5.3)); return `<i style="height:${h.toFixed(0)}%"></i>`; }).join('');
+
+/* compare sliders: they sweep on their own until someone drags one */
+const cmps = [...document.querySelectorAll('.cmp')].map((el, k) => ({ el, knob: el.querySelector('.knob'), x: 50, user: false, on: false, phase: k * 1.3 }));
+function setX(c, x) { c.x = Math.max(0, Math.min(100, x)); c.el.style.setProperty('--x', c.x.toFixed(2) + '%'); c.knob.setAttribute('aria-valuenow', Math.round(c.x)); }
+cmps.forEach((c) => {
+  setX(c, 50);
+  const at = (e) => { const r = c.el.getBoundingClientRect(); setX(c, (e.clientX - r.left) / r.width * 100); };
+  let drag = false, sx = 0, sy = 0;
+  c.el.addEventListener('pointerdown', (e) => { drag = true; sx = e.clientX; sy = e.clientY; c.user = true; c.el.setPointerCapture(e.pointerId); at(e); });
+  c.el.addEventListener('pointermove', (e) => { if (drag) at(e); });
+  c.el.addEventListener('pointerup', () => { drag = false; });
+  c.el.addEventListener('pointercancel', () => { drag = false; });
+  c.knob.addEventListener('keydown', (e) => { const d = e.key === 'ArrowLeft' ? -5 : e.key === 'ArrowRight' ? 5 : e.key === 'Home' ? -100 : e.key === 'End' ? 100 : 0; if (d) { e.preventDefault(); c.user = true; setX(c, c.x + d); } });
+  new IntersectionObserver((es) => { c.on = es[0].isIntersecting; }).observe(c.el);
+});
+function sweep(now) {
+  cmps.forEach((c) => { if (c.on && !c.user) setX(c, 50 + 36 * Math.sin(now / 1500 + c.phase)); });
+  requestAnimationFrame(sweep);
+}
+if (!still) requestAnimationFrame(sweep);
+
+/* categories: names light up one after another */
+document.getElementById('more').textContent = TOOLS.length - 4;
+const clist = document.getElementById('clist');
+clist.innerHTML = CATS.map((c, i) => `<a href="https://dogubako.app/tools/#${esc(c[0])}">${esc(c[1])}<sup>${TOOLS.filter((t) => t[0] === i).length}</sup></a>`).join('');
+const links = [...clist.children];
+let li = 0;
+if (!still) setInterval(() => { links.forEach((a, i) => a.classList.toggle('lit', i === li % links.length)); li++; }, 900);
+}
+</script>
+</body>
+</html>

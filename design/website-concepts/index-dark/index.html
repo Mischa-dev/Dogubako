@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dogubako, the index</title>
+<meta name="claude:search" content="A dark homepage redesign concept for Dogubako, a free and open-source app of 225 file tools. The hero is a moving wall of every tool name that lights up as you search; below, a scroll story runs one photo through four tools, then big figures, four ways to run a tool, privacy and the alpha download on a red band.">
+<style>
+@font-face { font-family: "Instrument Sans"; src: url("assets/instrument-sans-latin-wght-normal.woff2") format("woff2-variations"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "DM Mono"; src: url("assets/dm-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "DM Mono"; src: url("assets/dm-mono-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+:root {
+  color-scheme: dark;
+  --bg: #0f0e0d; --bg-2: #181715; --bg-3: #22201d; --ink: #f1ede6; --ink-2: #c4bfb6; --ink-3: #8f8a81; --dim: #2f2c28; --line: #2a2825; --red: #e0533d; --paper: #f6f3ec;
+  --sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; --mono: "DM Mono", ui-monospace, Menlo, monospace;
+  --out: cubic-bezier(.16,1,.3,1);
+}
+* { box-sizing: border-box; min-width: 0 }
+html { scroll-padding-top: 72px }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--sans); overflow-x: clip; -webkit-font-smoothing: antialiased }
+a { color: inherit } h1, h2, h3, p { margin: 0 }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px }
+.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 20px; border-radius: 999px; font-weight: 600; font-size: 15px; text-decoration: none }
+.btn-w { background: var(--ink); color: var(--bg) } .btn-l { box-shadow: inset 0 0 0 1.5px #45413b }
+.btn-l:hover { box-shadow: inset 0 0 0 1.5px var(--ink-3) }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 3px }
+.nav { position: fixed; inset: 0 0 auto; z-index: 50; background: linear-gradient(var(--bg) 30%, transparent) }
+.nav .wrap { display: flex; align-items: center; gap: 28px; height: 68px }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 17px; text-decoration: none }
+.logo svg { width: 26px; height: 26px }
+.nav nav { display: flex; gap: 22px; font-size: 15px; color: var(--ink-2) } .nav nav a { text-decoration: none } .nav nav a:hover { color: var(--ink) }
+.nav .btn { margin-left: auto; min-height: 40px; font-size: 14px }
+@media (max-width: 760px) { .nav nav { display: none } }
+
+/* hero: the wall */
+.hero { position: relative; height: max(640px, 100svh); overflow: hidden; display: grid; place-items: center }
+.wall { position: absolute; inset: -4% 0; display: flex; flex-direction: column; justify-content: space-between; font-size: clamp(22px, 3.1vw, 44px); font-weight: 600; letter-spacing: -.02em; line-height: 1.15; color: var(--dim); user-select: none }
+.row { display: flex; width: max-content; white-space: nowrap; will-change: transform }
+.row span { padding: 0 .45em; transition: color .35s }
+.row span.hit { color: var(--ink) }
+.row span.hit.top { color: var(--red) }
+.wall::after { content: ""; position: absolute; inset: 0; background: radial-gradient(48% 44% at 50% 52%, var(--bg) 38%, color-mix(in srgb, var(--bg) 60%, transparent) 68%, transparent 100%); pointer-events: none }
+.hero-c { position: relative; z-index: 2; width: min(760px, calc(100% - 40px)); text-align: center; display: grid; gap: 22px; justify-items: center; padding-top: 40px }
+h1 { font-size: clamp(40px, 6vw, 80px); line-height: 1; letter-spacing: -.04em; font-weight: 650 }
+.lede { font-size: 18px; color: var(--ink-2); max-width: 34em }
+.find { position: relative; width: min(540px, 100%); }
+.find input { width: 100%; height: 58px; border: 0; border-radius: 16px; padding: 0 120px 0 52px; background: var(--bg-3); color: var(--ink); font: 18px var(--sans); box-shadow: inset 0 0 0 1px #3a3732; outline: none }
+.find input:focus { box-shadow: inset 0 0 0 2px var(--ink-3) }
+.find svg { position: absolute; left: 18px; top: 19px; width: 20px; height: 20px; color: var(--ink-3) }
+.find .cnt { position: absolute; right: 18px; top: 19px; font: 13px var(--mono); color: var(--ink-3) }
+.res { list-style: none; margin: 8px 0 0; padding: 6px; border-radius: 16px; background: var(--bg-2); box-shadow: 0 0 0 1px var(--line), 0 30px 60px -20px #000; text-align: left; position: absolute; left: 0; right: 0; top: 100%; z-index: 3 }
+.res:empty { display: none }
+.res a { display: flex; justify-content: space-between; gap: 16px; padding: 10px 12px; border-radius: 10px; text-decoration: none; font-size: 15px }
+.res a:hover, .res a:focus-visible { background: var(--bg-3) }
+.res small { font: 12.5px var(--mono); color: var(--ink-3); white-space: nowrap }
+.ctas { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center }
+.facts { font-size: 14px; color: var(--ink-3) }
+
+/* scroll story */
+.story { position: relative; height: 420vh }
+.story .pin { position: sticky; top: 0; height: 100svh; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: 24px; max-width: 1240px; margin: 0 auto; padding: 80px 24px 40px }
+.story h2 { font-size: clamp(32px, 4vw, 52px); line-height: 1.05; letter-spacing: -.03em; font-weight: 650 }
+.steps { list-style: none; margin: 34px 0 0; padding: 0; display: grid; gap: 4px }
+.steps li { display: grid; grid-template-columns: 34px 1fr; gap: 4px 10px; padding: 14px 0; border-top: 1px solid var(--line); color: var(--ink-3); transition: color .3s }
+.steps li b { font-weight: 600; font-size: 18px }
+.steps li span { grid-column: 2; font-size: 15px; max-height: 0; overflow: hidden; transition: max-height .5s var(--out) }
+.steps li i { font: normal 13px/1.9 var(--mono) }
+.steps li.on { color: var(--ink) } .steps li.on i { color: var(--red) } .steps li.on span { max-height: 4em; color: var(--ink-2) }
+.desk { position: relative; height: min(620px, 72svh); border-radius: 28px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden }
+.photo { position: absolute; left: 50%; top: 46%; width: 62%; aspect-ratio: 4 / 3; transform: translate(-50%, -50%); background: #fff; padding: 10px 10px 0; border-radius: 6px; box-shadow: 0 40px 80px -30px #000; will-change: transform }
+.photo svg { display: block; width: 100%; height: calc(100% - 44px) }
+.photo .cap { display: flex; justify-content: space-between; align-items: center; height: 44px; font: 500 14px var(--mono); color: #222 }
+.badge { padding: 3px 8px; border-radius: 6px; background: #ece8e0; color: #444; font-size: 12.5px }
+.badge.new { background: var(--red); color: #fff }
+.meta { position: absolute; right: 22px; top: 22px; width: min(250px, 42%); padding: 14px 16px; border-radius: 14px; background: var(--bg-3); font: 13px/1.9 var(--mono); color: var(--ink-2) }
+.meta div { display: flex; justify-content: space-between; gap: 10px; position: relative }
+.meta div::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px solid var(--red); transform: scaleX(var(--x, 0)); transform-origin: 0 50% }
+.meta div span:last-child { color: var(--ink); opacity: var(--o, 1) }
+.gauge { position: absolute; left: 22px; right: 22px; bottom: 22px; display: grid; gap: 8px; font: 13px var(--mono); color: var(--ink-3) }
+.gauge .bar { height: 10px; border-radius: 5px; background: var(--bg-3); overflow: hidden }
+.gauge .bar i { display: block; height: 100%; background: var(--ink); transform-origin: 0 50% }
+.gauge .rd { display: flex; justify-content: space-between } .gauge b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums }
+@media (max-width: 860px) {
+  .story { height: 380vh }
+  .story .pin { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; padding-top: 76px; gap: 14px }
+  .steps { margin-top: 12px } .steps li { padding: 8px 0 } .steps li:not(.on) { display: none } .story h2 { font-size: 28px }
+  .desk { height: 100%; min-height: 300px } .photo { width: 78%; top: 52% } .meta { top: 14px; right: 14px; width: 52%; font-size: 11.5px; line-height: 1.7 }
+}
+
+/* figures */
+.figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line) }
+.figs div { padding: 44px 24px; border-right: 1px solid var(--line) } .figs div:last-child { border-right: 0 }
+.figs b { display: block; font-size: clamp(52px, 7vw, 104px); line-height: 1; letter-spacing: -.05em; font-weight: 650; font-variant-numeric: tabular-nums }
+.figs span { color: var(--ink-3) }
+.figs div:first-child b { color: var(--red) }
+@media (max-width: 760px) { .figs { grid-template-columns: repeat(2, minmax(0, 1fr)) } .figs div:nth-child(2) { border-right: 0 } .figs div:nth-child(-n+2) { border-bottom: 1px solid var(--line) } }
+
+section.band { padding: clamp(72px, 10vw, 140px) 0 }
+h2.big { font-size: clamp(34px, 4.6vw, 60px); line-height: 1.02; letter-spacing: -.035em; font-weight: 650; max-width: 16em }
+.sub { margin-top: 16px; font-size: 18px; color: var(--ink-2); max-width: 40em }
+
+/* ways: four cards feed one engine */
+.ways { position: relative; margin-top: 48px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 120px 160px }
+.way { position: relative; z-index: 1; padding: 20px 22px; border-radius: 18px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line) }
+.way h3 { font-size: 16px; font-weight: 600; display: flex; justify-content: space-between; gap: 10px }
+.way h3 a { font-weight: 400; font-size: 14px; color: var(--ink-3) }
+.way pre { margin: 12px 0 0; font: 13px/1.65 var(--mono); color: var(--ink-2); overflow-x: auto; white-space: pre }
+.way .p { color: var(--red) } .way .s { color: #e8c48f } .way .c { color: var(--ink-3) }
+.way.pulse { box-shadow: inset 0 0 0 1.5px var(--red) }
+.engine { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; padding: 14px 20px; border-radius: 999px; background: var(--red); color: #fff; font: 500 15px var(--mono); white-space: nowrap; box-shadow: 0 0 0 8px var(--bg) }
+.wires { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; overflow: visible }
+.wires path { fill: none; stroke: #3a3732; stroke-width: 1.5; stroke-dasharray: 4 6 }
+.wires circle { fill: var(--red) }
+@media (max-width: 860px) { .ways { grid-template-columns: minmax(0, 1fr); gap: 14px } .engine { position: static; transform: none; justify-self: center; order: 5; margin-top: 8px } .wires { display: none } }
+
+/* privacy */
+.priv { text-align: left }
+.priv h2.big { font-size: clamp(40px, 6.6vw, 96px); max-width: 12em }
+.priv h2 .fade { color: var(--ink-3) }
+.pcols { margin-top: 48px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; font-size: 15px; color: var(--ink-2) }
+.pcols h3 { color: var(--ink); font-size: 17px; font-weight: 600; margin-bottom: 6px }
+@media (max-width: 860px) { .pcols { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@media (max-width: 520px) { .pcols { grid-template-columns: minmax(0, 1fr) } }
+.tz { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--line) }
+.tz a { display: grid; gap: 10px; padding: 40px 28px 44px 0; text-decoration: none }
+.tz a + a { padding-left: 28px; border-left: 1px solid var(--line) }
+.tz h3 { font-size: clamp(24px, 2.6vw, 34px); letter-spacing: -.025em; font-weight: 620 }
+.tz p { color: var(--ink-2); max-width: 30em } .tz .go { color: var(--red); font-weight: 600 }
+.tz a:hover h3 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px }
+@media (max-width: 760px) { .tz { grid-template-columns: minmax(0, 1fr) } .tz a + a { padding-left: 0; border-left: 0; border-top: 1px solid var(--line) } }
+
+.dl { background: var(--red); color: #160c0a }
+.dl .wrap { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 40px; align-items: end }
+.dl h2.big { color: #160c0a }
+.dl .sub { color: #3b1610 }
+.dl ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; border-top: 1.5px solid #160c0a }
+.dl li { display: flex; justify-content: space-between; padding: 14px 0; border-bottom: 1.5px solid rgba(22,12,10,.25); font-weight: 600; font-size: 18px }
+.dl li span { font-weight: 400; color: #3b1610 }
+.dl .ctas { justify-content: flex-start; margin-top: 28px }
+.dl .btn-w { background: #160c0a; color: #fff } .dl .btn-l { box-shadow: inset 0 0 0 1.5px #160c0a }
+@media (max-width: 860px) { .dl .wrap { grid-template-columns: minmax(0, 1fr) } }
+footer { padding: 48px 0 64px; font-size: 14px; color: var(--ink-3) }
+footer .wrap { display: grid; grid-template-columns: 2fr repeat(3, 1fr); gap: 24px }
+footer b { display: block; color: var(--ink); margin-bottom: 6px; font-weight: 600 }
+footer a { display: block; text-decoration: none; line-height: 1.9 } footer a:hover { color: var(--ink) }
+@media (max-width: 700px) { footer .wrap { grid-template-columns: 1fr 1fr } }
+@media (prefers-reduced-motion: reduce) { .story { height: auto } .story .pin { position: static; height: auto } .steps li span { max-height: none } .steps li:not(.on) { display: grid !important } }
+.nav .btn { white-space: nowrap }
+@media (max-width: 420px) { .nav .btn { padding: 0 14px; font-size: 13px } .logo { font-size: 16px } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="g-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b5079"/><stop offset=".55" stop-color="#b98a9c"/><stop offset=".78" stop-color="#e2b4a6"/></linearGradient>
+    <radialGradient id="g-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff1dc" stop-opacity=".95"/><stop offset="1" stop-color="#ffe3cc" stop-opacity="0"/></radialGradient>
+  </defs>
+  <symbol id="ph-dune" viewBox="0 0 224 150" preserveAspectRatio="xMidYMid slice">
+    <rect width="224" height="150" fill="url(#g-sky)"/><circle cx="98" cy="84" r="36" fill="url(#g-glow)"/><circle cx="98" cy="84" r="8.5" fill="#fff4e4"/>
+    <path d="M0 98 C30 92 52 84 78 88 S120 80 148 86 S196 92 224 88 V150 H0Z" fill="#c4898a"/><path d="M0 112 C40 104 70 108 104 102 S170 98 224 108 V150 H0Z" fill="#9c6873"/>
+    <path d="M0 124 C50 118 92 126 140 120 S200 118 224 122 V150 H0Z" fill="#5e3e4f"/><path d="M0 138 C60 132 120 136 224 134 V150 H0Z" fill="#2f2028"/>
+  </symbol>
+  <symbol id="logo" viewBox="0 0 100 100"><rect x="10" y="24" width="80" height="58" rx="10" fill="none" stroke="currentColor" stroke-width="8"/><line x1="10" y1="46" x2="90" y2="46" stroke="currentColor" stroke-width="8"/><rect x="41" y="39" width="18" height="14" rx="2" fill="#e0533d"/></symbol>
+</svg>
+
+<header class="nav"><div class="wrap">
+  <a class="logo" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>Dogubako</a>
+  <nav aria-label="Main"><a href="https://dogubako.app/tools/">Tools</a><a href="https://dogubako.app/self-hosting/">Self-hosting</a><a href="https://dogubako.app/agents/">Agents</a><a href="https://docs.dogubako.app/">Docs</a></nav>
+  <a class="btn btn-w" href="https://dogubako.app/download/">Download alpha release</a>
+</div></header>
+
+<main id="top">
+<section class="hero" aria-labelledby="h1">
+  <div class="wall" id="wall" aria-hidden="true"></div>
+  <div class="hero-c">
+    <h1 id="h1">The file tools you keep googling, in one app.</h1>
+    <p class="lede">225 tools for images, video, audio, PDFs, text and data. Free and open source, on your computer or your own server.</p>
+    <div class="find">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m21 21-4.3-4.3"/><circle cx="11" cy="11" r="8"/></svg>
+      <label for="q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search all tools</label>
+      <input id="q" type="text" placeholder="What do you need to do?" autocomplete="off" spellcheck="false">
+      <span class="cnt" id="cnt"></span>
+      <ul class="res" id="res"></ul>
+    </div>
+    <div class="ctas"><a class="btn btn-w" href="https://dogubako.app/download/">Download alpha release</a><a class="btn btn-l" href="https://demo.dogubako.app/">Try it in your browser</a></div>
+    <p class="facts">No account. Macs with Apple silicon and Linux today, and any Linux server.</p>
+  </div>
+</section>
+
+<section class="story" id="story" aria-labelledby="h-story">
+  <div class="pin">
+    <div>
+      <h2 id="h-story">A photo ready for email, in four tools.</h2>
+      <ol class="steps" id="steps">
+        <li class="on"><i>1</i><b>Remove Image Metadata</b><span>The camera, the date and the GPS position come off.</span></li>
+        <li><i>2</i><b>Resize Images</b><span>4032 pixels wide is more than any inbox needs. 1600 is plenty.</span></li>
+        <li><i>3</i><b>Compress Images</b><span>Re-encoded at quality 75: you can't tell, the attachment can.</span></li>
+        <li><i>4</i><b>Convert Images</b><span>WebP for the web, or JPEG for anyone. The original stays where it was.</span></li>
+      </ol>
+    </div>
+    <div class="desk" aria-hidden="true">
+      <div class="meta" id="meta">
+        <div><span>camera</span><span>X-T5</span></div>
+        <div><span>taken</span><span>2026-08-14</span></div>
+        <div><span>gps</span><span>38.71, -9.14</span></div>
+        <div><span>size</span><span id="mSize">4032×3024</span></div>
+      </div>
+      <div class="photo" id="photo"><svg viewBox="0 0 224 150" preserveAspectRatio="xMidYMid slice"><use href="#ph-dune"/></svg><div class="cap"><span id="pName">IMG_2041.jpg</span><span class="badge" id="pBadge">JPEG</span></div></div>
+      <div class="gauge"><div class="rd"><span>file size</span><b id="gSize">4.2 MB</b></div><div class="bar"><i id="gBar"></i></div></div>
+    </div>
+  </div>
+</section>
+
+<div class="figs wrap" style="padding:0" id="figs">
+  <div><b data-n="225">225</b><span>tools</span></div>
+  <div><b data-n="12">12</b><span>categories</span></div>
+  <div><b data-n="4">4</b><span>ways to run each one</span></div>
+  <div><b data-n="0">0</b><span>accounts to make</span></div>
+</div>
+
+<section class="band" aria-labelledby="h-ways">
+  <div class="wrap">
+    <h2 class="big" id="h-ways">One tool, four ways in.</h2>
+    <p class="sub">Each tool is described once. The app's form, the command, the HTTP call and the MCP call come from that description and run on the same engine, so they always agree.</p>
+    <div class="ways" id="ways">
+      <svg class="wires" id="wires" aria-hidden="true"></svg>
+      <div class="way"><h3>Desktop and web app <a href="https://dogubako.app/download/">Download</a></h3><pre>Compress Images
+Images         dune.jpg
+Quality        75
+Output format  WebP          <span class="p">Run</span></pre></div>
+      <div class="way"><h3>Command line <a href="https://docs.dogubako.app/cli/overview/">CLI guide</a></h3><pre><span class="p">$</span> dogubako image compress dune.jpg \
+    --quality 75 --format webp
+<span class="c">dune.webp  4.2 MB → 1.1 MB</span></pre></div>
+      <div class="way"><h3>HTTP API <a href="https://docs.dogubako.app/reference/http-api/">Reference</a></h3><pre><span class="p">POST</span> /api/v1/tools/image.compress/run
+{ "params": { "input": [<span class="s">"f_1"</span>],
+  "quality": 75, "format": <span class="s">"webp"</span> } }</pre></div>
+      <div class="way"><h3>MCP, for agents <a href="https://docs.dogubako.app/agents/overview/">MCP guide</a></h3><pre><span class="c"># tools/call</span> dogubako_run_tool
+{ "tool": <span class="s">"image.compress"</span>,
+  "arguments": { "quality": 75 } }</pre></div>
+      <span class="engine">image.compress</span>
+    </div>
+  </div>
+</section>
+
+<section class="band priv" style="padding-top:0" aria-labelledby="h-priv">
+  <div class="wrap">
+    <h2 class="big" id="h-priv">Your files go where Dogubako runs, <span class="fade">and nowhere else.</span></h2>
+    <div class="pcols">
+      <div><h3>No account</h3><p>Nothing to sign up for: no account with us, no Dogubako cloud, no telemetry.</p></div>
+      <div><h3>In the desktop app</h3><p>Files are processed on your computer, by engines that run on it.</p></div>
+      <div><h3>On your own server</h3><p>Files go to your server and stay there. You decide who gets an account.</p></div>
+      <div><h3>Online only on purpose</h3><p>Network &amp; Web tools go online, because that is their job. Typing a sentence instead of picking a tool is off until you turn it on.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap tz" aria-label="Self-hosting and agents">
+  <a href="https://dogubako.app/self-hosting/"><h3>Run it on your own server</h3><p>Build it with Docker Compose on any Linux machine. The web UI works on phones, and everyone gets an account of their own.</p><span class="go">Self-hosting →</span></a>
+  <a href="https://dogubako.app/agents/"><h3>Give your agents the same tools</h3><p>MCP, an HTTP API and a CLI, with one token per agent that only opens the tools you list.</p><span class="go">Agents →</span></a>
+</section>
+
+<section class="band dl" aria-labelledby="h-dl">
+  <div class="wrap">
+    <div>
+      <h2 class="big" id="h-dl">The third alpha is out.</h2>
+      <p class="sub">0.1.0-alpha.3. You can also build Dogubako from source, or run it on a Linux server with Docker Compose.</p>
+      <div class="ctas"><a class="btn btn-w" href="https://dogubako.app/download/">Download page</a><a class="btn btn-l" href="https://demo.dogubako.app/">Try it in your browser</a></div>
+    </div>
+    <ul><li>macOS <span>Apple silicon, 15+</span></li><li>Linux desktop <span>x86-64 .deb</span></li><li>Server <span>Docker, from source</span></li><li>Windows <span>After the alpha</span></li></ul>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">
+  <div><a class="logo" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>Dogubako</a><p style="margin-top:8px">Free and open source, AGPL-3.0-or-later.</p></div>
+  <div><b>Product</b><a href="https://dogubako.app/tools/">Tools</a><a href="https://dogubako.app/download/">Download</a><a href="https://demo.dogubako.app/">Try in your browser</a></div>
+  <div><b>Docs</b><a href="https://docs.dogubako.app/">Documentation</a><a href="https://docs.dogubako.app/cli/overview/">CLI</a><a href="https://docs.dogubako.app/agents/overview/">MCP</a></div>
+  <div><b>Project</b><a href="https://github.com/Mischa-dev/Dogubako">Source code</a><a href="https://github.com/Mischa-dev/Dogubako/releases">Releases</a></div>
+</div></footer>
+
+<script src="assets/tools-data.js"></script>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const prog = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const io = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const lerp = (a, b, p) => a + (b - a) * p;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const TOOLS = window.DGB_TOOLS || [], CATS = window.DGB_CATS || [];
+
+/* ---------- the wall: every tool name, in rows that drift ---------- */
+const wall = $('#wall'), ROWS = 11;
+const order = TOOLS.map((t, i) => i).sort((a, b) => ((a * 7919) % 97) - ((b * 7919) % 97));
+const rows = Array.from({ length: ROWS }, (_, r) => order.filter((_, k) => k % ROWS === r));
+wall.innerHTML = rows.map((ids) => { const h = ids.map((i) => `<span data-i="${i}">${esc(TOOLS[i][1])}</span>`).join(''); return `<div class="row">${h}${h}</div>`; }).join('');
+const rowEls = [...wall.children];
+const spans = [...wall.querySelectorAll('span')];
+const speeds = rowEls.map((_, r) => (r % 2 ? 1 : -1) * (14 + (r * 37) % 19));
+let widths = rowEls.map((el) => el.scrollWidth / 2);
+new ResizeObserver(() => { widths = rowEls.map((el) => el.scrollWidth / 2); }).observe(wall);
+let heroOn = true;
+new IntersectionObserver((es) => { heroOn = es[0].isIntersecting; }).observe($('.hero'));
+function drift(now) {
+  if (heroOn) rowEls.forEach((el, r) => { const w = widths[r] || 1; let x = (now / 1000 * speeds[r]) % w; if (x > 0) x -= w; el.style.transform = `translateX(${x.toFixed(1)}px)`; });
+  requestAnimationFrame(drift);
+}
+if (!still) requestAnimationFrame(drift); else rowEls.forEach((el, r) => { el.style.transform = `translateX(${-r * 90}px)`; });
+
+/* ---------- search lights the wall ---------- */
+const q = $('#q'), res = $('#res'), cnt = $('#cnt');
+const hay = TOOLS.map((t) => (t[1] + ' ' + t[2] + ' ' + t[3] + ' ' + (t[4] || '')).toLowerCase());
+function score(i, words) { let s = 0; const n = TOOLS[i][1].toLowerCase(); for (const w of words) { if (!hay[i].includes(w)) return 0; s += n.startsWith(w) ? 5 : n.includes(w) ? 3 : 1; } return s; }
+function search(v, typed) {
+  const words = v.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = words.length ? TOOLS.map((_, i) => [i, score(i, words)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]) : [];
+  const set = new Set(hits.map((h) => h[0])), top = new Set(hits.slice(0, 5).map((h) => h[0]));
+  spans.forEach((s) => { const i = +s.dataset.i; s.classList.toggle('hit', set.has(i)); s.classList.toggle('top', top.has(i)); });
+  cnt.textContent = words.length ? `${hits.length} tools` : `${TOOLS.length} tools`;
+  res.innerHTML = typed && words.length ? hits.slice(0, 5).map(([i]) => `<li><a href="https://dogubako.app/tools/?q=${encodeURIComponent(TOOLS[i][1])}">${esc(TOOLS[i][1])}<small>${esc(TOOLS[i][2])}</small></a></li>`).join('') : '';
+}
+// until someone types, it searches by itself
+const DEMO = ['smaller', 'subtitles', 'pdf', 'remove', 'json', 'convert'];
+let user = false, di = 0, dTimer = 0;
+function demo() {
+  if (user) return;
+  const word = DEMO[di++ % DEMO.length]; let k = 0;
+  const type = () => { if (user) return; q.value = word.slice(0, ++k); search(q.value, false); if (k < word.length) dTimer = setTimeout(type, 90); else dTimer = setTimeout(erase, 1900); };
+  const erase = () => { if (user) return; q.value = q.value.slice(0, -1); search(q.value, false); if (q.value) dTimer = setTimeout(erase, 40); else dTimer = setTimeout(demo, 500); };
+  type();
+}
+q.addEventListener('focus', () => { if (!user) { user = true; clearTimeout(dTimer); q.value = ''; search('', true); } });
+q.addEventListener('input', () => { user = true; search(q.value, true); });
+q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const a = res.querySelector('a'); if (a) location.href = a.href; } if (e.key === 'Escape') { q.value = ''; search('', true); } });
+search('', false);
+if (!still) setTimeout(demo, 900);
+
+/* ---------- scroll story ---------- */
+const story = $('#story'), stepEls = [...document.querySelectorAll('#steps li')], photo = $('#photo');
+const metaRows = [...document.querySelectorAll('#meta div')].slice(0, 3), mSize = $('#mSize'), pName = $('#pName'), pBadge = $('#pBadge'), gSize = $('#gSize'), gBar = $('#gBar');
+function storyAt(p) { // p: 0..1 through the four steps
+  const s = Math.min(3, Math.floor(p * 4));
+  stepEls.forEach((el, i) => el.classList.toggle('on', i === s));
+  const a = io(prog(p, 0.04, 0.2)), b = io(prog(p, 0.29, 0.45)), c = io(prog(p, 0.54, 0.7)), d = io(prog(p, 0.79, 0.92));
+  metaRows.forEach((el, i) => { const x = prog(a, i * 0.2, 0.6 + i * 0.2); el.style.setProperty('--x', x.toFixed(3)); el.style.setProperty('--o', (1 - x * 0.7).toFixed(3)); });
+  const w = Math.round(lerp(4032, 1600, b)); mSize.textContent = `${w}×${Math.round(w * 0.75)}`;
+  const sc = lerp(1, 0.72, b);
+  photo.style.transform = `translate(-50%, -50%) scale(${sc.toFixed(4)}) rotate(${lerp(0, -2, d).toFixed(2)}deg)`;
+  const mb = lerp(lerp(4.2, 2.9, b), 0.9, c) * lerp(1, 0.78, d);
+  gSize.textContent = mb.toFixed(1) + ' MB';
+  gBar.style.transform = `scaleX(${(mb / 4.2).toFixed(4)})`;
+  const webp = d > 0.5;
+  pName.textContent = webp ? 'IMG_2041.webp' : 'IMG_2041.jpg';
+  pBadge.textContent = webp ? 'WebP' : 'JPEG'; pBadge.classList.toggle('new', webp);
+}
+function onScroll() {
+  const r = story.getBoundingClientRect();
+  const p = clamp(-r.top / (r.height - innerHeight), 0, 1);
+  storyAt(p);
+}
+if (still) { storyAt(1); stepEls.forEach((el) => el.classList.add('on')); } else { addEventListener('scroll', onScroll, { passive: true }); onScroll(); }
+
+/* ---------- figures count up ---------- */
+const figs = [...document.querySelectorAll('#figs b')];
+new IntersectionObserver((es, o) => es.forEach((e) => { if (!e.isIntersecting || still) return; o.disconnect(); const t0 = performance.now(); const step = (now) => { const p = io(prog(now - t0, 0, 1400)); figs.forEach((f) => { f.textContent = Math.round(+f.dataset.n * p); }); if (p < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }), { threshold: 0.6 }).observe($('#figs'));
+
+/* ---------- ways: wires from each card to the engine, a pulse runs along them ---------- */
+const ways = $('#ways'), wires = $('#wires'), cards = [...ways.querySelectorAll('.way')], eng = ways.querySelector('.engine');
+let paths = [];
+function wire() {
+  const b = ways.getBoundingClientRect(), e = eng.getBoundingClientRect();
+  const ex = e.left - b.left + e.width / 2, ey = e.top - b.top + e.height / 2;
+  wires.innerHTML = cards.map((c) => { const r = c.getBoundingClientRect(); const left = r.left - b.left < ex; const x = left ? r.right - b.left : r.left - b.left; const y = r.top - b.top + r.height / 2; return `<path d="M${x} ${y} C${(x + ex) / 2} ${y} ${(x + ex) / 2} ${ey} ${ex} ${ey}"/>`; }).join('') + '<circle r="4" id="pulse"/>';
+  paths = [...wires.querySelectorAll('path')];
+}
+wire(); new ResizeObserver(wire).observe(ways);
+let waysOn = false;
+new IntersectionObserver((es) => { waysOn = es[0].isIntersecting; }).observe(ways);
+function pulse(now) {
+  const dot = $('#pulse');
+  if (waysOn && dot && paths.length) {
+    const k = Math.floor(now / 1600) % 4, p = io(prog(now % 1600, 0, 1200));
+    const path = paths[k], L = path.getTotalLength(), pt = path.getPointAtLength(L * p);
+    dot.setAttribute('cx', pt.x); dot.setAttribute('cy', pt.y); dot.style.opacity = p < 1 ? 1 : 0;
+    cards.forEach((c, i) => c.classList.toggle('pulse', i === k && p < 0.5));
+  }
+  requestAnimationFrame(pulse);
+}
+if (!still) requestAnimationFrame(pulse);
+}
+</script>
+</body>
+</html>
