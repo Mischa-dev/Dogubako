@@ -10,6 +10,17 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Changed
 
+- **58 more tools became tasks of the tool they share an engine with
+  (225 → 167)**, with nothing lost. A `task` choice at the top picks what the
+  tool does and shows only that task's options: Format & Validate covers JSON,
+  YAML, TOML and XML; Video Subtitles adds, removes, burns in and extracts;
+  Organize Pages reorders, keeps or deletes PDF pages; and so on for 41 tools.
+  The old names stay searchable, and the old ids keep working everywhere, as
+  in the first round: each runs its own task with its own options (a few are
+  renamed where two tasks used one name differently, such as Contact Sheet's
+  `columns`, now `sheet_columns`). A permission rule that names a retired id
+  still grants only that task. `dogubako tools aliases` prints the mapping.
+
 - **The browser edition is now a whole site that opens on the tools.** Open or
   drop a file, or pick a tool, with nothing to read first. A plain top bar
   leads to the documentation, MCP setup, pricing, downloads, an About page

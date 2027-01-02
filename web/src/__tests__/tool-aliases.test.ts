@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { currentToolId, migrateParams, migrateToolIds, retiredTool } from '../lib/toolAliases';
+import { currentToolId, keptId, migrateParams, migrateToolIds, retiredTool, taskEntries } from '../lib/toolAliases';
+import { makeDoc, search } from '../lib/search';
+import { holds, effectiveParam } from '../lib/schema';
+import type { ParamSpec } from '../lib/types';
+import catalog from '../../../site/public/tools.json';
 
 describe('retired tool ids', () => {
   it('open the replacement set up as the old tool was', () => {
@@ -26,5 +30,44 @@ describe('retired tool ids', () => {
       .toEqual({ input: ['/a.txt'], algorithms: ['sha3-256'], encoding: 'hex', uppercase: true });
     expect(migrateParams('dev.hash', { file: '', text: 'x', algorithms: 'md5,sha3_512' }))
       .toEqual({ text: 'x', algorithms: 'md5,sha3-512' });
+  });
+
+  it('keep pins and recents of merged tasks on their task', () => {
+    expect(keptId('pdf.unlock')).toBe('pdf.unlock');
+    expect(keptId('dev.hash')).toBe('files.hash');
+    expect(migrateToolIds(['pdf.unlock', 'pdf.protect', 'dev.hash'])).toEqual(['pdf.unlock', 'pdf.protect', 'files.hash']);
+    expect(retiredTool('pdf.unlock')).toMatchObject({ id: 'pdf.protect', preset: { task: 'remove' }, name: 'Remove PDF Password' });
+  });
+
+  it('find a merged task by its old name, first', () => {
+    const tools = catalog.tools as unknown as { id: string; name: string; description: string; category: string; keywords: string[] }[];
+    const tasks = taskEntries(tools);
+    expect(tasks).toHaveLength(58);
+    expect(tasks.find((t) => t.id === 'pdf.delete_pages')).toMatchObject({ name: 'Delete Pages', task_of: 'pdf.reorder' });
+    const docs = [...tools, ...tasks].map((t) => ({ doc: makeDoc({ ...t, keywords: 'task_of' in t ? [] : t.keywords }), item: t }));
+    for (const [query, id] of [
+      ['Delete Pages', 'pdf.delete_pages'], ['Remove PDF Password', 'pdf.unlock'], ['Remove Audio', 'video.remove_audio'],
+      ['HTML to Markdown', 'text.html_to_markdown'], ['Reorder Pages', 'pdf.reorder'], ['Contact Sheet', 'image.contact_sheet'], ['Video Thumbnail', 'video.thumbnail'],
+    ]) {
+      expect(search(docs, query, { limit: 5 })[0]?.item.id, query).toBe(id);
+    }
+  });
+});
+
+describe('conditions of merged tools', () => {
+  it('show a field for each task under its own condition', () => {
+    const cond = { param: 'task', values: ['a'], or: [{ param: 'task', values: ['b'], also: [{ param: 'format', values: ['wav'] }] }] };
+    expect(holds(cond, { task: 'a' })).toBe(true);
+    expect(holds(cond, { task: 'b', format: 'wav' })).toBe(true);
+    expect(holds(cond, { task: 'b', format: 'mp3' })).toBe(false);
+    expect(holds(cond, { task: 'c', format: 'wav' })).toBe(false);
+  });
+
+  it('mark a field required, or one file, for the tasks that need it', () => {
+    const p = { name: 'input', label: 'Input', type: 'file', multiple: true,
+      required_if: { param: 'task', values: ['a'] }, single_if: { param: 'task', values: ['b'] } } as ParamSpec;
+    expect(effectiveParam(p, { task: 'a' })).toMatchObject({ required: true, multiple: true });
+    expect(effectiveParam(p, { task: 'b' })).toMatchObject({ multiple: false });
+    expect(effectiveParam(p, { task: 'b' }).required).toBeFalsy();
   });
 });

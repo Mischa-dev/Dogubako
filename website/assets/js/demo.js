@@ -52,10 +52,10 @@
   }
   const hl = (name, q) => (q ? name.replace(new RegExp('(^|[\\s(/&-])(' + q + ')', 'ig'), '$1<b>$2</b>') : name);
   const PAL_Q = 'subtitle';
-  const PAL_STATES = [{ q: '', rows: [tool('Compress Images', 0), tool('Remove Image Metadata', 0), tool('Compress PDF', 4), tool('Normalize Audio', 2), tool('Trim Video', 1), tool('Clean CSV Data', 8), tool('Convert Images', 0)] }]
+  const PAL_STATES = [{ q: '', rows: [tool('Compress Images', 0), tool('Image Metadata', 0), tool('Compress PDF', 4), tool('Volume & Loudness', 2), tool('Trim & Cut Video', 1), tool('Clean CSV Data', 8), tool('Convert Images', 0)] }]
     .concat(Array.from(PAL_Q, (_, i) => ({ q: PAL_Q.slice(0, i + 1), rows: search(PAL_Q.slice(0, i + 1)) })));
   const lastRows = PAL_STATES[PAL_STATES.length - 1].rows;
-  const PAL_PICK = Math.min(4, Math.max(0, lastRows.findIndex((t) => t[2] === 'speech.subtitles')));
+  const PAL_PICK = Math.min(4, Math.max(0, lastRows.findIndex((t) => t[2] === 'speech.transcribe')));
   const palRows = $('#palRows');
   const rowEls = [];
   for (let i = 0; i < 7; i++) {

@@ -145,6 +145,8 @@ export function scoreDoc(d: SearchDoc, query: string): { score: number; ranges: 
   }
   // Whole-phrase bonus.
   if (toks.length > 1 && d.nameLc.includes(q)) total += 40;
+  // A keyword that is the whole query: a tool's old name ("html to markdown").
+  else if (toks.length > 1 && d.keywords.includes(q)) total += 30;
   return { score: total, ranges: mergeRanges(ranges) };
 }
 

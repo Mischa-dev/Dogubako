@@ -1,6 +1,6 @@
 # Standalone browser edition
 
-With individual files or pasted input, the browser edition can run 193 of the built-in tools. Browsers with a read-only directory picker can run eight more, for 201 of the 225 built-ins. Files, history and outputs belong to the current tab. Use **Save** or **Download all (.zip)** before reloading. The **Files** page lets you reuse an output as the input to another tool and remove files to free space.
+With individual files or pasted input, the browser edition can run 141 of the built-in tools. Browsers with a read-only directory picker can run six more, for 147 of the 167 built-ins. Files, history and outputs belong to the current tab. Use **Save** or **Download all (.zip)** before reloading. The **Files** page lets you reuse an output as the input to another tool and remove files to free space.
 
 The browser edition opens on the tools, inside a small site: documentation, MCP setup, pricing, downloads, About and account pages live in `web/src/site/` and appear only in this edition. Desktop and server builds leave them out. The documentation pages there are a copy: after editing `site/src/content/docs`, run `python3 scripts/gen-docs.py` from `web/` (it needs `pip install markdown`).
 

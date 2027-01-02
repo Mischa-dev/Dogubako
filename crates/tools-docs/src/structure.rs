@@ -31,7 +31,7 @@ pub(crate) fn map_qpdf_err(param: &str) -> impl Fn(ToolError) -> ToolError + '_ 
             } else if low.contains("password") && !option_error {
                 ToolError::invalid(
                     param,
-                    "the PDF is password protected; remove the password with pdf.unlock first",
+                    "the PDF is password protected; remove the password first with PDF Password (task: Remove a password)",
                 )
             } else if low.contains("not a pdf")
                 || low.contains("can't find pdf header")

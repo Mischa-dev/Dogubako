@@ -95,6 +95,22 @@ impl Params {
         }
     }
 
+    /// The values and files of some parameters under other names
+    /// (`(name here, name there)`): a merged tool's task gets its member's
+    /// own parameters.
+    pub fn remap<'a>(&self, names: impl Iterator<Item = (&'a str, &'a str)>) -> Params {
+        let mut out = Params::default();
+        for (from, to) in names {
+            if let Some(v) = self.values.get(from) {
+                out.values.insert(to.to_string(), v.clone());
+            }
+            if let Some(f) = self.files.get(from) {
+                out.files.insert(to.to_string(), f.clone());
+            }
+        }
+        out
+    }
+
     pub fn raw(&self) -> &Map<String, Value> {
         &self.values
     }
@@ -378,7 +394,7 @@ fn is_text(p: &ParamSpec) -> bool {
     matches!(p.kind, ParamKind::Text { .. } | ParamKind::Secret)
 }
 
-fn check_accept(p: &ParamSpec, f: &InputFile) -> ToolResult<()> {
+pub(crate) fn check_accept(p: &ParamSpec, f: &InputFile) -> ToolResult<()> {
     let ParamKind::File { accept, .. } = &p.kind else {
         return Ok(());
     };

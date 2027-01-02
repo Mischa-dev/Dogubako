@@ -6,7 +6,7 @@ import { formatBytes, plural } from '../lib/format';
 import { href } from '../lib/router';
 import { Foot } from './Foot';
 
-const RELEASE = 'https://github.com/Mischa-dev/Dogubako/releases/tag/v0.1.0-alpha.3';
+const RELEASE = 'https://github.com/Mischa-dev/Dogubako/releases/tag/v0.1.0-alpha.4';
 
 function Head({ title, children }: { title: string; children: React.ReactNode }) {
   return <header className="pg-head"><h1 tabIndex={-1} data-route-focus>{title}</h1><p>{children}</p></header>;
@@ -84,7 +84,7 @@ const BUILDS: [string, string, string | null][] = [
 export function Download() {
   return (
     <div className="pg is-narrow">
-      <Head title="Download">The desktop app adds the tools a browser can’t run, handles bigger files, and works offline. It’s an alpha, version 0.1.0-alpha.3.</Head>
+      <Head title="Download">The desktop app adds the tools a browser can’t run, handles bigger files, and works offline. It’s an alpha, version 0.1.0-alpha.4.</Head>
       <ul className="pg-list">
         {BUILDS.map(([n, d, to]) => (
           <li key={n}><span><b>{n}</b><i>{d}</i></span>

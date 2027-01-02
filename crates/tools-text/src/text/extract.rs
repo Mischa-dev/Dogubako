@@ -62,7 +62,7 @@ async fn pdf_text(ctx: &ToolContext, f: &InputFile) -> ToolResult<String> {
                 dogubako_pdf_text::extract_all(data, dogubako_pdf_text::Mode::Layout).map_err(|e| {
                     match e {
                         dogubako_pdf_text::OpenError::Password => ToolError::input(
-                            "the PDF is password protected; remove the password with pdf.unlock first",
+                            "the PDF is password protected; remove the password first with PDF Password (task: Remove a password)",
                         ),
                         dogubako_pdf_text::OpenError::Invalid => {
                             ToolError::input("not a readable PDF (it may be damaged; try pdf.repair)")
