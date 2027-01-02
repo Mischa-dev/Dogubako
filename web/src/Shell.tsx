@@ -3,9 +3,11 @@ import { ChevronDown, History, Menu as MenuIcon, PanelLeftOpen, Search } from 'l
 import { Sidebar } from './components/Sidebar';
 import { CommandPalette } from './components/CommandPalette';
 import { ToolsMenu } from './components/ToolsMenu';
-import { DropOverlay } from './components/DropOverlay';
+import { DropOverlay, openFiles } from './components/DropOverlay';
+import { toast } from './components/toast';
+import { isExtension, listenForHandoffs } from './lib/extension';
 import { href, navigate, useRoute } from './lib/router';
-import { favorites as favStore, homeLayout, pendingParams, sidebarCollapsed, useStore } from './lib/store';
+import { favorites as favStore, homeLayout, pendingInput, pendingParams, sidebarCollapsed, useStore } from './lib/store';
 import { useApp } from './lib/app';
 import { LogoMark } from './components/Logo';
 import { Kbd, Spinner, cx, modKey } from './components/ui';
@@ -68,6 +70,22 @@ export function Shell() {
     window.addEventListener('beforeunload', guard);
     return () => window.removeEventListener('beforeunload', guard);
   }, [backend]);
+
+  // Browser extension: files someone right-clicked on a web page arrive here.
+  useEffect(() => {
+    if (!isExtension()) return;
+    return listenForHandoffs({
+      backend,
+      toolMap,
+      openFiles,
+      openTool: (id, refs, params) => {
+        pendingInput.value = refs.map(({ ref, name, size, mime }) => ({ ref, name, size, mime }));
+        if (params) pendingParams.value = { toolId: id, params };
+        navigate(`${href.tool(id)}?h=${Date.now().toString(36)}`);
+      },
+      notify: (text, tone) => toast(text, tone, tone === 'error' ? 9000 : 3200),
+    });
+  }, [backend, toolMap]);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -132,7 +150,7 @@ export function Shell() {
     case undefined: page = <HomePage onSearch={openPalette} />; break;
     case 'open': page = <IntentPage key={route.query.get('v') ?? ''} />; break;
     case 'do': page = backend.mode === 'browser' ? <NotFound /> : <DoPage key={route.query.get('t') ?? ''} request={route.query.get('q') ?? ''} withFiles={route.query.get('files') === '1'} runKey={route.query.get('t') ?? ''} />; break;
-    case 'tool': page = retired ? null : <ToolPage key={p1} toolId={p1} />; break;
+    case 'tool': page = retired ? null : <ToolPage key={`${p1}:${route.query.get('h') ?? ''}`} toolId={p1} />; break;
     case 'category': page = <CategoryPage key={p1} categoryId={p1} />; break;
     case 'favorites': page = <FavoritesPage />; break;
     case 'recent': page = <RecentPage />; break;

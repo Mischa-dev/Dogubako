@@ -4,6 +4,10 @@ With individual files or pasted input, the browser edition can run 193 of the bu
 
 The browser edition opens on the tools, inside a small site: documentation, MCP setup, pricing, downloads, About and account pages live in `web/src/site/` and appear only in this edition. Desktop and server builds leave them out. The documentation pages there are a copy: after editing `site/src/content/docs`, run `python3 scripts/gen-docs.py` from `web/` (it needs `pip install markdown`).
 
+## Browser extension
+
+The same build also ships as a Chrome, Edge and Firefox extension with right-click actions for images, PDF links, linked files and selected text. See `apps/browser-extension/README.md`.
+
 ## Open a build
 
 1. Download **dogubako-browser** from the artifacts on a successful GitHub Actions CI run. Extract the ZIP.

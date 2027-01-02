@@ -4,6 +4,7 @@ import {
   Download, Trash2, ExternalLink, ChevronRight, Sparkles, Puzzle, Wrench, Store, Search,
 } from 'lucide-react';
 import { OfflineAccess } from '../components/OfflineAccess';
+import { isExtension } from '../lib/extension';
 import { AssistantSettingsPanel } from '../components/ModelPicker';
 import { ToolsSettings } from '../components/Packs';
 import type { DepInfo, ExtensionSetting, ExtensionSettings, ModelDownload, ModelInfo, StoreResult, StoreTool } from '../lib/types';
@@ -97,7 +98,7 @@ function General() {
           <a className="btn btn-secondary btn-sm" href="?mode=browser#/" target="_blank" rel="noopener noreferrer">Open browser tools</a>
         </Row>
       </Section>}
-      {import.meta.env.PROD && import.meta.env.MODE === 'browser' && backend.mode === 'browser' && <OfflineAccess />}
+      {import.meta.env.PROD && import.meta.env.MODE === 'browser' && backend.mode === 'browser' && !isExtension() && <OfflineAccess />}
       <Section title="Behavior">
         <div className="settings-card">
           <Row label="Remember tool options" desc="Restore each tool's last settings (never files or secrets)." htmlFor="pref-remember">

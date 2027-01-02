@@ -77,6 +77,15 @@ jobs:
         with:
           name: dogubako-browser
           path: web/dist-browser
+      - name: Browser extension (Chrome/Edge and Firefox packages)
+        run: node apps/browser-extension/build.mjs
+      - name: Browser extension end to end in Chromium
+        run: node apps/browser-extension/test/e2e.mjs build/browser-extension/chrome
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dogubako-extension
+          path: build/browser-extension/*.zip
+          compression-level: 0
 
   rust:
     name: Rust (${{ matrix.os }})
