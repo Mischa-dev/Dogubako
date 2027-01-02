@@ -413,6 +413,8 @@ pub struct ExternalTool {
     recorded_command: Option<CommandFixture>,
     fixed_settings: Option<BTreeMap<String, Value>>,
     tests: Vec<ManifestTest>,
+    /// Running one of its own recorded tests (see [`Self::as_test_of`]).
+    testing: bool,
 }
 
 fn fill_label(p: &mut ParamSpec) {
@@ -664,6 +666,7 @@ pub fn parse_manifest(text: &str, source: &str) -> Result<ExternalTool, String> 
         store: None,
         recorded: None,
         recorded_command: None,
+        testing: false,
         fixed_settings: None,
         tests: m.tests,
     })
@@ -763,6 +766,7 @@ fn parse_preset_manifest(
         store: None,
         recorded: None,
         recorded_command: None,
+        testing: false,
         fixed_settings: None,
         tests: std::mem::take(&mut m.tests),
     })
@@ -1037,6 +1041,7 @@ fn parse_http_manifest(
         store: None,
         recorded: None,
         recorded_command: None,
+        testing: false,
         fixed_settings: None,
         tests: std::mem::take(&mut m.tests),
     })
@@ -1246,6 +1251,22 @@ impl ExternalTool {
     /// manifest tests run offline.
     pub fn with_recorded_response(mut self, response: RecordedResponse) -> Self {
         self.recorded = Some(response);
+        self
+    }
+
+    /// Whether this is a `[command]` tool (not `[http]` or `[preset]`).
+    pub fn is_command(&self) -> bool {
+        self.http.is_none() && self.preset.is_none()
+    }
+
+    /// This copy runs a recorded test of the installed tool `spec`: it keeps
+    /// that tool's dev-slot and contained marks. Where there is no sandbox
+    /// (macOS, Windows) such a test still runs its program, as tests always
+    /// have, while a real run of the tool is refused.
+    pub fn as_test_of(mut self, spec: &ToolSpec) -> Self {
+        self.spec.dev = spec.dev;
+        self.spec.contained = spec.contained;
+        self.testing = true;
         self
     }
 
@@ -1697,7 +1718,10 @@ impl Tool for ExternalTool {
         // from there stays contained: it runs its program only inside the
         // sandbox, so its declared permissions are what it gets.
         if self.spec.dev || self.spec.contained {
-            cmd = cmd.require_sandbox();
+            let sandbox = cfg!(target_os = "linux") && ctx.deps().path("bwrap").is_some();
+            if sandbox || !self.testing {
+                cmd = cmd.require_sandbox();
+            }
         }
         let out = cmd.run().await?;
         let mut result = self.stdout_result(&out.stdout_text(), &params, &settings)?;

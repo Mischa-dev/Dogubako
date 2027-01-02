@@ -950,34 +950,41 @@ async fn run_test(
         duration_ms: started.elapsed().as_millis() as u64,
     };
     let recorded = t.http.as_ref().map(|fixture| fixture.response());
-    let tool: Arc<dyn Tool> = if t.http.is_some() || t.settings.is_some() || t.command.is_some() {
-        let own = parse_manifest(src.text, src.file)
-            .map_err(|e| ToolError::invalid("manifest", e))
-            .and_then(|tool| {
-                let tool = tool.with_settings_store(SettingsStore::for_spec(src.dir, spec));
-                let tool = match &recorded {
-                    Some(response) => tool.with_recorded_response(response.clone()),
-                    None => tool,
-                };
-                let tool = match &t.command {
-                    Some(fixture) => tool.with_recorded_command(fixture.clone()),
-                    None => tool,
-                };
-                match &t.settings {
-                    Some(values) => tool.with_setting_values(values),
-                    None => Ok(tool),
-                }
-            });
-        match own {
-            Ok(tool) => Arc::new(tool),
-            Err(e) => return result(TestStatus::Failed, Some(e.to_string())),
-        }
-    } else {
-        match installed {
-            Ok(tool) => tool.clone(),
-            Err(e) => return result(TestStatus::Failed, Some(e.to_string())),
-        }
-    };
+    // A tool held to the sandbox is tested through its own copy, marked as a
+    // test run (see `ExternalTool::as_test_of`).
+    let held = (spec.dev || spec.contained)
+        && parse_manifest(src.text, src.file).is_ok_and(|tool| tool.is_command());
+    let tool: Arc<dyn Tool> =
+        if t.http.is_some() || t.settings.is_some() || t.command.is_some() || held {
+            let own = parse_manifest(src.text, src.file)
+                .map_err(|e| ToolError::invalid("manifest", e))
+                .and_then(|tool| {
+                    let tool = tool
+                        .as_test_of(spec)
+                        .with_settings_store(SettingsStore::for_spec(src.dir, spec));
+                    let tool = match &recorded {
+                        Some(response) => tool.with_recorded_response(response.clone()),
+                        None => tool,
+                    };
+                    let tool = match &t.command {
+                        Some(fixture) => tool.with_recorded_command(fixture.clone()),
+                        None => tool,
+                    };
+                    match &t.settings {
+                        Some(values) => tool.with_setting_values(values),
+                        None => Ok(tool),
+                    }
+                });
+            match own {
+                Ok(tool) => Arc::new(tool),
+                Err(e) => return result(TestStatus::Failed, Some(e.to_string())),
+            }
+        } else {
+            match installed {
+                Ok(tool) => tool.clone(),
+                Err(e) => return result(TestStatus::Failed, Some(e.to_string())),
+            }
+        };
     let mut avail = engine.availability(spec);
     if !tool.runs_programs() {
         avail.missing.clear();
