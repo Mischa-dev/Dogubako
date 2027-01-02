@@ -216,6 +216,19 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ### Fixed
 
+- **Video Preview Clip** samples separate stretches of picture without
+  replaying the end of one clip at the start of the next. A longer audio
+  track could previously leave a preview with no picture.
+- **Trim Video and Convert Video** preserve frame timing on variable-rate
+  recordings with sparse frames. Trim reports an empty selection when the
+  requested interval contains only audio or falls between frames. Encoders
+  that need even dimensions pad odd edges and explain the adjustment.
+- **Extract Frames and Video Thumbnail** report the time of the frame
+  actually decoded for a timestamp. Repeated requests get separate files.
+  Missing frames are reported, including when an image encoder leaves an
+  empty file. JPEG and WebP thumbnails now use the same end-of-video
+  fallback as PNG.
+
 - **Plain words says where requests really go.** With Ollama or LM Studio
   picked, Settings promised that nothing leaves your machine even when the
   address pointed at another computer, or at the server on a self-hosted
