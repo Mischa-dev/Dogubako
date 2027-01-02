@@ -9,7 +9,7 @@ class FakeWorker {
   terminate = vi.fn();
   postMessage(request: WorkerRequest) {
     if (request.action === 'catalog') {
-      queueMicrotask(() => this.reply({ kind: 'catalog', version: 'test', tools: browserCatalog(['pdf.unlock', 'text.case']) }));
+      queueMicrotask(() => this.reply({ kind: 'catalog', version: 'test', tools: browserCatalog(['pdf.protect', 'text.case']) }));
     }
     if (request.action === 'warm') this.warmed = true;
     else this.request = request;
@@ -43,7 +43,7 @@ beforeEach(() => { localStorage.clear(); });
 it('sends only selected files, omits passwords from jobs, reuses outputs and releases URLs on deletion', async () => {
   const { backend, workers } = await open();
   const [pdf] = await backend.uploadFiles([new File(['a'], 'selected.pdf'), new File(['b'], 'other.pdf')]);
-  const run = backend.run('pdf.unlock', { input: pdf.ref, password: 'test password' });
+  const run = backend.run('pdf.protect', { input: pdf.ref, password: 'test password' });
   const request = workers[1].request;
   if (request?.action !== 'run') throw new Error('Missing run');
   expect([...request.files.keys()]).toEqual([pdf.ref]);
@@ -71,7 +71,7 @@ it('sends only selected files, omits passwords from jobs, reuses outputs and rel
 it('terminates a synchronous job on cancel and prevents stale completion', async () => {
   const { backend, workers } = await open();
   const [pdf] = await backend.uploadFiles([new File(['a'], 'doc.pdf')]);
-  const run = backend.run('pdf.unlock', { input: pdf.ref }, { ephemeral: true });
+  const run = backend.run('pdf.protect', { input: pdf.ref }, { ephemeral: true });
   await run.cancel();
   workers[1].reply({ kind: 'result', result: {} });
   expect((await run.done).status).toBe('cancelled');
@@ -84,7 +84,7 @@ it('fails on a stale file reference before starting another worker', async () =>
   const { backend, workers } = await open();
   const [pdf] = await backend.uploadFiles([new File(['a'], 'doc.pdf')]);
   await backend.deleteFile(pdf.ref);
-  const job = await backend.run('pdf.unlock', { input: pdf.ref }).done;
+  const job = await backend.run('pdf.protect', { input: pdf.ref }).done;
   expect(job).toMatchObject({ status: 'failed', error: { param: 'input', code: 'invalid_input' } });
   expect(workers).toHaveLength(1);
 });
@@ -94,7 +94,7 @@ it('keeps the worker alive across progress messages and forwards them as running
   const { backend, workers } = await open();
   const [pdf] = await backend.uploadFiles([new File(['PDF'], 'progress.pdf')]);
   const onUpdate = vi.fn();
-  const run = backend.run('pdf.unlock', { input: pdf.ref }, { onUpdate });
+  const run = backend.run('pdf.protect', { input: pdf.ref }, { onUpdate });
   workers[1].reply({ kind: 'progress', update: { progress: 0.25, message: 'Reading pages' } });
   await Promise.resolve();
   expect(onUpdate).toHaveBeenLastCalledWith(expect.objectContaining({

@@ -466,8 +466,13 @@ pub fn mapping() -> Map<String, Value> {
             // Old option names the new tool calls differently, found by
             // passing a marker through the rewrite (saved runs reopen with
             // their values).
+            let task_renames = a
+                .task
+                .into_iter()
+                .flat_map(|m| m.renames.iter().map(|r| &r.0));
             let rename: Map<String, Value> = old_params(a.old)
                 .iter()
+                .chain(task_renames)
                 .filter_map(|n| renamed_to(a.old, n).map(|to| (n.to_string(), Value::String(to))))
                 .collect();
             (
@@ -522,6 +527,37 @@ mod tests {
         p.insert("algorithms".into(), json!(["sha3_512"]));
         apply("dev.hash", &mut p);
         assert_eq!(p["algorithms"], json!(["sha3-512"]));
+    }
+
+    #[test]
+    fn merged_tasks_run_their_own_task_with_renamed_options() {
+        let mut p = json!({"task": "combine", "columns": 3, "labels": true})
+            .as_object()
+            .unwrap()
+            .clone();
+        assert_eq!(apply("image.contact_sheet", &mut p), Some("image.combine"));
+        assert_eq!(
+            p,
+            *json!({"task": "contact_sheet", "sheet_columns": 3, "labels": true})
+                .as_object()
+                .unwrap()
+        );
+        assert_eq!(
+            apply("image_contact_sheet", &mut Map::new()),
+            Some("image.combine")
+        );
+        assert_eq!(
+            renamed_to("image.contact_sheet", "columns").as_deref(),
+            Some("sheet_columns")
+        );
+        // A grant for the retired id covers only its task.
+        assert!(narrows("image.contact_sheet"));
+        assert_eq!(
+            narrow_grant("image.contact_sheet", "image.combine"),
+            Some("image.contact_sheet")
+        );
+        assert!(retired_for("image.combine").any(|old| old == "image.contact_sheet"));
+        assert_eq!(resolve("dev.yaml"), "dev.json");
     }
 
     #[test]

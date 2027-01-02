@@ -501,12 +501,9 @@ pub static GROUPS: &[Group] = &[
 
 /// The group and task a retired member id now runs as.
 pub fn retired(id: &str) -> Option<(&'static Group, &'static Mode)> {
-    GROUPS.iter().find_map(|g| {
-        g.modes[1..]
-            .iter()
-            .find(|m| m.tool == id)
-            .map(|m| (g, m))
-    })
+    GROUPS
+        .iter()
+        .find_map(|g| g.modes[1..].iter().find(|m| m.tool == id).map(|m| (g, m)))
 }
 
 /// A member parameter's name in the merged tool.
@@ -682,6 +679,13 @@ fn join(x: &mut ParamSpec, q: &ParamSpec, users: &[&'static str], task: &'static
     }
     x.required &= q.required;
     x.advanced &= q.advanced;
+    // "JSON" over a field that also takes YAML: say what it is in general.
+    if x.label != q.label {
+        x.label = ParamSpec::text(&x.name).label;
+    }
+    if x.description != q.description {
+        x.description.clear();
+    }
 }
 
 fn task_cond(tasks: &[&str]) -> ShowIf {
@@ -716,7 +720,10 @@ fn rename_refs(p: &mut ParamSpec, renames: &[(&str, &str)]) {
 }
 
 impl MergedTool {
-    fn new(group: &'static Group, members: Vec<(&'static Mode, Arc<dyn Tool>)>) -> Result<Self, String> {
+    fn new(
+        group: &'static Group,
+        members: Vec<(&'static Mode, Arc<dyn Tool>)>,
+    ) -> Result<Self, String> {
         let (first_mode, first) = members.first().ok_or("no members")?;
         if first_mode.tool != group.id {
             return Err(format!("{} must be the first task", group.id));
@@ -866,12 +873,16 @@ impl MergedTool {
         let spec = task.tool.spec();
         let sub = params.remap(task.params.iter().map(|(a, b)| (a.as_str(), b.as_str())));
         for (merged, own) in &task.params {
-            let Some(p) = spec.param_spec(own) else { continue };
+            let Some(p) = spec.param_spec(own) else {
+                continue;
+            };
             if p.required && !sub.has(own) {
                 return Err(ToolError::invalid(merged, "is required"));
             }
             match &p.kind {
-                ParamKind::File { multiple: false, .. } if sub.files(own).len() > 1 => {
+                ParamKind::File {
+                    multiple: false, ..
+                } if sub.files(own).len() > 1 => {
                     return Err(ToolError::invalid(merged, "only one file is accepted"));
                 }
                 ParamKind::Enum { options, .. } => {
@@ -959,7 +970,11 @@ mod tests {
                 assert!(seen.insert(m.tool), "{} is in two groups", m.tool);
                 assert!(values.insert(m.value), "{}: task '{}' twice", g.id, m.value);
             }
-            assert!(g.modes[0].renames.is_empty(), "{}: the first task keeps its names", g.id);
+            assert!(
+                g.modes[0].renames.is_empty(),
+                "{}: the first task keeps its names",
+                g.id
+            );
         }
     }
 }

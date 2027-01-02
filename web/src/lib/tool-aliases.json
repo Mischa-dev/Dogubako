@@ -184,5 +184,457 @@
       "section": "battery"
     },
     "rename": {}
+  },
+  "dev.yaml": {
+    "id": "dev.json",
+    "preset": {
+      "task": "yaml"
+    },
+    "rename": {}
+  },
+  "dev.toml": {
+    "id": "dev.json",
+    "preset": {
+      "task": "toml"
+    },
+    "rename": {}
+  },
+  "dev.xml": {
+    "id": "dev.json",
+    "preset": {
+      "task": "xml"
+    },
+    "rename": {}
+  },
+  "dev.hex": {
+    "id": "dev.base64",
+    "preset": {
+      "task": "hex"
+    },
+    "rename": {
+      "output": "hex_output"
+    }
+  },
+  "dev.binary_text": {
+    "id": "dev.base64",
+    "preset": {
+      "task": "binary"
+    },
+    "rename": {
+      "separator": "binary_separator"
+    }
+  },
+  "files.hexdump": {
+    "id": "dev.base64",
+    "preset": {
+      "task": "hexdump"
+    },
+    "rename": {}
+  },
+  "dev.url_encode": {
+    "id": "text.escape",
+    "preset": {
+      "task": "url"
+    },
+    "rename": {
+      "mode": "direction"
+    }
+  },
+  "dev.html_entities": {
+    "id": "text.escape",
+    "preset": {
+      "task": "html_entities"
+    },
+    "rename": {
+      "mode": "direction"
+    }
+  },
+  "data.csv_to_json": {
+    "id": "data.convert",
+    "preset": {
+      "task": "csv_to_json"
+    },
+    "rename": {}
+  },
+  "data.json_to_csv": {
+    "id": "data.convert",
+    "preset": {
+      "task": "json_to_csv"
+    },
+    "rename": {}
+  },
+  "data.delimiter": {
+    "id": "data.convert",
+    "preset": {
+      "task": "delimiter"
+    },
+    "rename": {
+      "output_delimiter": "new_delimiter"
+    }
+  },
+  "dev.jsonpath": {
+    "id": "dev.jq",
+    "preset": {
+      "task": "jsonpath"
+    },
+    "rename": {}
+  },
+  "dev.json_schema_validate": {
+    "id": "data.validate",
+    "preset": {
+      "task": "json_schema"
+    },
+    "rename": {
+      "schema": "json_schema"
+    }
+  },
+  "dev.timestamp": {
+    "id": "dev.datetime",
+    "preset": {
+      "task": "timestamp"
+    },
+    "rename": {}
+  },
+  "dev.timezone": {
+    "id": "dev.datetime",
+    "preset": {
+      "task": "timezone"
+    },
+    "rename": {}
+  },
+  "text.slugify": {
+    "id": "text.case",
+    "preset": {
+      "task": "slug"
+    },
+    "rename": {}
+  },
+  "text.trim": {
+    "id": "text.cleanup",
+    "preset": {
+      "task": "trim"
+    },
+    "rename": {}
+  },
+  "text.dedupe_lines": {
+    "id": "text.sort_lines",
+    "preset": {
+      "task": "dedupe"
+    },
+    "rename": {}
+  },
+  "text.number_lines": {
+    "id": "text.prefix_suffix",
+    "preset": {
+      "task": "number"
+    },
+    "rename": {
+      "skip_empty": "skip_empty_lines"
+    }
+  },
+  "text.html_to_text": {
+    "id": "text.html_to_markdown",
+    "preset": {
+      "task": "text"
+    },
+    "rename": {}
+  },
+  "network.url_normalize": {
+    "id": "network.url_parse",
+    "preset": {
+      "task": "normalize"
+    },
+    "rename": {}
+  },
+  "network.query_params": {
+    "id": "network.url_parse",
+    "preset": {
+      "task": "query"
+    },
+    "rename": {}
+  },
+  "network.whois": {
+    "id": "network.rdap",
+    "preset": {
+      "task": "whois"
+    },
+    "rename": {}
+  },
+  "network.port_check": {
+    "id": "network.connectivity",
+    "preset": {
+      "task": "ports"
+    },
+    "rename": {
+      "timeout_ms": "port_timeout_ms"
+    }
+  },
+  "network.ip_info": {
+    "id": "network.cidr",
+    "preset": {
+      "task": "address"
+    },
+    "rename": {}
+  },
+  "network.subnet_plan": {
+    "id": "network.cidr",
+    "preset": {
+      "task": "plan"
+    },
+    "rename": {}
+  },
+  "network.key_inspect": {
+    "id": "network.cert_decode",
+    "preset": {
+      "task": "key"
+    },
+    "rename": {}
+  },
+  "files.mime_types": {
+    "id": "files.type_detect",
+    "preset": {
+      "task": "lookup"
+    },
+    "rename": {}
+  },
+  "files.large_files": {
+    "id": "files.dir_size",
+    "preset": {
+      "task": "largest"
+    },
+    "rename": {}
+  },
+  "files.checksum_manifest": {
+    "id": "files.manifest",
+    "preset": {
+      "task": "checksums"
+    },
+    "rename": {}
+  },
+  "image.icons": {
+    "id": "image.favicon",
+    "preset": {
+      "task": "icons"
+    },
+    "rename": {}
+  },
+  "image.contact_sheet": {
+    "id": "image.combine",
+    "preset": {
+      "task": "contact_sheet"
+    },
+    "rename": {
+      "columns": "sheet_columns",
+      "spacing": "sheet_spacing",
+      "format": "sheet_format"
+    }
+  },
+  "design.compose": {
+    "id": "image.watermark",
+    "preset": {
+      "task": "overlay"
+    },
+    "rename": {
+      "position": "overlay_position",
+      "scale": "overlay_scale",
+      "opacity": "overlay_opacity",
+      "margin": "overlay_margin",
+      "format": "overlay_format"
+    }
+  },
+  "image.strip_metadata": {
+    "id": "image.metadata",
+    "preset": {
+      "task": "remove"
+    },
+    "rename": {}
+  },
+  "video.cut": {
+    "id": "video.trim",
+    "preset": {
+      "task": "cut"
+    },
+    "rename": {}
+  },
+  "video.thumbnail": {
+    "id": "video.extract_frames",
+    "preset": {
+      "task": "thumbnail"
+    },
+    "rename": {
+      "mode": "thumbnail_mode",
+      "format": "thumbnail_format"
+    }
+  },
+  "video.remove_audio": {
+    "id": "video.replace_audio",
+    "preset": {
+      "task": "remove"
+    },
+    "rename": {}
+  },
+  "video.subtitles_remove": {
+    "id": "video.subtitles_add",
+    "preset": {
+      "task": "remove"
+    },
+    "rename": {}
+  },
+  "video.subtitles_burn": {
+    "id": "video.subtitles_add",
+    "preset": {
+      "task": "burn"
+    },
+    "rename": {}
+  },
+  "video.subtitles_extract": {
+    "id": "video.subtitles_add",
+    "preset": {
+      "task": "extract"
+    },
+    "rename": {
+      "format": "subtitle_format"
+    }
+  },
+  "video.from_gif": {
+    "id": "video.to_gif",
+    "preset": {
+      "task": "from_gif"
+    },
+    "rename": {
+      "format": "video_format"
+    }
+  },
+  "audio.info": {
+    "id": "video.info",
+    "preset": {
+      "task": "audio"
+    },
+    "rename": {}
+  },
+  "audio.sample_rate": {
+    "id": "audio.convert",
+    "preset": {
+      "task": "sample_rate"
+    },
+    "rename": {}
+  },
+  "audio.compress": {
+    "id": "audio.convert",
+    "preset": {
+      "task": "compress"
+    },
+    "rename": {
+      "format": "compress_format"
+    }
+  },
+  "audio.split": {
+    "id": "audio.trim",
+    "preset": {
+      "task": "split"
+    },
+    "rename": {}
+  },
+  "audio.fade": {
+    "id": "audio.trim",
+    "preset": {
+      "task": "fade"
+    },
+    "rename": {
+      "fade_in": "fade_in_duration",
+      "fade_out": "fade_out_duration"
+    }
+  },
+  "audio.volume": {
+    "id": "audio.normalize",
+    "preset": {
+      "task": "volume"
+    },
+    "rename": {}
+  },
+  "audio.detect_silence": {
+    "id": "audio.remove_silence",
+    "preset": {
+      "task": "detect"
+    },
+    "rename": {}
+  },
+  "speech.extract_segments": {
+    "id": "speech.vad",
+    "preset": {
+      "task": "extract"
+    },
+    "rename": {}
+  },
+  "speech.split_by_speech": {
+    "id": "speech.vad",
+    "preset": {
+      "task": "split"
+    },
+    "rename": {
+      "format": "split_format"
+    }
+  },
+  "speech.subtitle_shift": {
+    "id": "speech.transcript_convert",
+    "preset": {
+      "task": "shift"
+    },
+    "rename": {
+      "output_format": "shifted_format"
+    }
+  },
+  "speech.subtitles": {
+    "id": "speech.transcribe",
+    "preset": {
+      "task": "subtitles"
+    },
+    "rename": {}
+  },
+  "speech.detect_language": {
+    "id": "speech.transcribe",
+    "preset": {
+      "task": "language"
+    },
+    "rename": {}
+  },
+  "pdf.extract_pages": {
+    "id": "pdf.reorder",
+    "preset": {
+      "task": "keep"
+    },
+    "rename": {}
+  },
+  "pdf.delete_pages": {
+    "id": "pdf.reorder",
+    "preset": {
+      "task": "delete"
+    },
+    "rename": {}
+  },
+  "pdf.unlock": {
+    "id": "pdf.protect",
+    "preset": {
+      "task": "remove"
+    },
+    "rename": {}
+  },
+  "pdf.linearize": {
+    "id": "pdf.repair",
+    "preset": {
+      "task": "linearize"
+    },
+    "rename": {}
+  },
+  "pdf.page_numbers": {
+    "id": "pdf.watermark",
+    "preset": {
+      "task": "page_numbers"
+    },
+    "rename": {
+      "position": "number_position",
+      "font_size": "number_font_size",
+      "color": "number_color"
+    }
   }
 }

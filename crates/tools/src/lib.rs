@@ -140,7 +140,11 @@ mod tests {
         for g in dogubako_core::merged::GROUPS {
             let t = reg.get(g.id).unwrap();
             for m in &g.modes[1..] {
-                assert!(reg.get(m.tool).is_some_and(|x| x.spec().id == g.id), "{}", m.tool);
+                assert!(
+                    reg.get(m.tool).is_some_and(|x| x.spec().id == g.id),
+                    "{}",
+                    m.tool
+                );
                 assert_eq!(t.retired_spec(m.tool).map(|s| s.id.as_str()), Some(m.tool));
                 assert!(
                     reg.specs().all(|s| s.id != m.tool),
@@ -156,7 +160,10 @@ mod tests {
         dogubako_core::testing::TestHarness,
     ) {
         use dogubako_core::testing::TestHarness;
-        (TestHarness::new(builtin_tools()), TestHarness::new(member_tools()))
+        (
+            TestHarness::new(builtin_tools()),
+            TestHarness::new(member_tools()),
+        )
     }
 
     /// A retired id gives what the retired tool gave, and so does the merged
@@ -166,28 +173,84 @@ mod tests {
         use serde_json::json;
         let (merged, members) = harnesses();
         let cases = [
-            ("dev.yaml", json!({"text": "b:   2\na: [1,2]\n", "sort_keys": true}), "dev.json", json!({"task": "yaml", "text": "b:   2\na: [1,2]\n", "sort_keys": true})),
-            ("dev.hex", json!({"text": "hi", "output": "text", "uppercase": true}), "dev.base64", json!({"task": "hex", "text": "hi", "hex_output": "text", "uppercase": true})),
-            ("dev.binary_text", json!({"text": "A", "format": "bin", "separator": "-"}), "dev.base64", json!({"task": "binary", "text": "A", "format": "bin", "binary_separator": "-"})),
-            ("dev.url_encode", json!({"text": "a b&c", "mode": "encode"}), "text.escape", json!({"task": "url", "text": "a b&c", "direction": "encode"})),
-            ("text.slugify", json!({"text": "Crème Brûlée!"}), "text.case", json!({"task": "slug", "text": "Crème Brûlée!"})),
-            ("text.number_lines", json!({"text": "a\n\nb"}), "text.prefix_suffix", json!({"task": "number", "text": "a\n\nb"})),
-            ("text.dedupe_lines", json!({"text": "b\na\nb"}), "text.sort_lines", json!({"task": "dedupe", "text": "b\na\nb"})),
-            ("data.delimiter", json!({"text": "a,b\n1,2\n"}), "data.convert", json!({"task": "delimiter", "text": "a,b\n1,2\n"})),
-            ("dev.timestamp", json!({"value": "0"}), "dev.datetime", json!({"task": "timestamp", "value": "0"})),
-            ("network.ip_info", json!({"ip": "10.1.2.3"}), "network.cidr", json!({"task": "address", "ip": "10.1.2.3"})),
+            (
+                "dev.yaml",
+                json!({"text": "b:   2\na: [1,2]\n", "sort_keys": true}),
+                "dev.json",
+                json!({"task": "yaml", "text": "b:   2\na: [1,2]\n", "sort_keys": true}),
+            ),
+            (
+                "dev.hex",
+                json!({"text": "hi", "output": "text", "uppercase": true}),
+                "dev.base64",
+                json!({"task": "hex", "text": "hi", "hex_output": "text", "uppercase": true}),
+            ),
+            (
+                "dev.binary_text",
+                json!({"text": "A", "format": "bin", "separator": "-"}),
+                "dev.base64",
+                json!({"task": "binary", "text": "A", "format": "bin", "binary_separator": "-"}),
+            ),
+            (
+                "dev.url_encode",
+                json!({"text": "a b&c", "mode": "encode"}),
+                "text.escape",
+                json!({"task": "url", "text": "a b&c", "direction": "encode"}),
+            ),
+            (
+                "text.slugify",
+                json!({"text": "Crème Brûlée!"}),
+                "text.case",
+                json!({"task": "slug", "text": "Crème Brûlée!"}),
+            ),
+            (
+                "text.number_lines",
+                json!({"text": "a\n\nb"}),
+                "text.prefix_suffix",
+                json!({"task": "number", "text": "a\n\nb"}),
+            ),
+            (
+                "text.dedupe_lines",
+                json!({"text": "b\na\nb"}),
+                "text.sort_lines",
+                json!({"task": "dedupe", "text": "b\na\nb"}),
+            ),
+            (
+                "data.delimiter",
+                json!({"text": "a,b\n1,2\n"}),
+                "data.convert",
+                json!({"task": "delimiter", "text": "a,b\n1,2\n"}),
+            ),
+            (
+                "dev.timestamp",
+                json!({"value": "0"}),
+                "dev.datetime",
+                json!({"task": "timestamp", "value": "0"}),
+            ),
+            (
+                "network.ip_info",
+                json!({"ip": "10.1.2.3"}),
+                "network.cidr",
+                json!({"task": "address", "ip": "10.1.2.3"}),
+            ),
         ];
         for (old, old_params, new, new_params) in cases {
             let want = members.run(old, old_params.clone()).await.unwrap();
             for (id, params) in [(old, old_params), (new, new_params)] {
-                let got = merged.run(id, params).await.unwrap_or_else(|e| panic!("{id}: {e}"));
+                let got = merged
+                    .run(id, params)
+                    .await
+                    .unwrap_or_else(|e| panic!("{id}: {e}"));
                 assert_eq!(got.text, want.text, "{id} as {old}");
                 assert_eq!(got.data, want.data, "{id} as {old}");
                 assert_eq!(got.text_mime, want.text_mime, "{id} as {old}");
             }
         }
         // The first task keeps its id and parameters: no task means JSON.
-        let json = merged.run("dev.json", json!({"text": "{\"b\":1}", "mode": "minify"})).await.unwrap();
+        let json = merged
+            .run("dev.json", json!({"text": "{\"b\":1}", "mode": "minify"}))
+            .await
+            .unwrap();
         assert_eq!(json.text.as_deref(), Some("{\"b\":1}"));
     }
 
@@ -197,14 +260,20 @@ mod tests {
         let (merged, _) = harnesses();
         // YAML has no minify: the choice exists only for JSON and XML.
         let e = merged
-            .run("dev.json", json!({"task": "yaml", "text": "a: 1", "mode": "minify"}))
+            .run(
+                "dev.json",
+                json!({"task": "yaml", "text": "a: 1", "mode": "minify"}),
+            )
             .await
             .unwrap_err()
             .to_string();
         assert!(e.contains("'mode'") && e.contains("yaml"), "{e}");
         // A parameter only one task requires is required for that task.
         let e = merged
-            .run("data.validate", json!({"task": "json_schema", "text": "{}"}))
+            .run(
+                "data.validate",
+                json!({"task": "json_schema", "text": "{}"}),
+            )
             .await
             .unwrap_err()
             .to_string();

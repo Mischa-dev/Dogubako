@@ -5,6 +5,7 @@ import type { Inode } from '@bjorn3/browser_wasi_shim';
 import type { ToolInfo } from '../types';
 import type { BrowserArtifact, BrowserContext, BrowserHandlers, BrowserResult } from './types';
 import wasmTools from './assets/wasm-tools.json';
+import toolAliases from '../tool-aliases.json';
 import { engineUsage } from './usage';
 
 // A normal native frontend build can omit the generated engine. Vite gives the
@@ -137,6 +138,17 @@ export const textHandlers: BrowserHandlers = Object.fromEntries(
     id, (params: Record<string, unknown>, ctx: BrowserContext) => runRust(id, fields, params, ctx),
   ]),
 );
+
+// Retired ids keep working, as they do natively: the Rust engine turns them
+// into their replacement (a task of a merged tool, or the tool that absorbed
+// them), whose file fields are the ones to read.
+const tools: Record<string, string[]> = wasmTools;
+for (const [old, { id }] of Object.entries(toolAliases as Record<string, { id: string }>)) {
+  const fields = tools[id];
+  if (fields && !Object.hasOwn(tools, old)) {
+    textHandlers[old] = (params, ctx) => runRust(old, fields, params, ctx);
+  }
+}
 
 export function refineText(tool: ToolInfo): ToolInfo {
   if (tool.id !== 'text.extract') return tool;

@@ -1,6 +1,7 @@
 import { handlers, refine } from './registry';
 import { loadEngine, provideEngine, rustTools } from './text';
 import { engineUsage } from './usage';
+import { retiredTool } from '../toolAliases';
 import type { WorkerRequest, WorkerReply } from './protocol';
 import type { ToolErrorView } from '../types';
 
@@ -19,7 +20,9 @@ export async function handle(data: WorkerRequest) {
   try {
     if (data.action === 'catalog') {
       const { browserCatalog, browserCatalogVersion } = await import('../browserCatalog');
-      const tools = browserCatalog(handlers.keys()).map(refine).filter(tool =>
+      // Retired ids still run (see text.ts) but are not listed.
+      const ids = Array.from(handlers.keys()).filter(id => !retiredTool(id));
+      const tools = browserCatalog(ids).map(refine).filter(tool =>
         data.folders || !tool.params.some(p => p.type === 'path'));
       reply({ kind: 'catalog', version: browserCatalogVersion, tools });
       return;
