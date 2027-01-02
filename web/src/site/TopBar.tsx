@@ -6,7 +6,7 @@ import { href, useRoute } from '../lib/router';
 import { cycleTheme, prefs, resolvedTheme, useStore } from '../lib/store';
 
 const LINKS = [['Tools', '#/', ''], ['Docs', '#/docs', 'docs'], ['MCP', '#/mcp', 'mcp'], ['Pricing', '#/pricing', 'pricing'], ['Download', '#/download', 'download'], ['About', '#/about', 'about']] as const;
-const SITE = ['docs', 'mcp', 'pricing', 'download', 'about', 'account'];
+const SITE = ['docs', 'mcp', 'pricing', 'download', 'about', 'account', 'passport-photo'];
 
 /** The one bar on every screen: the tools first, everything else one click away. */
 export function TopBar({ onSearch }: { onSearch: () => void }) {

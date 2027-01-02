@@ -3,6 +3,7 @@ import { NotFound } from '../pages/NotFound';
 import { About } from './About';
 import { DOC_SLUGS, Docs } from './Docs';
 import { Account, Download, Mcp, Pricing } from './Pages';
+import { PassportPhoto } from './PassportPhoto';
 import { Start } from './Start';
 
 export { TopBar } from './TopBar';
@@ -18,6 +19,7 @@ export function SitePage() {
     case 'pricing': return <Pricing />;
     case 'download': return <Download />;
     case 'account': return <Account />;
+    case 'passport-photo': return <PassportPhoto />;
     default: return <NotFound />;
   }
 }

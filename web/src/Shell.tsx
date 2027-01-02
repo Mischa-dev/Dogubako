@@ -36,7 +36,7 @@ function PageFallback() {
 export const otherDialogOpen = () => !!document.querySelector('[role="dialog"]:not(.tools-menu), [role="alertdialog"]');
 
 /** Screens the public site adds. `undefined` is the front page. */
-const SITE_ROUTES = new Set<string | undefined>([undefined, 'docs', 'mcp', 'pricing', 'download', 'about', 'account']);
+const SITE_ROUTES = new Set<string | undefined>([undefined, 'docs', 'mcp', 'pricing', 'download', 'about', 'account', 'passport-photo']);
 
 export function Shell() {
   const route = useRoute();

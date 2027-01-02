@@ -39,7 +39,7 @@ function links(root: ParentNode) {
     const [path] = h.replace(/^#\//, '').split('?');
     if (path.startsWith('tool/')) expect(known.has(decodeURIComponent(path.slice(5))), h).toBe(true);
     else if (path.startsWith('docs/')) expect(DOC_SLUGS.has(path.slice(5)), h).toBe(true);
-    else expect(['', 'docs', 'mcp', 'pricing', 'download', 'about', 'account', 'files', 'history', 'favorites', 'settings'], h).toContain(path);
+    else expect(['', 'docs', 'mcp', 'pricing', 'download', 'about', 'account', 'passport-photo', 'files', 'history', 'favorites', 'settings'], h).toContain(path);
   }
 }
 
@@ -104,6 +104,23 @@ it('about shows real tools at work and the four ways in', async () => {
   expect(ways()[0]).toBe('dogubako pdf merge cover.pdf lease.pdf -o merged.pdf');
   expect(ways()[1]).toContain('/api/v1/tools/pdf.merge/run');
   expect(ways()[2]).toContain('"tool": "pdf.merge"');
+});
+
+it('the passport photo page works with the sample photo', async () => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); // jsdom draws nothing; the maths is in passport.test.ts
+  const { container: c } = app(); await go('#/passport-photo'); await has(c, '.pp');
+  keep('passport-photo', c); links(c);
+  expect(c.querySelectorAll('h1')).toHaveLength(1);
+  expect(c.querySelectorAll('.pp-rules tbody tr')).toHaveLength(5);
+  const sheet = () => [...c.querySelectorAll<HTMLButtonElement>('.pp-dl .pl-btn')].find((b) => b.textContent === 'Download print sheet')!;
+  expect(sheet().disabled).toBe(true);
+  fireEvent.click([...c.querySelectorAll('.pp-docs button')].find((b) => b.textContent!.startsWith('Schengen'))!);
+  expect(c.querySelector('.pp-note')!.textContent).toMatch(/German passports/);
+  expect(c.querySelector('.pp-dims')!.textContent).toBe('35 × 45 mm, head 34.0 mm');
+  fireEvent.click([...c.querySelectorAll('button')].find((b) => b.textContent === 'Try it with a sample photo')!);
+  await has(c, '.pp-ed');
+  expect(sheet().disabled).toBe(false);
+  expect(c.querySelector('.pp-checks')!.textContent).toContain('inside the allowed 32–36 mm');
 });
 
 it('the four ways in use options the real tools have', () => {

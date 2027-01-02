@@ -6,6 +6,15 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A free passport photo page in the browser edition** (`#/passport-photo`).
+  Pick a US passport, UK printed passport, Canada passport, Schengen visa or
+  Australia passport, mark the top of the head and the chin, and download a
+  600 dpi photo and a 4×6 in or 10×15 cm print sheet. It straightens the
+  photo, checks sharpness and framing, and uploads nothing. Sizes link to each
+  government's own page.
+
 ### Changed
 
 - **The browser edition is now a whole site that opens on the tools.** Open or

@@ -5,6 +5,7 @@ export function Foot() {
       <p>Dogubako is free and open source under the AGPL-3.0.</p>
       <p>
         <a href="#/about">About</a>
+        <a href="#/passport-photo">Passport photos</a>
         <a href={REPO} target="_blank" rel="noopener">GitHub</a>
         <a href="#/docs/self-hosting/overview">Self-hosting</a>
         <a href="#/docs/reference/http-api">API</a>
