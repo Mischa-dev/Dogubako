@@ -184,5 +184,515 @@
       "section": "battery"
     },
     "rename": {}
+  },
+  "dev.yaml": {
+    "id": "dev.json",
+    "preset": {
+      "task": "yaml"
+    },
+    "rename": {},
+    "name": "YAML Formatter & Validator"
+  },
+  "dev.toml": {
+    "id": "dev.json",
+    "preset": {
+      "task": "toml"
+    },
+    "rename": {},
+    "name": "TOML Formatter & Validator"
+  },
+  "dev.xml": {
+    "id": "dev.json",
+    "preset": {
+      "task": "xml"
+    },
+    "rename": {},
+    "name": "XML Formatter & Validator"
+  },
+  "dev.hex": {
+    "id": "dev.base64",
+    "preset": {
+      "task": "hex"
+    },
+    "rename": {
+      "output": "hex_output"
+    },
+    "name": "Hex Encode / Decode"
+  },
+  "dev.binary_text": {
+    "id": "dev.base64",
+    "preset": {
+      "task": "binary"
+    },
+    "rename": {
+      "separator": "binary_separator"
+    },
+    "name": "Text ↔ Binary"
+  },
+  "files.hexdump": {
+    "id": "dev.base64",
+    "preset": {
+      "task": "hexdump"
+    },
+    "rename": {},
+    "name": "Hex Viewer"
+  },
+  "dev.url_encode": {
+    "id": "text.escape",
+    "preset": {
+      "task": "url"
+    },
+    "rename": {
+      "mode": "direction"
+    },
+    "name": "URL Encode / Decode"
+  },
+  "dev.html_entities": {
+    "id": "text.escape",
+    "preset": {
+      "task": "html_entities"
+    },
+    "rename": {
+      "mode": "direction"
+    },
+    "name": "HTML Entities Encode / Decode"
+  },
+  "data.csv_to_json": {
+    "id": "data.convert",
+    "preset": {
+      "task": "csv_to_json"
+    },
+    "rename": {},
+    "name": "CSV to JSON"
+  },
+  "data.json_to_csv": {
+    "id": "data.convert",
+    "preset": {
+      "task": "json_to_csv"
+    },
+    "rename": {},
+    "name": "JSON to CSV"
+  },
+  "data.delimiter": {
+    "id": "data.convert",
+    "preset": {
+      "task": "delimiter"
+    },
+    "rename": {
+      "output_delimiter": "new_delimiter"
+    },
+    "name": "Change CSV Delimiter"
+  },
+  "dev.jsonpath": {
+    "id": "dev.jq",
+    "preset": {
+      "task": "jsonpath"
+    },
+    "rename": {},
+    "name": "JSONPath Query"
+  },
+  "dev.json_schema_validate": {
+    "id": "data.validate",
+    "preset": {
+      "task": "json_schema"
+    },
+    "rename": {
+      "schema": "json_schema"
+    },
+    "name": "JSON Schema Validator"
+  },
+  "dev.timestamp": {
+    "id": "dev.datetime",
+    "preset": {
+      "task": "timestamp"
+    },
+    "rename": {},
+    "name": "Unix Timestamp Converter"
+  },
+  "dev.timezone": {
+    "id": "dev.datetime",
+    "preset": {
+      "task": "timezone"
+    },
+    "rename": {},
+    "name": "Time Zone Converter"
+  },
+  "text.slugify": {
+    "id": "text.case",
+    "preset": {
+      "task": "slug"
+    },
+    "rename": {},
+    "name": "Slugify"
+  },
+  "text.trim": {
+    "id": "text.cleanup",
+    "preset": {
+      "task": "trim"
+    },
+    "rename": {},
+    "name": "Trim & Remove Whitespace"
+  },
+  "text.dedupe_lines": {
+    "id": "text.sort_lines",
+    "preset": {
+      "task": "dedupe"
+    },
+    "rename": {},
+    "name": "Remove Duplicate Lines"
+  },
+  "text.number_lines": {
+    "id": "text.prefix_suffix",
+    "preset": {
+      "task": "number"
+    },
+    "rename": {
+      "skip_empty": "skip_empty_lines"
+    },
+    "name": "Number Lines"
+  },
+  "text.html_to_text": {
+    "id": "text.html_to_markdown",
+    "preset": {
+      "task": "text"
+    },
+    "rename": {},
+    "name": "HTML to Plain Text"
+  },
+  "network.url_normalize": {
+    "id": "network.url_parse",
+    "preset": {
+      "task": "normalize"
+    },
+    "rename": {},
+    "name": "URL Normalizer"
+  },
+  "network.query_params": {
+    "id": "network.url_parse",
+    "preset": {
+      "task": "query"
+    },
+    "rename": {},
+    "name": "Query Parameter Editor"
+  },
+  "network.whois": {
+    "id": "network.rdap",
+    "preset": {
+      "task": "whois"
+    },
+    "rename": {},
+    "name": "WHOIS Lookup"
+  },
+  "network.port_check": {
+    "id": "network.connectivity",
+    "preset": {
+      "task": "ports"
+    },
+    "rename": {
+      "timeout_ms": "port_timeout_ms"
+    },
+    "name": "Port Checker"
+  },
+  "network.ip_info": {
+    "id": "network.cidr",
+    "preset": {
+      "task": "address"
+    },
+    "rename": {},
+    "name": "IP Address Info"
+  },
+  "network.subnet_plan": {
+    "id": "network.cidr",
+    "preset": {
+      "task": "plan"
+    },
+    "rename": {},
+    "name": "Subnet Planner (VLSM)"
+  },
+  "network.key_inspect": {
+    "id": "network.cert_decode",
+    "preset": {
+      "task": "key"
+    },
+    "rename": {},
+    "name": "Key Inspector"
+  },
+  "files.mime_types": {
+    "id": "files.type_detect",
+    "preset": {
+      "task": "lookup"
+    },
+    "rename": {},
+    "name": "MIME Type Lookup"
+  },
+  "files.large_files": {
+    "id": "files.dir_size",
+    "preset": {
+      "task": "largest"
+    },
+    "rename": {},
+    "name": "Find Large Files"
+  },
+  "files.checksum_manifest": {
+    "id": "files.manifest",
+    "preset": {
+      "task": "checksums"
+    },
+    "rename": {},
+    "name": "Checksum Manifest"
+  },
+  "image.icons": {
+    "id": "image.favicon",
+    "preset": {
+      "task": "icons"
+    },
+    "rename": {},
+    "name": "Generate Icons"
+  },
+  "image.contact_sheet": {
+    "id": "image.combine",
+    "preset": {
+      "task": "contact_sheet"
+    },
+    "rename": {
+      "columns": "sheet_columns",
+      "spacing": "sheet_spacing",
+      "format": "sheet_format"
+    },
+    "name": "Contact Sheet"
+  },
+  "design.compose": {
+    "id": "image.watermark",
+    "preset": {
+      "task": "overlay"
+    },
+    "rename": {
+      "position": "overlay_position",
+      "scale": "overlay_scale",
+      "opacity": "overlay_opacity",
+      "margin": "overlay_margin",
+      "format": "overlay_format"
+    },
+    "name": "Overlay Images"
+  },
+  "image.strip_metadata": {
+    "id": "image.metadata",
+    "preset": {
+      "task": "remove"
+    },
+    "rename": {},
+    "name": "Remove Image Metadata"
+  },
+  "video.cut": {
+    "id": "video.trim",
+    "preset": {
+      "task": "cut"
+    },
+    "rename": {},
+    "name": "Cut / Split Video"
+  },
+  "video.thumbnail": {
+    "id": "video.extract_frames",
+    "preset": {
+      "task": "thumbnail"
+    },
+    "rename": {
+      "mode": "thumbnail_mode",
+      "format": "thumbnail_format"
+    },
+    "name": "Video Thumbnail"
+  },
+  "video.remove_audio": {
+    "id": "video.replace_audio",
+    "preset": {
+      "task": "remove"
+    },
+    "rename": {},
+    "name": "Remove Audio"
+  },
+  "video.subtitles_remove": {
+    "id": "video.subtitles_add",
+    "preset": {
+      "task": "remove"
+    },
+    "rename": {},
+    "name": "Remove Subtitles"
+  },
+  "video.subtitles_burn": {
+    "id": "video.subtitles_add",
+    "preset": {
+      "task": "burn"
+    },
+    "rename": {},
+    "name": "Burn In Subtitles"
+  },
+  "video.subtitles_extract": {
+    "id": "video.subtitles_add",
+    "preset": {
+      "task": "extract"
+    },
+    "rename": {
+      "format": "subtitle_format"
+    },
+    "name": "Extract Subtitles"
+  },
+  "video.from_gif": {
+    "id": "video.to_gif",
+    "preset": {
+      "task": "from_gif"
+    },
+    "rename": {
+      "format": "video_format"
+    },
+    "name": "GIF to Video"
+  },
+  "audio.info": {
+    "id": "video.info",
+    "preset": {
+      "task": "audio"
+    },
+    "rename": {},
+    "name": "Audio Info"
+  },
+  "audio.sample_rate": {
+    "id": "audio.convert",
+    "preset": {
+      "task": "sample_rate"
+    },
+    "rename": {},
+    "name": "Change Sample Rate"
+  },
+  "audio.compress": {
+    "id": "audio.convert",
+    "preset": {
+      "task": "compress"
+    },
+    "rename": {
+      "format": "compress_format"
+    },
+    "name": "Compress Audio"
+  },
+  "audio.split": {
+    "id": "audio.trim",
+    "preset": {
+      "task": "split"
+    },
+    "rename": {},
+    "name": "Split Audio"
+  },
+  "audio.fade": {
+    "id": "audio.trim",
+    "preset": {
+      "task": "fade"
+    },
+    "rename": {
+      "fade_in": "fade_in_duration",
+      "fade_out": "fade_out_duration"
+    },
+    "name": "Fade In / Out"
+  },
+  "audio.volume": {
+    "id": "audio.normalize",
+    "preset": {
+      "task": "volume"
+    },
+    "rename": {},
+    "name": "Change Volume"
+  },
+  "audio.detect_silence": {
+    "id": "audio.remove_silence",
+    "preset": {
+      "task": "detect"
+    },
+    "rename": {},
+    "name": "Detect Silence"
+  },
+  "speech.extract_segments": {
+    "id": "speech.vad",
+    "preset": {
+      "task": "extract"
+    },
+    "rename": {},
+    "name": "Extract Speech Segments"
+  },
+  "speech.split_by_speech": {
+    "id": "speech.vad",
+    "preset": {
+      "task": "split"
+    },
+    "rename": {
+      "format": "split_format"
+    },
+    "name": "Split at Pauses"
+  },
+  "speech.subtitle_shift": {
+    "id": "speech.transcript_convert",
+    "preset": {
+      "task": "shift"
+    },
+    "rename": {
+      "output_format": "shifted_format"
+    },
+    "name": "Shift Subtitle Timing"
+  },
+  "speech.subtitles": {
+    "id": "speech.transcribe",
+    "preset": {
+      "task": "subtitles"
+    },
+    "rename": {},
+    "name": "Generate Subtitles"
+  },
+  "speech.detect_language": {
+    "id": "speech.transcribe",
+    "preset": {
+      "task": "language"
+    },
+    "rename": {},
+    "name": "Detect Spoken Language"
+  },
+  "pdf.extract_pages": {
+    "id": "pdf.reorder",
+    "preset": {
+      "task": "keep"
+    },
+    "rename": {},
+    "name": "Extract Pages"
+  },
+  "pdf.delete_pages": {
+    "id": "pdf.reorder",
+    "preset": {
+      "task": "delete"
+    },
+    "rename": {},
+    "name": "Delete Pages"
+  },
+  "pdf.unlock": {
+    "id": "pdf.protect",
+    "preset": {
+      "task": "remove"
+    },
+    "rename": {},
+    "name": "Remove PDF Password"
+  },
+  "pdf.linearize": {
+    "id": "pdf.repair",
+    "preset": {
+      "task": "linearize"
+    },
+    "rename": {},
+    "name": "Optimize for Web"
+  },
+  "pdf.page_numbers": {
+    "id": "pdf.watermark",
+    "preset": {
+      "task": "page_numbers"
+    },
+    "rename": {
+      "position": "number_position",
+      "font_size": "number_font_size",
+      "color": "number_color"
+    },
+    "name": "Add Page Numbers"
   }
 }

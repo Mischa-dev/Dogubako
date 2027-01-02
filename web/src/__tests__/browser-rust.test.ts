@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { retiredTool } from '../lib/toolAliases';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -63,7 +64,9 @@ describe.skipIf(!existsSync(asset))('the shipped Rust WebAssembly module', () =>
       'dev.hmac': { text, key: 'fixture' },
     };
     // The QR and barcode tools live in the image crate and need image fixtures.
-    const ids = Object.keys(textHandlers).filter(id => /^(text|data|dev)\./.test(id) && !/^dev\.(qr_|barcode_)/.test(id));
+    // Tools of their own, and the retired ids that now run a task of a merged tool.
+    const ids = Object.keys(textHandlers).filter(id => /^(text|data|dev)\./.test(id) && !/^dev\.(qr_|barcode_)/.test(id)
+      && (!retiredTool(id) || id in cases || 'task' in retiredTool(id)!.preset));
     expect(ids.length).toBeGreaterThanOrEqual(64);
     for (const id of ids) {
       const params = cases[id] ?? { text: id.startsWith('data.') ? csv : text };

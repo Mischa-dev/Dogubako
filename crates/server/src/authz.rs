@@ -101,10 +101,15 @@ fn matches_as(pattern: &str, spec: &ToolSpec, ident: Option<&str>) -> bool {
 }
 
 /// A deny rule that covers the tool under any id it ever had, narrower
-/// retired views included, always applies.
+/// retired views included, always applies. A merged tool's later tasks are
+/// not retired views here: each run is checked as its task's own tool, and
+/// only the merged tool's exact id blocks them all.
 fn deny_matches(pattern: &str, spec: &ToolSpec) -> bool {
     matches_as(pattern, spec, None)
+        || dogubako_core::merged::denies_whole(pattern, &spec.id)
         || dogubako_core::aliases::retired_for(&spec.id)
+            // A merged tool's tasks are checked as their own tools.
+            .filter(|old| dogubako_core::merged::retired(old).is_none())
             .any(|old| matches_as(pattern, spec, Some(old)))
 }
 
@@ -221,8 +226,13 @@ impl Principal {
     /// `can_use` for a call made by tool id `requested`: a grant for a
     /// narrower retired id (`system.cpu`) admits a call by that id, which runs
     /// only its own operation; deny rules for the new tool still apply.
+    ///
+    /// `spec` is what the call runs: for a merged tool, the chosen task's own
+    /// spec ([`dogubako_core::tool::Tool::spec_for`]), so a grant for
+    /// `pdf.protect` does not run its Remove password task and `dev.*` does
+    /// not run the Hexdump task that came from `files.hexdump`.
     pub fn can_use_via(&self, spec: &ToolSpec, requested: &str) -> bool {
-        if self.can_use(spec) {
+        if self.can_run(spec) {
             return true;
         }
         let Some(old) = dogubako_core::aliases::narrow_grant(requested, &spec.id) else {
@@ -231,12 +241,24 @@ impl Principal {
         let mut narrow = spec.clone();
         narrow.id = old.to_string();
         let denied = |p: &Policy| p.deny.iter().any(|d| deny_matches(d, spec));
-        self.can_use(&narrow)
+        self.can_run(&narrow)
             && !denied(&self.policy)
             && !self.token_scope.as_ref().is_some_and(denied)
     }
 
+    /// Whether the tool is offered to this principal: it may run the tool,
+    /// or, for a merged tool, at least one of its tasks (each task checked
+    /// as its own tool). Runs check the chosen task with [`Self::can_use_via`].
     pub fn can_use(&self, spec: &ToolSpec) -> bool {
+        self.can_run(spec)
+            || dogubako_core::merged::task_views(spec)
+                .iter()
+                .any(|v| self.can_run(v))
+    }
+
+    /// Whether the principal may run `spec` itself (a merged tool's first
+    /// task, or one task's own spec).
+    fn can_run(&self, spec: &ToolSpec) -> bool {
         if spec.dev && !self.is_author(spec) {
             return false;
         }
@@ -354,6 +376,81 @@ mod tests {
         assert!(deny_matches("system.cpu", &sys));
         let archive = spec("files.archive_extract", Category::Files);
         assert!(!pattern_matches("files.archive_list", &archive));
+    }
+
+    fn agent(allow: &[&str], deny: &[&str]) -> Principal {
+        Principal {
+            user_id: "a".into(),
+            username: "bot".into(),
+            role: Role::Agent,
+            policy: Policy {
+                allow: allow.iter().map(|s| s.to_string()).collect(),
+                deny: deny.iter().map(|s| s.to_string()).collect(),
+                ..Default::default()
+            },
+            token_scope: None,
+            token_id: None,
+            via: "token",
+            csrf: None,
+        }
+    }
+
+    /// Runs of a merged tool are checked as the chosen task's own tool
+    /// (`Tool::spec_for` hands over that task's spec), so every rule means
+    /// what it meant before the merge.
+    #[test]
+    fn merged_tasks_are_authorized_as_their_own_tools() {
+        let protect = spec("pdf.protect", Category::Pdf);
+        let unlock = spec("pdf.unlock", Category::Pdf);
+        let p = agent(&["pdf.protect"], &[]);
+        assert!(p.can_use_via(&protect, "pdf.protect"));
+        assert!(!p.can_use_via(&unlock, "pdf.protect"));
+        assert!(!p.can_use_via(&unlock, "pdf.unlock"));
+        // A wildcard of the merged tool's category does not reach a task
+        // that came from another category.
+        let hexdump = spec("files.hexdump", Category::Files);
+        let dev = agent(&["dev.*"], &[]);
+        assert!(!dev.can_use_via(&hexdump, "dev.base64"));
+        assert!(dev.can_use_via(&spec("dev.base64", Category::Dev), "dev.base64"));
+        let files = agent(&["category:files"], &[]);
+        assert!(files.can_use_via(&hexdump, "files.hexdump"));
+        assert!(files.can_use_via(&hexdump, "dev.base64"));
+        let compose = spec("design.compose", Category::Design);
+        assert!(!agent(&["image.*"], &[]).can_use_via(&compose, "image.watermark"));
+        let audio_info = spec("audio.info", Category::Audio);
+        assert!(!agent(&["video.*"], &[]).can_use_via(&audio_info, "video.info"));
+        assert!(agent(&["audio.info"], &[]).can_use_via(&audio_info, "video.info"));
+    }
+
+    #[test]
+    fn deny_rules_block_only_what_they_named() {
+        // Denying the old unlock tool leaves adding passwords alone.
+        let p = agent(&["*"], &["pdf.unlock"]);
+        assert!(p.can_use_via(&spec("pdf.protect", Category::Pdf), "pdf.protect"));
+        assert!(!p.can_use_via(&spec("pdf.unlock", Category::Pdf), "pdf.protect"));
+        let p = agent(&["*"], &["dev.*"]);
+        assert!(p.can_use_via(&spec("text.escape", Category::Text), "text.escape"));
+        assert!(!p.can_use_via(&spec("dev.url_encode", Category::Dev), "text.escape"));
+        let p = agent(&["*"], &["design.*"]);
+        assert!(p.can_use_via(&spec("image.watermark", Category::Image), "image.watermark"));
+        // Denying the merged tool by its exact id blocks every task.
+        let p = agent(&["*"], &["pdf.protect"]);
+        assert!(!p.can_use_via(&spec("pdf.unlock", Category::Pdf), "pdf.unlock"));
+        assert!(!agent(&["*"], &["pdf_protect"])
+            .can_use_via(&spec("pdf.unlock", Category::Pdf), "pdf.protect"));
+    }
+
+    #[test]
+    fn merged_tools_are_listed_to_anyone_granted_a_task() {
+        let json = spec("dev.json", Category::Dev);
+        let p = agent(&["dev.yaml"], &[]);
+        assert!(p.can_use(&json));
+        assert!(!p.can_use_via(&json, "dev.json"));
+        assert!(p.can_use_via(&spec("dev.yaml", Category::Dev), "dev.json"));
+        let base64 = spec("dev.base64", Category::Dev);
+        assert!(agent(&["category:files"], &[]).can_use(&base64));
+        assert!(!agent(&["category:files"], &["dev.base64"]).can_use(&base64));
+        assert!(!agent(&["image.*"], &[]).can_use(&base64));
     }
 
     #[test]

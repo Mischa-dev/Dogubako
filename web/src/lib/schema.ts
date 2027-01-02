@@ -55,21 +55,36 @@ const looseEq = (a: unknown, b: unknown) => a === b || String(a) === String(b);
 /** Whether a param should be shown given current values (show_if, recursively). */
 export function isVisible(p: ParamSpec, values: FormValues, all?: ParamSpec[], depth = 0): boolean {
   if (!p.show_if) return true;
-  const cur = values[p.show_if.param];
-  const vals = p.show_if.values ?? [];
-  const match = Array.isArray(cur) ? cur.some((c) => vals.some((v) => looseEq(c, v))) : vals.some((v) => looseEq(cur, v));
-  if (!match) return false;
-  if (all && depth < 5) {
-    const parent = all.find((x) => x.name === p.show_if!.param);
-    if (parent) return isVisible(parent, values, all, depth + 1);
-  }
-  return true;
+  return shownUnder(p.show_if, values, all, depth);
+}
+
+/** Whether a condition holds, with each parameter it reads visible itself. */
+function shownUnder(cond: ShowIf, values: FormValues, all: ParamSpec[] | undefined, depth: number): boolean {
+  const parent = all && depth < 5 ? all.find((x) => x.name === cond.param) : undefined;
+  const base = matches(cond, values)
+    && (!parent || isVisible(parent, values, all, depth + 1))
+    && (cond.also ?? []).every((c) => shownUnder(c, values, all, depth));
+  return base || (cond.or ?? []).some((c) => shownUnder(c, values, all, depth));
 }
 
 function matches(cond: ShowIf, values: FormValues): boolean {
   const cur = values[cond.param];
   const vals = cond.values ?? [];
   return Array.isArray(cur) ? cur.some((c) => vals.some((v) => looseEq(c, v))) : vals.some((v) => looseEq(cur, v));
+}
+
+/** Whether a condition holds for these values (its `also` and `or` parts included). */
+export function holds(cond: ShowIf, values: FormValues): boolean {
+  return (matches(cond, values) && (cond.also ?? []).every((c) => holds(c, values)))
+    || (cond.or ?? []).some((c) => holds(c, values));
+}
+
+/** The param as the current values make it: required by `required_if`, one file by `single_if`. */
+export function effectiveParam(p: ParamSpec, values: FormValues): ParamSpec {
+  let q = p;
+  if (p.required_if && !p.required && holds(p.required_if, values)) q = { ...q, required: true };
+  if (q.type === 'file' && q.multiple && q.single_if && holds(q.single_if, values)) q = { ...q, multiple: false };
+  return q;
 }
 
 /** A numeric param's maximum under the current values (its max_if caps applied). */
@@ -148,8 +163,9 @@ export function textLengthError(s: string, max: number): string | undefined {
 
 export function validate(tool: Pick<ToolInfo, 'params'>, values: FormValues): FormErrors {
   const errs: FormErrors = {};
-  for (const p of tool.params) {
-    if (!isVisible(p, values, tool.params)) continue;
+  for (const raw of tool.params) {
+    if (!isVisible(raw, values, tool.params)) continue;
+    const p = effectiveParam(raw, values);
     const v = values[p.name];
     if (p.type === 'file') {
       const items = (v as FileItem[] | undefined) ?? [];
@@ -189,8 +205,9 @@ export function validate(tool: Pick<ToolInfo, 'params'>, values: FormValues): Fo
 /** Convert form values into API params: drop hidden/empty, coerce numbers, parse JSON, map files to refs. */
 export function toRunParams(tool: Pick<ToolInfo, 'params'>, values: FormValues): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const p of tool.params) {
-    if (!isVisible(p, values, tool.params)) continue;
+  for (const raw of tool.params) {
+    if (!isVisible(raw, values, tool.params)) continue;
+    const p = effectiveParam(raw, values);
     const v = values[p.name];
     switch (p.type) {
       case 'file': {

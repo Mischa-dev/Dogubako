@@ -98,7 +98,7 @@ pub async fn qpdf_page_count(ctx: &ToolContext, file: &Path) -> ToolResult<u32> 
             ToolError::External { stderr, .. } => {
                 if stderr.contains("password") {
                     ToolError::input(
-                        "the PDF is password protected; remove the password with pdf.unlock first",
+                        "the PDF is password protected; remove the password first with PDF Password (task: Remove a password)",
                     )
                 } else {
                     ToolError::input(format!("not a readable PDF: {stderr}"))
@@ -124,11 +124,12 @@ pub fn progress_files(ctx: &ToolContext, i: usize, total: usize, name: &str) {
 // lopdf helpers
 
 /// Error message for encrypted input (callers may match on it).
-pub const ENCRYPTED: &str = "the PDF is encrypted; remove the protection with pdf.unlock first";
+pub const ENCRYPTED: &str =
+    "the PDF is encrypted; remove the protection first with PDF Password (task: Remove a password)";
 
 /// Error message for a file that needs a password to open.
 pub const PASSWORD_PROTECTED: &str =
-    "the PDF is password protected; remove the password with pdf.unlock first";
+    "the PDF is password protected; remove the password first with PDF Password (task: Remove a password)";
 
 /// Load a PDF with lopdf, rejecting encrypted documents (so protection is
 /// never silently stripped) and bounding stream decompression.

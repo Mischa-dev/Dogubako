@@ -1,4 +1,5 @@
 // @vitest-environment node
+import toolAliases from '../lib/tool-aliases.json';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -187,20 +188,31 @@ it.skipIf(!existsSync(rustAsset))('runs every registered audio, video and speech
     'speech.vad': speech, 'speech.extract_segments': speech, 'speech.split_by_speech': speech,
   };
   const tools = catalog.tools.filter(t => ['audio', 'video', 'speech'].includes(t.category) && textHandlers[t.id]);
-  expect(tools.length).toBeGreaterThanOrEqual(51);
-  for (const tool of tools) {
+  expect(tools.length).toBeGreaterThanOrEqual(34);
+  // Every task of a merged tool runs, by the id it had as a tool of its own.
+  const retired = toolAliases as Record<string, { id: string; preset: { task?: string } }>;
+  const jobs = tools.flatMap(tool => {
+    const task = tool.params.find(p => p.name === 'task') as { options?: { value: string }[] } | undefined;
+    if (!task?.options) return [{ tool, id: tool.id }];
+    return task.options.map(o => ({
+      tool,
+      id: Object.keys(retired).find(old => retired[old].id === tool.id && retired[old].preset.task === o.value) ?? tool.id,
+    }));
+  });
+  expect(jobs.length).toBeGreaterThanOrEqual(51);
+  for (const { tool, id } of jobs) {
     const input = tool.params.find(p => p.name === 'input');
     const ref = tool.category === 'video' ? 'video' : 'audio';
-    const params = { ...(input && { input: 'multiple' in input && input.multiple ? [ref] : ref }), ...overrides[tool.id] };
+    const params = { ...(input && { input: 'multiple' in input && input.multiple ? [ref] : ref }), ...overrides[id] };
     try {
-      const result = await textHandlers[tool.id](params, ctx);
+      const result = await textHandlers[id](params, ctx);
       for (const a of result.artifacts ?? []) expect(a.blob.size).toBeGreaterThan(0);
-      if (tool.id === 'video.subtitles_add') {
+      if (id === 'video.subtitles_add') {
         const a = result.artifacts![0];
         files.set('subbed', new File([a.blob], a.name));
       }
     } catch (error) {
-      throw new Error(tool.id + ': ' + String(error));
+      throw new Error(id + ': ' + String(error));
     }
   }
 }, 120_000);

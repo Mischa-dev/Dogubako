@@ -461,13 +461,7 @@ impl Engine {
                 continue;
             };
             if let Some(cond) = &p.show_if {
-                let cur = params.get(&cond.param);
-                let shown = cond.values.iter().any(|want| match cur {
-                    Some(Value::Array(a)) => a.iter().any(|c| loose_eq(c, want)),
-                    Some(c) => loose_eq(c, want),
-                    None => false,
-                });
-                if !shown {
+                if !cond.holds(&|name| params.get(name)) {
                     continue;
                 }
             }
@@ -799,9 +793,17 @@ impl Engine {
         req: &RunRequest<'_>,
     ) -> ToolResult<(Arc<dyn Tool>, Params, FsPolicy)> {
         let spec = tool.spec().clone();
+        let mut raw = req.params.clone();
+        // Only when the id was retired here: a registry of one crate's
+        // tools (its tests) still has tools that became tasks elsewhere.
+        if spec.id != req.tool_id {
+            crate::aliases::apply(req.tool_id, &mut raw);
+        }
 
+        // A merged tool is authorized as the task it will run, so a rule
+        // keeps meaning what it meant for that task's own tool.
         if let Some(auth) = req.authorize {
-            if !auth(&spec) {
+            if !auth(tool.spec_for(&raw)) {
                 return Err(ToolError::denied(format!(
                     "not authorized to use '{}'",
                     spec.id
@@ -850,8 +852,6 @@ impl Engine {
         }
 
         let fs = req.fs.clone().unwrap_or_else(|| self.config.fs.clone());
-        let mut raw = req.params.clone();
-        crate::aliases::apply(req.tool_id, &mut raw);
         let params = validate(&spec, &raw, req.resolver, &fs)?;
         self.check_requirements(&spec, &params)?;
         Ok((tool, params, fs))
@@ -940,8 +940,13 @@ impl Engine {
             &params,
         );
 
-        let mut timeout =
-            Duration::from_secs(spec.timeout_secs.min(self.config.limits.max_timeout_secs));
+        // A merged tool runs with the chosen task's own time limit.
+        let mut task = serde_json::Map::new();
+        if let Some(v) = params.get(crate::merged::TASK) {
+            task.insert(crate::merged::TASK.into(), v.clone());
+        }
+        let limit = tool.spec_for(&task).timeout_secs.min(spec.timeout_secs);
+        let mut timeout = Duration::from_secs(limit.min(self.config.limits.max_timeout_secs));
         if let Some(t) = req.timeout {
             timeout = timeout.min(t);
         }
@@ -999,18 +1004,6 @@ impl Engine {
             },
         ))
     }
-}
-
-fn loose_eq(a: &Value, b: &Value) -> bool {
-    a == b
-        || match (a, b) {
-            (Value::String(x), y) | (y, Value::String(x)) => match y {
-                Value::Number(n) => x.parse::<f64>().ok() == n.as_f64(),
-                Value::Bool(v) => x.parse::<bool>().ok() == Some(*v),
-                _ => false,
-            },
-            _ => false,
-        }
 }
 
 /// Engines tools may use to read or write formats without listing them in

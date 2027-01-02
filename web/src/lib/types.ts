@@ -14,7 +14,8 @@ export interface EnumOption {
   /** Why this option can't work on this install (set by the engine). */
   unavailable?: string | null;
 }
-export interface ShowIf { param: string; values: unknown[] }
+/** Holds when `param` has one of `values` and every `also` holds, or when any `or` holds. */
+export interface ShowIf { param: string; values: unknown[]; also?: ShowIf[]; or?: ShowIf[] }
 /** A lower maximum while another param has one of the values. */
 export interface MaxIf { param: string; values: unknown[]; max: number; unless_set?: string[] }
 
@@ -27,6 +28,10 @@ interface ParamBase {
   advanced?: boolean;
   primary?: boolean;
   show_if?: ShowIf | null;
+  /** Required while this holds (a merged tool's field only some tasks require). */
+  required_if?: ShowIf | null;
+  /** A multi-file field takes one file while this holds. */
+  single_if?: ShowIf | null;
   /** Why this param can't be turned on here (set by the engine). */
   unavailable?: string | null;
 }
@@ -94,6 +99,10 @@ export interface ToolInfo {
   execution: 'native' | 'external' | 'model' | 'network' | 'browser';
   version: string;
   ui?: string;
+  /** Set on an entry that stands for a merged tool's task under its old id (the merged tool's id). */
+  task_of?: string;
+  /** Reruns as you type while this holds (a merged tool with live and other tasks). */
+  live_if?: ShowIf | null;
   destructive: boolean;
   /** Run-button label ("Print") instead of "Run". */
   action?: string;

@@ -6,7 +6,13 @@ import aliases from './tool-aliases.json';
  * step). Old favorites, recents and links keep working through it: a link to
  * `system.cpu` opens System Info on its CPU section.
  */
-export interface RetiredTool { id: string; preset: Record<string, unknown>; rename: Record<string, string> }
+export interface RetiredTool {
+  id: string;
+  preset: Record<string, unknown>;
+  rename: Record<string, string>;
+  /** For a task of a merged tool: the old tool's name (pins, recents and search keep it). */
+  name?: string;
+}
 const ALIASES: Record<string, RetiredTool> = aliases;
 
 /** The replacement of a retired tool id, or undefined for a current id. */
@@ -19,9 +25,28 @@ export function currentToolId(id: string): string {
   return retiredTool(id)?.id ?? id;
 }
 
-/** Ids mapped to current ones, without duplicates, order kept. */
+/** Ids mapped to current ones, without duplicates, order kept. A task of a
+ *  merged tool keeps its own id, which opens that task (see `taskEntries`). */
 export function migrateToolIds(ids: string[]): string[] {
-  return [...new Set(ids.map(currentToolId))];
+  return [...new Set(ids.map(keptId))];
+}
+
+/** The id a pin or recent is kept under: a merged task's own id, otherwise the current one. */
+export function keptId(id: string): string {
+  return retiredTool(id)?.name ? id : currentToolId(id);
+}
+
+/** Entries for the tasks of merged tools under their old ids and names: a pin,
+ *  recent or search hit for one opens the merged tool on that task (the
+ *  router turns the old id into the tool and its preset). */
+export function taskEntries<T extends { id: string; name: string }>(tools: T[]): (T & { task_of: string })[] {
+  const byId = new Map(tools.map((t) => [t.id, t]));
+  const out: (T & { task_of: string })[] = [];
+  for (const [old, r] of Object.entries(ALIASES)) {
+    const tool = r.name ? byId.get(r.id) : undefined;
+    if (tool) out.push({ ...tool, id: old, name: r.name!, task_of: r.id });
+  }
+  return out;
 }
 
 /** A boolean option as the engine reads it (`1`, `"yes"`, `"on"`). */

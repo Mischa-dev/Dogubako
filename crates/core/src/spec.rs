@@ -322,6 +322,14 @@ pub struct ParamSpec {
     /// Only show in UI when another param equals one of the values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_if: Option<ShowIf>,
+    /// Required while this holds (a merged tool's field that only some
+    /// tasks require). Interfaces mark it; the task itself checks it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_if: Option<ShowIf>,
+    /// A multi-file param takes only one file while this holds (a merged
+    /// tool's field where some tasks take one file).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub single_if: Option<ShowIf>,
     /// Lower maximums (numeric params) while another param has one of the values.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub max_if: Vec<MaxIf>,
@@ -338,6 +346,59 @@ pub struct ParamSpec {
 pub struct ShowIf {
     pub param: String,
     pub values: Vec<Value>,
+    /// Conditions that must hold too (a merged tool's task that had its own
+    /// condition: `task` is `resample` and `format` is `wav`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<ShowIf>,
+    /// Alternatives: the condition holds when this one does or any of these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub or: Vec<ShowIf>,
+}
+
+impl ShowIf {
+    pub fn new(param: &str, values: Vec<Value>) -> Self {
+        ShowIf {
+            param: param.to_string(),
+            values,
+            also: Vec::new(),
+            or: Vec::new(),
+        }
+    }
+
+    /// Whether the condition holds for these values (`get` returns a
+    /// parameter's value, defaults applied). Values compare loosely, as
+    /// forms send them: `"2"` equals `2`, `"true"` equals `true`.
+    pub fn holds<'a>(&self, get: &dyn Fn(&str) -> Option<&'a Value>) -> bool {
+        let cur = get(&self.param);
+        let base = self.values.iter().any(|want| match cur {
+            Some(Value::Array(a)) => a.iter().any(|c| loose_eq(c, want)),
+            Some(c) => loose_eq(c, want),
+            None => false,
+        });
+        (base && self.also.iter().all(|c| c.holds(get))) || self.or.iter().any(|c| c.holds(get))
+    }
+
+    /// Every parameter the condition reads.
+    pub fn params(&self) -> Vec<&str> {
+        let mut out = vec![self.param.as_str()];
+        for c in self.also.iter().chain(&self.or) {
+            out.extend(c.params());
+        }
+        out
+    }
+}
+
+/// Loose equality of a form value and a wanted value.
+pub fn loose_eq(a: &Value, b: &Value) -> bool {
+    a == b
+        || match (a, b) {
+            (Value::String(x), y) | (y, Value::String(x)) => match y {
+                Value::Number(n) => x.parse::<f64>().ok() == n.as_f64(),
+                Value::Bool(v) => x.parse::<bool>().ok() == Some(*v),
+                _ => false,
+            },
+            _ => false,
+        }
 }
 
 /// A numeric param's maximum while `param` has one of `values`, unless one
@@ -373,6 +434,8 @@ impl ParamSpec {
             advanced: false,
             primary: false,
             show_if: None,
+            required_if: None,
+            single_if: None,
             max_if: Vec::new(),
             requires: None,
             unavailable: None,
@@ -582,13 +645,13 @@ impl ParamSpec {
         self
     }
     pub fn show_if(mut self, param: &str, values: &[&str]) -> Self {
-        self.show_if = Some(ShowIf {
-            param: param.to_string(),
-            values: values
+        self.show_if = Some(ShowIf::new(
+            param,
+            values
                 .iter()
                 .map(|v| Value::String(v.to_string()))
                 .collect(),
-        });
+        ));
         self
     }
     /// Caps a numeric param at `max` while `param` is one of `values`.
@@ -612,10 +675,7 @@ impl ParamSpec {
         self
     }
     pub fn show_if_bool(mut self, param: &str, value: bool) -> Self {
-        self.show_if = Some(ShowIf {
-            param: param.to_string(),
-            values: vec![Value::Bool(value)],
-        });
+        self.show_if = Some(ShowIf::new(param, vec![Value::Bool(value)]));
         self
     }
 
@@ -634,13 +694,13 @@ impl ParamSpec {
     /// Enum option `value` is only usable while `param` is one of `values`.
     pub fn option_only_if(mut self, value: &str, param: &str, values: &[&str]) -> Self {
         if let Some(o) = self.option_mut(value) {
-            o.only_if = Some(ShowIf {
-                param: param.to_string(),
-                values: values
+            o.only_if = Some(ShowIf::new(
+                param,
+                values
                     .iter()
                     .map(|v| Value::String(v.to_string()))
                     .collect(),
-            });
+            ));
         }
         self
     }
@@ -756,6 +816,10 @@ pub struct ToolSpec {
     /// Optional name of a specialized frontend component.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui: Option<String>,
+    /// Reruns as you type (like `ui: "live"`) while this holds: a merged
+    /// tool whose tasks differ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_if: Option<ShowIf>,
     /// Whether results may modify state outside the job (e.g. batch rename).
     #[serde(default)]
     pub destructive: bool,
@@ -807,6 +871,7 @@ impl ToolSpec {
             execution: Execution::Native,
             version: "1.0.0".to_string(),
             ui: None,
+            live_if: None,
             destructive: false,
             action: None,
             source: builtin(),
