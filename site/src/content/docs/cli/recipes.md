@@ -12,7 +12,7 @@ here: run `dogubako <category> <tool> --help`, or look the tool up in the
 ## Images
 
 ```sh
-# Convert iPhone photos to WebP (HEIC needs ImageMagick)
+# Convert iPhone photos to WebP (Dogubako reads HEIC but never writes it)
 dogubako image convert *.heic --format webp --quality 80 -o webp/
 
 # Shrink a folder of photos for the web: longest edge 1600 px, re-encoded

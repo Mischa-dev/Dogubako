@@ -87,6 +87,14 @@ pub fn load_path(ctx: &ToolContext, path: &Path, name: &str) -> ToolResult<Dynam
         Ok(img) => Ok(img),
         Err(NativeErr::Limit(e)) => Err(e),
         Err(NativeErr::Unsupported(msg)) => {
+            // HEIC is read with the system's own decoder where there is one
+            // (docs/decisions/2027-01-02-engine-questions.md).
+            #[cfg(target_os = "macos")]
+            if looks_like_heif(path) {
+                if let Some(png) = system_heif_to_png(ctx, path) {
+                    return decode_native_as_is(ctx, &png).map_err(|e| e.into_tool(name));
+                }
+            }
             #[cfg(not(target_os = "wasi"))]
             if ctx.deps().path("imagemagick").is_some() {
                 let png = magick_to_png(ctx, path)?;
@@ -129,7 +137,62 @@ impl NativeErr {
     }
 }
 
+/// HEIF container with an HEVC image brand (iPhone photos).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn looks_like_heif(path: &Path) -> bool {
+    let mut head = [0u8; 12];
+    use std::io::Read;
+    let n = std::fs::File::open(path)
+        .and_then(|mut f| f.read(&mut head))
+        .unwrap_or(0);
+    n == 12
+        && &head[4..8] == b"ftyp"
+        && matches!(
+            &head[8..12],
+            b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx" | b"mif1" | b"msf1"
+        )
+}
+
+/// Decode HEIC/HEIF with macOS's own Image I/O (through `sips`), which is
+/// licensed for HEVC. `None` when it can't, so other readers get a turn.
+#[cfg(target_os = "macos")]
+fn system_heif_to_png(ctx: &ToolContext, path: &Path) -> Option<PathBuf> {
+    const SIPS: &str = "/usr/bin/sips";
+    if !Path::new(SIPS).is_file() {
+        return None;
+    }
+    let src = safe_input_copy(ctx, path, "heif-in").ok()?;
+    let out = ctx.temp_path(&format!("heif-{}.png", dogubako_core::util::random_id(4)));
+    run_exec(
+        ctx.command_path(SIPS.into(), "sips (macOS)")
+            .args(["-s", "format", "png"])
+            .arg(&src)
+            .arg("--out")
+            .arg(&out)
+            .readable(src.clone())
+            .writable(out.clone()),
+    )
+    .ok()?;
+    out.is_file().then_some(out)
+}
+
 fn decode_native(ctx: &ToolContext, path: &Path) -> Result<DynamicImage, NativeErr> {
+    decode_native_opts(ctx, path, true)
+}
+
+/// Decode without applying EXIF orientation: for pixels a system decoder has
+/// already turned upright (HEIF's rotation and mirror properties), where a
+/// copied EXIF orientation tag would turn them a second time.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn decode_native_as_is(ctx: &ToolContext, path: &Path) -> Result<DynamicImage, NativeErr> {
+    decode_native_opts(ctx, path, false)
+}
+
+fn decode_native_opts(
+    ctx: &ToolContext,
+    path: &Path,
+    apply_orientation: bool,
+) -> Result<DynamicImage, NativeErr> {
     let open = || -> Result<ImageReader<std::io::BufReader<std::fs::File>>, NativeErr> {
         let r = ImageReader::open(path).map_err(|e| NativeErr::Corrupt(e.to_string()))?;
         let r = r
@@ -145,7 +208,7 @@ fn decode_native(ctx: &ToolContext, path: &Path) -> Result<DynamicImage, NativeE
     let mut r = open()?;
     r.limits(limits_for(ctx));
     let mut dec = r.into_decoder().map_err(classify)?;
-    let orientation = dec.orientation().ok();
+    let orientation = dec.orientation().ok().filter(|_| apply_orientation);
     let mut img = DynamicImage::from_decoder(dec).map_err(classify)?;
     if let Some(o) = orientation {
         img.apply_orientation(o);
@@ -236,8 +299,9 @@ pub const NATIVE_FORMATS: &[(&str, &str)] = &[
     ("ppm", "PPM/PNM"),
 ];
 
+/// Output formats written by ImageMagick. HEIC is read (through the system's
+/// decoder) but never written: see docs/decisions/2027-01-02-engine-questions.md.
 pub const MAGICK_FORMATS: &[(&str, &str)] = &[
-    ("heic", "HEIC (ImageMagick)"),
     ("jxl", "JPEG XL (ImageMagick)"),
     ("jp2", "JPEG 2000 (ImageMagick)"),
     ("psd", "PSD (ImageMagick)"),
@@ -257,7 +321,6 @@ impl OutFmt {
             "tga" => OutFmt::Tga,
             "qoi" => OutFmt::Qoi,
             "ppm" | "pnm" => OutFmt::Pnm,
-            "heic" => OutFmt::Magick("heic"),
             "jxl" => OutFmt::Magick("jxl"),
             "jp2" => OutFmt::Magick("jp2"),
             "psd" => OutFmt::Magick("psd"),

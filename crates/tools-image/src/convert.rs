@@ -54,7 +54,7 @@ fn convert() -> Arc<dyn Tool> {
         .keywords(&["convert", "format", "png to jpg", "jpg to png", "webp", "avif", "heic", "batch", "transcode"])
         .param(images_param())
         .param(format_param(false).label("Output format").default_str("png"))
-        .param(quality_param().show_if("format", &["jpg", "webp", "avif", "heic", "jxl", "jp2"]))
+        .param(quality_param().show_if("format", &["jpg", "webp", "avif", "jxl", "jp2"]))
         .param(ParamSpec::boolean("lossless").describe("Lossless WebP encoding").show_if("format", &["webp"]).default_bool(false))
         .param(ParamSpec::color("background").describe("Background used when flattening transparency (e.g. PNG → JPEG)").default_str("#ffffff").advanced())
         .output(OutputKind::Files)

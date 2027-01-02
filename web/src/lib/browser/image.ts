@@ -45,13 +45,9 @@ export function refineImage(tool: ToolInfo): ToolInfo {
         };
       }
       if (param.name !== 'format') return param;
-      return {
-        ...param,
-        options: param.options.map((option) => ({
-          ...option,
-          unavailable: option.value === 'heic' ? 'HEIC encoding requires desktop or server mode.' : null,
-        })),
-      };
+      // The bundled ImageMagick module writes JPEG XL, JPEG 2000 and PSD, so no
+      // format option is unavailable here.
+      return { ...param, options: param.options.map((option) => ({ ...option, unavailable: null })) };
     }),
   };
 }
