@@ -1,10 +1,11 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useApp } from '../lib/app';
 import { href } from '../lib/router';
 import { LogoMark } from '../components/Logo';
 import { cx } from '../components/ui';
 import { Foot } from './Foot';
 import { WAYS, api, cli, mcp, type Way } from './ways';
+import { Photos, Pic, type Photo } from './photos';
 
 /* ---- Each tool shows its work: small figures of real tools. Two of them run as you type. ---- */
 
@@ -101,6 +102,69 @@ const Grid = ({ rows, label, was }: { rows: string[][]; label: string; was?: str
 );
 const Csv = () => <div className="ab-csv" aria-hidden><Grid rows={CSV} label="Before" /><Grid rows={CLEAN} label="After" was={CSV} /></div>;
 
+/* Remove Background: the backdrop is wiped away behind a sweep, and the plant stays on a transparent canvas. */
+function Cutout() {
+  const [ref, seen] = useSeen<HTMLDivElement>();
+  return (
+    <div className={cx('ab-co', seen && 'is-seen')} ref={ref} aria-hidden>
+      <div className="ab-co-photo">
+        <svg className="ab-co-bg" viewBox="0 0 224 150" preserveAspectRatio="xMidYMid slice"><use href="#abp-ph-lake" /></svg>
+        <i className="ab-co-sweep" />
+        <svg className="ab-co-subj" viewBox="0 0 224 150" preserveAspectRatio="xMidYMid meet">
+          <ellipse cx="112" cy="134" rx="30" ry="4" fill="#000" opacity=".18" />
+          <path d="M112 92 C100 70 84 58 70 54 C84 66 96 78 106 94Z" fill="#3f7a4f" />
+          <path d="M112 92 C124 66 142 54 160 50 C144 64 128 80 118 94Z" fill="#4e8c5c" />
+          <path d="M112 94 C106 68 108 44 116 26 C120 48 120 72 116 94Z" fill="#5c9b66" />
+          <path d="M110 96 C92 84 76 82 62 84 C78 88 92 94 104 100Z" fill="#356b45" />
+          <path d="M114 96 C132 82 150 80 164 82 C148 88 132 94 120 100Z" fill="#41805a" />
+          <path d="M86 96 H138 L132 132 Q131 136 127 136 H97 Q93 136 92 132Z" fill="#c26a48" />
+          <rect x="83" y="92" width="58" height="10" rx="2" fill="#d07a56" />
+        </svg>
+      </div>
+      <p><span>plant.jpg</span><b>plant.png, transparent</b></p>
+    </div>
+  );
+}
+
+/* OCR PDF: a scan is read line by line, then a search finds a word that was only pixels before. */
+const SCAN: (string | [string, string])[] = ['INVOICE 0427', 'Studio Hanami, Lisboa', ['Lamp repair', '45.00'], ['Paper shades (2)', '38.00'], ['Delivery', '12.00'], ['Total', '95.00'], 'Paid by card, thank you'];
+function Ocr() {
+  const [ref, seen] = useSeen<HTMLDivElement>();
+  return (
+    <div className={cx('ab-oc', seen && 'is-seen')} ref={ref} aria-hidden>
+      <p className="ab-oc-find"><span className="ab-oc-q">total</span><b>1 match, page 1</b></p>
+      <div className="ab-oc-page">
+        {SCAN.map((l, i) => (
+          <p key={i} className={cx(i === 0 && 'is-h', i === 5 && 'is-t')} style={{ animationDelay: `${300 + i * 260}ms` }}>
+            {typeof l === 'string' ? l : <><span className={cx(i === 5 && 'is-hit')}>{l[0]}</span><span>{l[1]}</span></>}
+          </p>
+        ))}
+        <i className="ab-oc-scan" />
+      </div>
+    </div>
+  );
+}
+
+/* Find Duplicate Files: every file is checked in turn, and copies with the same bytes are marked, whatever their names. */
+const FILES: [Photo | 'doc', string, number][] = [['dune', 'IMG_2041.jpg', 0], ['beach', 'IMG_2042.jpg', -1], ['harbor', 'harbor.jpg', 1], ['doc', 'notes.pdf', -1],
+  ['dune', 'IMG_2041 (1).jpg', 0], ['lake', 'lake.jpg', -1], ['harbor', 'harbor-edit.jpg', 1], ['dune', 'copy of IMG_2041.jpg', 0]];
+function Dupes() {
+  const [ref, seen] = useSeen<HTMLDivElement>();
+  return (
+    <div className={cx('ab-dp', seen && 'is-seen')} ref={ref} aria-hidden>
+      <ul>
+        {FILES.map(([pic, name, g], i) => (
+          <li key={name} className={cx(g === 0 && 'is-a', g === 1 && 'is-b', g < 0 && 'is-one')} style={{ '--i': i } as CSSProperties}>
+            {pic === 'doc' ? <span className="ab-dp-doc"><i /><i /><i /><i /></span> : <Pic p={pic} />}
+            <b>{name}</b>
+          </li>
+        ))}
+      </ul>
+      <p><span>8 files, 2 groups, 3 extra copies</span><b>17.2 MB to free</b></p>
+    </div>
+  );
+}
+
 const WORK: { id: string; name: string; text: string; fig: () => JSX.Element; wide?: boolean }[] = [
   { id: 'speech.transcribe', name: 'Transcribe audio or video', text: 'Speech becomes text or subtitles, timed to the recording.', fig: Transcribe, wide: true },
   { id: 'dev.json', name: 'Format JSON', text: 'This one is running. Edit the text and see.', fig: Json },
@@ -108,6 +172,9 @@ const WORK: { id: string; name: string; text: string; fig: () => JSX.Element; wi
   { id: 'pdf.merge', name: 'Merge PDFs', text: 'Pages in the order you choose, counted before you save.', fig: Merge },
   { id: 'video.compress', name: 'Compress video', text: 'Pick the size you need and it aims for that.', fig: Video },
   { id: 'data.clean', name: 'Clean CSV data', text: 'Stray spaces, blanks and mixed dates put right.', fig: Csv, wide: true },
+  { id: 'image.remove_background', name: 'Remove background', text: 'Keep the subject on a transparent PNG. The model runs where Dogubako runs.', fig: Cutout },
+  { id: 'pdf.ocr', name: 'OCR PDF', text: 'A scanned PDF gets a text layer you can search and copy.', fig: Ocr },
+  { id: 'files.duplicates', name: 'Find duplicate files', text: 'Same bytes under any name, and the space the copies take. Nothing is deleted.', fig: Dupes, wide: true },
 ];
 
 /* ---- One tool, four ways in: every view is generated from one description, as the real ones are. ---- */
@@ -145,6 +212,7 @@ export function About() {
   const { toolMap } = useApp();
   return (
     <div className="pg ab">
+      <Photos />
       <header className="ab-hero">
         <h1 tabIndex={-1} data-route-focus>The file tools you keep googling, in one app.</h1>
         <p>Compress a photo, merge PDFs, transcribe an interview, format JSON. Dogubako does the small jobs you’d otherwise hand to a website you don’t know, and it does them on your own device.</p>
