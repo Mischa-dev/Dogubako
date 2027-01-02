@@ -4,7 +4,7 @@ import { applyHandoff, isExtension, type HandoffTarget } from './extension';
 function target(tools: string[] = ['image.convert']) {
   const refs = [{ ref: 'r1', name: 'photo.png', size: 3, mime: 'image/png' }];
   const t = {
-    backend: { uploadFiles: vi.fn(async () => refs) },
+    backend: { uploadFiles: vi.fn(async (_files: File[]) => refs) },
     toolMap: new Map(tools.map((id) => [id, { id }])),
     openFiles: vi.fn(),
     openTool: vi.fn(),
