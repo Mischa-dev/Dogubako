@@ -1,6 +1,6 @@
 # Capability matrix
 
-Generated from the tool registry by `dogubako tools matrix` (Dogubako 0.1.0-alpha.3). 167 tools.
+Generated from the tool registry by `dogubako tools matrix` (Dogubako 0.1.0-alpha.4). 167 tools.
 
 Legend — Engine: **native** = built into Dogubako (no external programs), **external** = invokes the listed program(s), **model** = needs a downloadable local model, **network** = makes outbound requests. Platforms: L = Linux, M = macOS, W = Windows.
 
