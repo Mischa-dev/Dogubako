@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Dogubako",
+  "short_name": "Dogubako",
+  "version": "0.1.0",
+  "version_name": "0.1.0-alpha",
+  "description": "Convert, compress and clean up images, PDFs and other files from any page, right in your browser. Nothing is uploaded.",
+  "homepage_url": "https://dogubako.app/",
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "action": {
+    "default_title": "Open Dogubako",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" }
+  },
+  "permissions": ["contextMenus", "activeTab"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "minimum_chrome_version": "116"
+}

@@ -43,8 +43,16 @@ const imageMimes: Record<string, string> = {
   bmp: 'image/bmp',
 };
 let initialized: Promise<void> | undefined;
+/** magick-wasm loads only http(s) URLs. The browser extension serves this page from chrome-extension:// or moz-extension://. */
+async function rasterSource(source: URL | Uint8Array): Promise<URL | Uint8Array> {
+  if (!(source instanceof URL) || source.protocol === 'http:' || source.protocol === 'https:') return source;
+  const res = await fetch(source);
+  if (!res.ok) throw new Error(`Could not load the image engine (${res.status})`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
 export function loadRasterEngine(source: URL | Uint8Array = new URL(wasmUrl, import.meta.url)) {
-  return (initialized ??= initializeImageMagick(source)
+  return (initialized ??= rasterSource(source).then(initializeImageMagick)
     .then(() => {
       ResourceLimits.width = 65535n;
       ResourceLimits.height = 65535n;
