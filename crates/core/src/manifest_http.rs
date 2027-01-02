@@ -476,6 +476,10 @@ impl HttpRequest {
         }
     }
 
+    pub(crate) fn host(&self) -> &str {
+        &self.host
+    }
+
     fn program(&self) -> String {
         format!("GET {}", self.host)
     }
@@ -487,6 +491,7 @@ impl HttpRequest {
         ctx: &ToolContext,
         recorded: Option<&RecordedResponse>,
         lookup: &(dyn Fn(&str) -> ToolResult<String> + Sync),
+        same_origin: bool,
     ) -> ToolResult<ToolOutput> {
         let split = self.url.find('?').unwrap_or(self.url.len());
         let (path_part, query_part) = self.url.split_at(split);
@@ -519,7 +524,9 @@ impl HttpRequest {
         }
         let limit = ctx.limits().max_stdout_bytes;
         let mut client = ctx.http_client()?;
-        if !self.headers.is_empty() {
+        // Headers can carry credentials, and an unreviewed (dev-slot) tool
+        // must reach only the host it shows: no redirects to another origin.
+        if same_origin || !self.headers.is_empty() {
             client = crate::net::guarded_client_same_origin(ctx.net_policy().clone())?;
         }
         let (status, content_type, body) = match recorded {
@@ -836,7 +843,7 @@ json = { temp = "$.current.temperature_2m", unit = "$.current_units.temperature_
         assert!(parse_manifest(neither, "x")
             .map(|_| ())
             .unwrap_err()
-            .contains("[command] or an [http]"));
+            .contains("an [http] or a [preset]"));
         let cases = [
             ("url = \"https://{q}.example.com/\"", "", "scheme and host"),
             ("url = \"{q}://example.com/\"", "", "https://"),

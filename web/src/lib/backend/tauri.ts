@@ -278,6 +278,8 @@ export class TauriBackend implements Backend {
   extensionSettings() { return invoke<ExtensionSettings[]>('extension_settings'); }
   configureExtension(id: string, values: Record<string, unknown>) { return invoke<ExtensionSettings>('configure_extension', { id, values }); }
   promoteExtension(id: string) { return invoke<ExtensionReport>('promote_extension', { id }); }
+  installDevManifest(manifest: string, replace = false) { return invoke<ExtensionReport>('install_dev_manifest', { manifest, replace }); }
+  uninstallExtension(id: string) { return invoke<unknown>('uninstall_extension', { id, purge: false }); }
   availableTools() { return invoke<{ tools: AvailableTool[] }>('available_tools'); }
   storeSearch(query = '') { return invoke<StoreResult>('store_search', { query }); }
   storeInstalled() { return invoke<StoreResult>('store_installed'); }

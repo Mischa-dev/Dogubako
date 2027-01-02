@@ -98,6 +98,7 @@ pub struct Exec {
     ro_binds: Vec<PathBuf>,
     rw_binds: Vec<PathBuf>,
     allow_network: bool,
+    require_sandbox: bool,
 }
 
 impl Exec {
@@ -124,6 +125,7 @@ impl Exec {
             ro_binds,
             rw_binds: vec![],
             allow_network: false,
+            require_sandbox: false,
         }
     }
 
@@ -195,6 +197,15 @@ impl Exec {
         self
     }
 
+    /// Run only inside the sandbox, whatever the instance's sandbox mode:
+    /// bubblewrap on Linux, and a `permission_denied` error where there is
+    /// no sandbox (or bubblewrap is missing). Used for tools nobody has
+    /// reviewed yet, so what they declared is what they can reach.
+    pub fn require_sandbox(mut self) -> Self {
+        self.require_sandbox = true;
+        self
+    }
+
     /// Run and require a successful exit status.
     pub async fn run(self) -> ToolResult<ExecOutput> {
         let ok = self.ok_codes.clone();
@@ -220,7 +231,23 @@ impl Exec {
         let _ = std::fs::create_dir_all(&tmp);
         let cwd = self.cwd.clone().unwrap_or_else(|| work.clone());
 
-        let (program, mut args): (PathBuf, Vec<OsString>) = match limits.sandbox {
+        let mode = if self.require_sandbox {
+            if !cfg!(target_os = "linux") || ctx.deps().path("bwrap").is_none() {
+                return Err(ToolError::PermissionDenied {
+                    message: format!(
+                        "{} runs for a tool an agent or \"Make a tool\" wrote, which may run its \
+                         program only inside a sandbox, and this system has none (bubblewrap on \
+                         Linux). Install its manifest as trusted after reviewing it to give it \
+                         full rights",
+                        self.display
+                    ),
+                });
+            }
+            SandboxMode::Bwrap
+        } else {
+            limits.sandbox
+        };
+        let (program, mut args): (PathBuf, Vec<OsString>) = match mode {
             SandboxMode::Bwrap if cfg!(target_os = "linux") => {
                 let bwrap =
                     ctx.deps()

@@ -776,6 +776,10 @@ pub struct ToolSpec {
     /// trust and usable only by [`ToolSpec::author`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dev: bool,
+    /// A trusted tool promoted from the dev slot: its program runs only in
+    /// the sandbox (see [`crate::manifest::TrustStore::contained`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub contained: bool,
     /// Who installed a dev tool (see [`crate::manifest::DevAuthors`]).
     #[serde(skip)]
     pub author: Option<String>,
@@ -813,6 +817,7 @@ impl ToolSpec {
             prechecks: false,
             settings: vec![],
             dev: false,
+            contained: false,
             author: None,
         }
     }

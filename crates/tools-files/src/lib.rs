@@ -9,6 +9,8 @@ mod hash;
 mod inspect;
 #[cfg(not(target_os = "wasi"))]
 mod rename;
+#[cfg(not(target_os = "wasi"))]
+mod rename_content;
 mod scan;
 mod util;
 

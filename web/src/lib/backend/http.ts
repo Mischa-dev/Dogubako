@@ -333,6 +333,8 @@ export class HttpBackend implements Backend {
     return this.request<ExtensionSettings>('PUT', `/extensions/${encodeURIComponent(id)}/settings`, values);
   }
   promoteExtension(id: string) { return this.post<ExtensionReport>(`/extensions/${encodeURIComponent(id)}/promote`); }
+  installDevManifest(manifest: string, replace = false) { return this.post<ExtensionReport>('/extensions/install', { manifest, dev: true, sandboxed: true, replace }); }
+  uninstallExtension(id: string) { return this.del<unknown>(`/extensions/${encodeURIComponent(id)}`); }
   availableTools() { return this.get<{ tools: AvailableTool[] }>('/tools/available'); }
   storeSearch(query = '') { return this.get<StoreResult>(`/store?q=${encodeURIComponent(query)}`); }
   storeInstalled() { return this.get<StoreResult>('/store/installed'); }

@@ -37,6 +37,9 @@ zip = { version = "9.2.1", default-features = false, features = ["deflate", "def
 zstd = "0.14.3"
 
 [target.'cfg(not(target_os = "wasi"))'.dependencies]
+# Reading each file's text for Batch Rename (native only).
+dogubako-pdf-text = { workspace = true }
+hayro = "0.10.0"
 tokio = { version = "1", features = ["full"] }
 
 [target.'cfg(target_os = "wasi")'.dependencies]

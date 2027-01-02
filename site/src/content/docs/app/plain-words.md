@@ -141,3 +141,33 @@ includes an optional Ollama service for a fully local model.
 
 See [Configuration reference](/reference/configuration/#plain-words) for every
 setting.
+
+## Make a tool
+
+When no tool fits, describe one. Open **Make a tool** from the command palette
+(or pick **Make a tool: "…"** when a search finds nothing), type what you want,
+such as "look up a book by its ISBN", and press **Make it**. Your chosen model
+writes the tool's [manifest](/develop/extensions/) using the same skill agents
+use, and Dogubako:
+
+1. installs it as a **draft** that only you can see,
+2. runs its recorded tests (nothing touches the network or your files), and
+   sends any failure back to the model, three tries at most,
+3. shows **What it can reach**: the one web address it may request, or the
+   program it runs and whether that program may use the internet, plus the
+   files and folders it gets.
+
+Dogubako enforces that list: a web tool can only send read-only requests to
+its one host, and a draft that runs a program runs only inside the sandbox
+(bubblewrap on Linux), also after you add it. On macOS and Windows, which
+have no such sandbox yet, a made tool that runs a program can't run; web tools
+work everywhere. **Try it** opens the draft's page, **Add to my tools** makes it a
+reviewed tool, and **Discard** removes it.
+
+Some requests are best met by a built-in tool with a few values fixed. "Rename
+my scans by date and shop" becomes a preset of **Batch Rename** that names each
+file from its own text (`{doc_date}_{first_line}`), reading photos and
+scanned PDFs with OCR when Tesseract is installed. It shows the new names
+first and renames only when you turn on **Rename now**; every rename run
+returns the list that puts the old names back. A request no tool can do gets a
+plain answer and the nearest built-in tools instead.

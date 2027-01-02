@@ -320,4 +320,22 @@ export interface StoreResult { index: StoreIndexInfo; tools: StoreTool[] }
 export interface ExtensionReport {
   id: string; name: string; version: string; sha256: string; passed: boolean; loaded: boolean; trusted: boolean; dev?: boolean;
   error?: string | null; tests: { name: string; status: 'passed' | 'failed' | 'skipped'; error?: string | null }[];
+  permissions?: string[]; requires?: string[]; missing?: string[]; unset_settings?: string[];
+  /** What the tool can reach, worked out from its manifest and enforced by the engine. */
+  access?: ToolAccess;
+}
+
+/** See `dogubako_core::manifest::ToolAccess`. */
+export interface ToolAccess {
+  http_host?: string;
+  program?: string;
+  /** A preset tool: the built-in tool it runs, and the values it fixes. */
+  preset_of?: string;
+  preset_values?: Record<string, unknown>;
+  any_network: boolean;
+  files: string[];
+  folders: string[];
+  writes_folders: boolean;
+  secrets: string[];
+  destructive: boolean;
 }

@@ -1422,6 +1422,10 @@ struct InstallBody {
     /// caller (this token, or this user), reloaded when edited.
     #[serde(default)]
     dev: bool,
+    /// With `dev`: hold the tool to the sandbox for its recorded tests too
+    /// (Make a tool sends this; nobody has reviewed the tool yet).
+    #[serde(default)]
+    sandboxed: bool,
 }
 
 /// Install a manifest in one step: validate, copy, pin its SHA-256, reload
@@ -1460,6 +1464,7 @@ async fn extension_install(
     };
     let opts = ext::InstallOptions {
         replace: body.replace,
+        sandboxed: body.dev && body.sandboxed,
     };
     let dir = s.cfg.extensions_dir();
     if body.dev {

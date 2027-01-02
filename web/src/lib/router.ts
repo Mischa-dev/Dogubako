@@ -53,6 +53,8 @@ export const href = {
   open: '#/open',
   /** Carry out a plain-words request; `files` uses the files waiting on the drop screen. */
   do: (q: string, files = false) => `#/do?${new URLSearchParams({ q, ...(files ? { files: '1' } : {}), t: Date.now().toString(36) })}`,
+  /** "Make a tool" from a description (prefilled with `q`). */
+  make: (q = '') => `#/make${q ? `?${new URLSearchParams({ q })}` : ''}`,
   settings: (s = '') => `#/settings${s ? `/${s}` : ''}`,
   account: '#/account',
   admin: (s = '') => `#/admin${s ? `/${s}` : ''}`,

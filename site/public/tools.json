@@ -19640,7 +19640,7 @@
   {
    "id": "files.batch_rename",
    "name": "Batch Rename",
-   "description": "Rename many files at once with templates ({name}, {ext}, {n:03}, {date}), regex find/replace, case changes and numbering; previews by default",
+   "description": "Rename many files at once with templates ({name}, {ext}, {n:03}, {date}, or {doc_date} and {first_line} from what each file says), regex find/replace, case changes, numbering or a list of new names; previews by default and lists how to undo",
    "category": "files",
    "pack": "files",
    "keywords": [
@@ -19687,13 +19687,24 @@
     {
      "name": "template",
      "label": "New name",
-     "description": "Placeholders: {name} (name without extension), {ext} (extension incl. dot), {n} / {n:03} (counter), {date} (modified date), {parent}, {original}",
+     "description": "Placeholders: {name} (name without extension), {ext} (extension incl. dot), {n} / {n:03} (counter), {date} (modified date), {parent}, {original}, {doc_date} (first date in the file's text, as 2026-12-30), {first_line} (first line of its text, such as a receipt's shop; PDFs, text files, and scans or photos read with OCR)",
      "type": "text",
      "multiline": false,
      "max_len": 1024,
      "required": false,
      "default": "{name}{ext}",
      "advanced": false,
+     "primary": false
+    },
+    {
+     "name": "renames",
+     "label": "Or a list of new names",
+     "description": "One 'current name => new name' per line for files in the folder; only those files are renamed (this is also how to undo a rename)",
+     "type": "text",
+     "multiline": true,
+     "max_len": 1000000,
+     "required": false,
+     "advanced": true,
      "primary": false
     },
     {
@@ -19808,6 +19819,9 @@
     "windows"
    ],
    "requires": [],
+   "optional_requires": [
+    "tesseract"
+   ],
    "permissions": [
     "host_fs_read",
     "host_fs_write"

@@ -79,7 +79,7 @@ use crate::tool::{Tool, ToolContext, ToolOutput};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Digest;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -249,6 +249,7 @@ struct Manifest {
     tool: ToolSection,
     command: Option<CommandSection>,
     http: Option<HttpSection>,
+    preset: Option<PresetSection>,
     #[serde(default)]
     output: OutputSection,
     #[serde(default)]
@@ -404,12 +405,16 @@ pub struct ExternalTool {
     args: Vec<ArgItem>,
     env: BTreeMap<String, String>,
     output: OutputSection,
+    /// `[preset]`: a built-in tool run with some parameters fixed.
+    preset: Option<Preset>,
     http: Option<HttpRequest>,
     store: Option<SettingsStore>,
     recorded: Option<RecordedResponse>,
     recorded_command: Option<CommandFixture>,
     fixed_settings: Option<BTreeMap<String, Value>>,
     tests: Vec<ManifestTest>,
+    /// Running one of its own recorded tests (see [`Self::as_test_of`]).
+    testing: bool,
 }
 
 fn fill_label(p: &mut ParamSpec) {
@@ -485,11 +490,19 @@ pub fn parse_manifest(text: &str, source: &str) -> Result<ExternalTool, String> 
     }
     let category = Category::parse(&m.tool.category)
         .ok_or_else(|| format!("unknown category '{}'", m.tool.category))?;
+    if let Some(preset) = m.preset.take() {
+        if m.command.is_some() || m.http.is_some() {
+            return Err("a manifest has one of [command], [http] or [preset]".into());
+        }
+        return parse_preset_manifest(m, preset, category, source, text);
+    }
     let command = match (m.command.take(), m.http.take()) {
         (Some(_), Some(_)) => {
             return Err("a manifest has either [command] or [http], never both".into())
         }
-        (None, None) => return Err("a manifest needs a [command] or an [http] section".into()),
+        (None, None) => {
+            return Err("a manifest needs a [command], an [http] or a [preset] section".into())
+        }
         (None, Some(http)) => return parse_http_manifest(m, http, category, source, text),
         (Some(c), None) => c,
     };
@@ -648,13 +661,180 @@ pub fn parse_manifest(text: &str, source: &str) -> Result<ExternalTool, String> 
         args: command.args,
         env: command.env,
         output: m.output,
+        preset: None,
         http: None,
         store: None,
         recorded: None,
         recorded_command: None,
+        testing: false,
         fixed_settings: None,
         tests: m.tests,
     })
+}
+
+/// `[preset]`: run a built-in tool with some of its parameters fixed, under
+/// the manifest's own id, name and form. It reuses reviewed code (Batch
+/// Rename's preview, conflict checks and undo list), so a made tool can do
+/// what one request or one program can't, such as renaming a folder of
+/// scans by what they say.
+///
+/// ```toml
+/// [preset]
+/// tool = "files.batch_rename"
+/// set = { template = "{doc_date}_{first_line}{ext}" }
+/// ```
+///
+/// `[[params]]` are the parameters the person fills in; each must be a
+/// parameter of the tool with the same type. `set` fixes others (not
+/// files or paths). The manifest must declare the tool's permissions and
+/// `destructive`, so what it shows is what it can do.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PresetSection {
+    tool: String,
+    #[serde(default)]
+    set: serde_json::Map<String, Value>,
+}
+
+struct Preset {
+    tool: String,
+    set: serde_json::Map<String, Value>,
+    target: std::sync::OnceLock<Arc<dyn Tool>>,
+}
+
+fn parse_preset_manifest(
+    mut m: Manifest,
+    preset: PresetSection,
+    category: Category,
+    source: &str,
+    text: &str,
+) -> Result<ExternalTool, String> {
+    let o = &m.output;
+    if o.file.is_some()
+        || o.stdout.is_some()
+        || !o.extract.is_empty()
+        || o.body.is_some()
+        || !o.json.is_empty()
+        || o.table.is_some()
+        || o.text.is_some()
+        || !o.labels.is_empty()
+    {
+        return Err("[preset] tools return the preset tool's own output; remove [output]".into());
+    }
+    if !m.settings.is_empty() {
+        return Err("[preset] tools take no [[settings]]; use [preset] set".into());
+    }
+    if !m.tool.requires.is_empty() {
+        return Err("[preset] tools need what their tool needs; remove requires".into());
+    }
+    let spec = base_spec(&mut m, category, Execution::Native, source)?;
+    for p in &spec.params {
+        if p.is_file() {
+            return Err(format!(
+                "[preset] parameter '{}': file parameters aren't supported in presets yet",
+                p.name
+            ));
+        }
+        if preset.set.contains_key(&p.name) {
+            return Err(format!(
+                "[preset] '{}' is both a parameter and fixed in set",
+                p.name
+            ));
+        }
+    }
+    validate_tests(&mut m.tests, &spec, false)?;
+    if let Some(t) = m.tests.iter().find(|t| t.command.is_some()) {
+        return Err(format!(
+            "{}: [preset] tests run the real tool on sample folders; remove [tests.command]",
+            t.name
+        ));
+    }
+    Ok(ExternalTool {
+        spec,
+        sha256: sha256_hex(text.as_bytes()),
+        program: String::new(),
+        dep: None,
+        args: vec![],
+        env: BTreeMap::new(),
+        output: OutputSection::default(),
+        preset: Some(Preset {
+            tool: preset.tool,
+            set: preset.set,
+            target: std::sync::OnceLock::new(),
+        }),
+        http: None,
+        store: None,
+        recorded: None,
+        recorded_command: None,
+        testing: false,
+        fixed_settings: None,
+        tests: std::mem::take(&mut m.tests),
+    })
+}
+
+/// Check a preset against the tool it runs (see [`PresetSection`]).
+fn link_preset(spec: &ToolSpec, preset: &Preset, target: &Arc<dyn Tool>) -> Result<(), String> {
+    let t = target.spec();
+    if t.source != "builtin" {
+        return Err(format!(
+            "[preset] tool '{}' is not a built-in tool",
+            preset.tool
+        ));
+    }
+    for p in &spec.params {
+        let Some(tp) = t.param_spec(&p.name) else {
+            return Err(format!(
+                "[preset] parameter '{}' is not a parameter of {}",
+                p.name, preset.tool
+            ));
+        };
+        if std::mem::discriminant(&tp.kind) != std::mem::discriminant(&p.kind) {
+            return Err(format!(
+                "[preset] parameter '{}' must have the same type as in {}",
+                p.name, preset.tool
+            ));
+        }
+    }
+    for (k, v) in &preset.set {
+        let Some(tp) = t.param_spec(k) else {
+            return Err(format!(
+                "[preset] set: '{k}' is not a parameter of {}",
+                preset.tool
+            ));
+        };
+        if tp.is_file() || matches!(tp.kind, ParamKind::Path { .. }) {
+            return Err(format!(
+                "[preset] set: '{k}' is a file or folder; make it a parameter instead"
+            ));
+        }
+        if v.is_null() {
+            return Err(format!("[preset] set: '{k}' has no value"));
+        }
+    }
+    let missing: Vec<&str> = t
+        .permissions
+        .iter()
+        .filter(|p| !spec.permissions.contains(p))
+        .map(|p| p.id())
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "[preset] {} needs permissions = [{}]; declare them so people see them",
+            preset.tool,
+            missing
+                .iter()
+                .map(|p| format!("\"{p}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    if t.destructive && !spec.destructive {
+        return Err(format!(
+            "[preset] {} changes things outside Dogubako: declare destructive = true",
+            preset.tool
+        ));
+    }
+    Ok(())
 }
 
 /// The spec fields shared by `[command]` and `[http]` manifests.
@@ -856,10 +1036,12 @@ fn parse_http_manifest(
         args: vec![],
         env: BTreeMap::new(),
         output: OutputSection::default(),
+        preset: None,
         http: Some(request),
         store: None,
         recorded: None,
         recorded_command: None,
+        testing: false,
         fixed_settings: None,
         tests: std::mem::take(&mut m.tests),
     })
@@ -1069,6 +1251,22 @@ impl ExternalTool {
     /// manifest tests run offline.
     pub fn with_recorded_response(mut self, response: RecordedResponse) -> Self {
         self.recorded = Some(response);
+        self
+    }
+
+    /// Whether this is a `[command]` tool (not `[http]` or `[preset]`).
+    pub fn is_command(&self) -> bool {
+        self.http.is_none() && self.preset.is_none()
+    }
+
+    /// This copy runs a recorded test of the installed tool `spec`: it keeps
+    /// that tool's dev-slot and contained marks. Where there is no sandbox
+    /// (macOS, Windows) such a test still runs its program, as tests always
+    /// have, while a real run of the tool is refused.
+    pub fn as_test_of(mut self, spec: &ToolSpec) -> Self {
+        self.spec.dev = spec.dev;
+        self.spec.contained = spec.contained;
+        self.testing = true;
         self
     }
 
@@ -1387,6 +1585,18 @@ impl Tool for ExternalTool {
         self.recorded_command.is_none()
     }
 
+    fn link(&self, reg: &crate::registry::Registry) -> Result<(), String> {
+        let Some(preset) = &self.preset else {
+            return Ok(());
+        };
+        let target = reg
+            .get(&preset.tool)
+            .ok_or_else(|| format!("[preset] tool '{}' is not installed here", preset.tool))?;
+        link_preset(&self.spec, preset, target)?;
+        let _ = preset.target.set(target.clone());
+        Ok(())
+    }
+
     fn unset_settings(&self) -> Vec<String> {
         let values = self.setting_values();
         self.spec
@@ -1398,6 +1608,26 @@ impl Tool for ExternalTool {
     }
 
     async fn run(&self, ctx: ToolContext, params: Params) -> ToolResult<ToolOutput> {
+        if let Some(preset) = &self.preset {
+            let target = preset.target.get().ok_or_else(|| {
+                ToolError::failed(format!("[preset] tool '{}' is not connected", preset.tool))
+            })?;
+            // The person's values, then the fixed ones, checked again against
+            // the preset tool's own parameters (ranges, choices, folders).
+            let mut raw = params.raw().clone();
+            raw.retain(|_, v| !v.is_null());
+            for (k, v) in &preset.set {
+                raw.insert(k.clone(), v.clone());
+            }
+            struct NoFiles;
+            impl crate::params::FileResolver for NoFiles {
+                fn resolve(&self, param: &str, _: &str) -> ToolResult<crate::params::InputFile> {
+                    Err(ToolError::invalid(param, "presets take no files"))
+                }
+            }
+            let merged = crate::params::validate(target.spec(), &raw, &NoFiles, ctx.fs_policy())?;
+            return target.run(ctx, merged).await;
+        }
         let settings = self.run_settings(&ctx)?;
         if let Some(http) = &self.http {
             // `{a|settings.b}` takes the first alternative that has a value.
@@ -1420,7 +1650,14 @@ impl Tool for ExternalTool {
                     )),
                 }
             };
-            return http.run(&ctx, self.recorded.as_ref(), &lookup).await;
+            return http
+                .run(
+                    &ctx,
+                    self.recorded.as_ref(),
+                    &lookup,
+                    self.spec.dev || self.spec.contained,
+                )
+                .await;
         }
         if let Some(fixture) = &self.recorded_command {
             return self.finish_recorded(fixture, &ctx, &params, &settings);
@@ -1477,6 +1714,19 @@ impl Tool for ExternalTool {
         if self.spec.permissions.contains(&Permission::Network) {
             cmd = cmd.allow_network();
         }
+        // Nobody has reviewed a dev-slot tool's program, and a tool promoted
+        // from there stays contained: it runs its program only inside the
+        // sandbox, so its declared permissions are what it gets.
+        if self.spec.dev || self.spec.contained {
+            let sandbox = cfg!(target_os = "linux") && ctx.deps().path("bwrap").is_some();
+            // Without one (macOS, Windows) recorded tests still run as they
+            // always have, except a Make a tool draft's (dev and contained):
+            // nobody has approved that program yet.
+            let unseen_draft = self.spec.dev && self.spec.contained;
+            if sandbox || !self.testing || unseen_draft {
+                cmd = cmd.require_sandbox();
+            }
+        }
         let out = cmd.run().await?;
         let mut result = self.stdout_result(&out.stdout_text(), &params, &settings)?;
         if let Some(p) = output_path {
@@ -1493,11 +1743,85 @@ impl Tool for ExternalTool {
     }
 }
 
+/// What a manifest tool can reach, worked out from the manifest itself so a
+/// person can review it before adding the tool. Each line is enforced by the
+/// engine: an `[http]` tool only ever requests its one literal host (checked
+/// again at run time); a `[command]` tool runs one program with its declared
+/// permissions, and in the dev slot only inside the sandbox.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct ToolAccess {
+    /// The one host an `[http]` tool sends GET requests to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub http_host: Option<String>,
+    /// The program a `[command]` tool runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+    /// The built-in tool a `[preset]` tool runs, and the values it fixes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preset_of: Option<String>,
+    #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
+    pub preset_values: serde_json::Map<String, Value>,
+    /// A `[command]` tool with the network permission may reach any host.
+    pub any_network: bool,
+    /// Parameters that take the person's files (only the files given to a run).
+    pub files: Vec<String>,
+    /// Folders or paths it works in: path parameters the person picks on
+    /// each run, and saved path settings.
+    pub folders: Vec<String>,
+    /// Those saved folders are writable too.
+    pub writes_folders: bool,
+    /// Secret settings (API keys) the owner fills in.
+    pub secrets: Vec<String>,
+    /// Running it changes something outside Dogubako (agents ask first).
+    pub destructive: bool,
+}
+
+impl ExternalTool {
+    /// What this tool can reach. See [`ToolAccess`].
+    pub fn access(&self) -> ToolAccess {
+        let is_http = self.http.is_some();
+        let is_preset = self.preset.is_some();
+        let names = |ps: &[ParamSpec], f: &dyn Fn(&ParamSpec) -> bool| -> Vec<String> {
+            ps.iter().filter(|p| f(p)).map(|p| p.name.clone()).collect()
+        };
+        ToolAccess {
+            http_host: self.http.as_ref().map(|h| h.host().to_string()),
+            program: (!is_http && !is_preset).then(|| self.program.clone()),
+            preset_of: self.preset.as_ref().map(|p| p.tool.clone()),
+            preset_values: self
+                .preset
+                .as_ref()
+                .map(|p| p.set.clone())
+                .unwrap_or_default(),
+            any_network: !is_http && self.spec.permissions.contains(&Permission::Network),
+            files: names(&self.spec.params, &|p| p.is_file()),
+            folders: names(&self.spec.params, &|p| {
+                matches!(p.kind, ParamKind::Path { .. })
+            })
+            .into_iter()
+            .chain(names(&self.spec.settings, &|p| {
+                matches!(p.kind, ParamKind::Path { .. })
+            }))
+            .collect(),
+            writes_folders: self.spec.permissions.contains(&Permission::HostFsWrite),
+            secrets: names(&self.spec.settings, &|p| p.is_secret()),
+            destructive: self.spec.destructive,
+        }
+    }
+}
+
 /// Trusted manifest hashes: `id -> sha256`.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct TrustStore {
     #[serde(default)]
     pub trusted: BTreeMap<String, String>,
+    /// Trusted tools that were promoted from the dev slot (written by an
+    /// agent or by "Make a tool"): they keep running a program only inside
+    /// the sandbox, and an `[http]` one keeps to its own origin. A manifest
+    /// installed as trusted directly (reviewed as a file, or from the
+    /// store) is not in this list. Remove an id here to give it full rights.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub contained: std::collections::BTreeSet<String>,
 }
 
 impl TrustStore {
@@ -1879,6 +2203,10 @@ pub const UNKNOWN_AUTHOR: &str = "unknown";
 pub struct DevAuthors {
     #[serde(default)]
     pub authors: BTreeMap<String, String>,
+    /// Dev tools held to the sandbox even for their recorded tests (written
+    /// by "Make a tool", so nobody has seen them yet).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub sandboxed: BTreeSet<String>,
 }
 
 impl DevAuthors {
@@ -1945,6 +2273,8 @@ pub fn load_extensions(dir: &Path, trust_all: bool) -> (Vec<Arc<dyn Tool>>, Vec<
                 let id = t.spec.id.clone();
                 st.id = Some(id.clone());
                 if trust_all || trust.trusted.get(&id).map(|h| *h == sha).unwrap_or(false) {
+                    let mut t = t;
+                    t.spec.contained = trust.contained.contains(&id);
                     tools.push(Arc::new(t.with_settings_store(settings.clone())));
                     st.loaded = true;
                 } else {
@@ -1989,6 +2319,10 @@ pub fn load_dev_extensions(dir: &Path) -> (Vec<Arc<dyn Tool>>, Vec<ExtensionStat
                 }
                 .unwrap_or_else(|| LOCAL_AUTHOR.into());
                 t.spec.dev = true;
+                // Fail closed: if the authors file can't be read, hold it.
+                t.spec.contained = authors
+                    .as_ref()
+                    .is_none_or(|a| a.sandboxed.contains(&t.spec.id));
                 t.spec.author = Some(author.clone());
                 st.id = Some(t.spec.id.clone());
                 let settings = SettingsStore::for_dev(dir, &author);
@@ -2213,6 +2547,87 @@ stdout = "text/plain"
         std::env::remove_var("DOGUBAKO_PANDOC_PATH");
         assert_eq!(main_out, "fake-pandoc-3 -a\n");
         assert_eq!(sibling_out, "fake-pandoc-lua -a\n");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_unreviewed_dev_tool_runs_its_program_only_in_the_sandbox() {
+        let bin = fake_bins(&["lp", "lpstat"]);
+        // A draft, and a tool promoted from the dev slot (contained).
+        for contained in [false, true] {
+            let mut tool = parse_manifest(LPSTAT, "dev/x.toml").unwrap();
+            tool.spec.dev = !contained;
+            tool.spec.contained = contained;
+            let h = crate::testing::TestHarness::with_bin_dirs(
+                vec![std::sync::Arc::new(tool)],
+                vec![bin.path().to_path_buf()],
+            );
+            let run = h.run("system.ext_printers", serde_json::json!({})).await;
+            let sandbox = cfg!(target_os = "linux")
+                && std::process::Command::new("bwrap")
+                    .args(["--ro-bind", "/", "/", "true"])
+                    .status()
+                    .is_ok_and(|s| s.success());
+            if sandbox {
+                assert_eq!(run.unwrap().text.as_deref(), Some("fake-lpstat -a\n"));
+            } else {
+                let err = run.unwrap_err();
+                assert_eq!(err.code(), "permission_denied", "{err}");
+                assert!(err.to_string().contains("only inside a sandbox"), "{err}");
+            }
+        }
+        // The same manifest, reviewed (not dev), runs directly as before.
+        assert_eq!(run_with_bins(LPSTAT, bin.path()).await, "fake-lpstat -a\n");
+    }
+
+    #[test]
+    fn access_lists_what_a_tool_can_reach() {
+        let http = r#"
+[tool]
+id = "data.ext_weather_access"
+name = "Weather"
+category = "data"
+[http]
+url = "https://api.open-meteo.com/v1/forecast?latitude={settings.latitude}"
+headers = { Authorization = "Bearer {settings.key}" }
+[output]
+body = "application/json"
+[[settings]]
+name = "latitude"
+type = "number"
+[[settings]]
+name = "key"
+type = "text"
+secret = true
+"#;
+        let a = parse_manifest(http, "x").unwrap().access();
+        assert_eq!(a.http_host.as_deref(), Some("api.open-meteo.com"));
+        assert_eq!(a.program, None);
+        assert!(!a.any_network && !a.destructive && a.files.is_empty());
+        assert_eq!(a.secrets, ["key"]);
+
+        let print = r#"
+[tool]
+id = "system.ext_print_access"
+name = "Print"
+category = "system"
+permissions = ["network"]
+destructive = true
+[command]
+program = "lp"
+args = ["{file}"]
+[output]
+stdout = "text/plain"
+[[params]]
+name = "file"
+type = "file"
+required = true
+"#;
+        let a = parse_manifest(print, "x").unwrap().access();
+        assert_eq!(a.http_host, None);
+        assert_eq!(a.program.as_deref(), Some("lp"));
+        assert!(a.any_network && a.destructive && !a.writes_folders);
+        assert_eq!(a.files, ["file"]);
     }
 
     const PRINT: &str = r#"

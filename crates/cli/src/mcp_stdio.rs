@@ -170,7 +170,10 @@ impl McpBackend for LocalBackend {
             &Self::ext_dir(),
             manifest,
             dogubako_core::manifest::LOCAL_AUTHOR,
-            ext::InstallOptions { replace },
+            ext::InstallOptions {
+                replace,
+                ..Default::default()
+            },
         )
         .await
     }

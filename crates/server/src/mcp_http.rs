@@ -159,7 +159,10 @@ impl McpBackend for ServerBackend {
             &self.state.cfg.extensions_dir(),
             manifest,
             &p.author_key(),
-            ext::InstallOptions { replace },
+            ext::InstallOptions {
+                replace,
+                ..Default::default()
+            },
         )
         .await;
         self.audit("extension.install", &r, None, "dev mcp");

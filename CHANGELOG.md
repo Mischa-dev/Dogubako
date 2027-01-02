@@ -6,7 +6,49 @@ All notable changes to Dogubako are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Make a tool** (desktop app and servers, with a Plain words model): describe
+  a tool ("look up a book by its ISBN") and the model writes its manifest from
+  the same skill agents use. Dogubako installs it as a draft only you can see,
+  runs its recorded tests, sends failures back to the model (three tries at
+  most) and shows what the tool can reach (the one web host, or the program
+  and whether it may use the internet, the files and folders it gets) before
+  you add it or throw it away. "Rename my scans by date and shop" becomes a
+  preset of Batch Rename that previews the new names first. A request no
+  manifest can do gets a plain explanation and the nearest tools. Open it
+  from the command palette (Make a tool), or from a search nothing matches.
+  Install reports (`--json extensions install`) now include `access`.
+- **Preset manifests** (`[preset]`): an extension that runs one built-in tool
+  with some values fixed, such as Batch Rename with
+  `template = "{doc_date}_{first_line}{ext}"`. It must declare the built-in
+  tool's permissions, can't fix file or folder values, and its page shows the
+  built-in tool's preview and results.
+- **Batch Rename reads each file's text**: `{doc_date}` (the first date in a
+  PDF or text file, as YYYY-MM-DD) and `{first_line}` (its first line, made
+  safe for a file name). Photos and scans with no text in them (pictures, or
+  PDFs with no text layer) are read with OCR when Tesseract is installed; a
+  file OCR can't read, or a missing OCR engine, is named in the preview. A new
+  **New names** list renames exactly the files you list (`current => new`),
+  and every run returns the list that undoes it.
+
 ### Changed
+
+- **Tools written by an agent or by Make a tool are held to what they
+  declare.** A dev-slot tool that runs a program now runs it only inside the
+  sandbox (bubblewrap on Linux), even when the instance's sandbox is off, and
+  it stays that way after it is promoted (`contained` in `trusted.toml`).
+  Where there is no sandbox (macOS, Windows) such a program run is refused.
+  An agent's recorded tests still run there as before, but a Make a tool
+  draft's tests never run its program outside the sandbox until you add it
+  (`sandboxed` on dev installs, kept in `dev/authors.toml`). Installing a reviewed manifest as
+  trusted (`dogubako extensions install`) gives full rights as before. Such
+  `[http]` tools no longer follow redirects to another host.
+- **The add-a-tool skill** (`dogubako skill`) now lists the error codes a test
+  can expect, how to record an HTTP error, when not to mark a setting
+  `required`, JSON path tips, where dependency ids come from, and what one
+  manifest can't do (chaining tools, folder loops, renaming files), found by
+  having fresh agents build five tools from the skill alone.
 
 - **The browser edition is now a whole site that opens on the tools.** Open or
   drop a file, or pick a tool, with nothing to read first. A plain top bar

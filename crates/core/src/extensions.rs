@@ -76,6 +76,9 @@ pub struct ExtensionReport {
     /// Install replaced an earlier copy of the same extension.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub replaced: bool,
+    /// What the tool can reach, for review before it is added.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access: Option<crate::manifest::ToolAccess>,
     pub tests: Vec<TestResult>,
     /// True when nothing failed: no error and no failing test.
     pub passed: bool,
@@ -116,6 +119,9 @@ pub struct UninstallReport {
 pub struct InstallOptions {
     /// Allow replacing an installed extension with the same id.
     pub replace: bool,
+    /// Dev slot only: hold the tool to the sandbox for its recorded tests
+    /// too, not only its real runs (a tool "Make a tool" wrote).
+    pub sandboxed: bool,
 }
 
 /// Read a manifest from a local path or an http(s) URL (fetched through
@@ -214,6 +220,7 @@ pub async fn install(
     let trust_path = dir.join("trusted.toml");
     let mut trust = TrustStore::load(&trust_path);
     let old_trust = trust.trusted.get(&id).cloned();
+    let was_contained = trust.contained.contains(&id);
     let backups: Vec<(PathBuf, String)> = existing
         .iter()
         .filter_map(|p| Some((p.clone(), std::fs::read_to_string(p).ok()?)))
@@ -227,6 +234,9 @@ pub async fn install(
             Some(s) => trust.trusted.insert(id.clone(), s.clone()),
             None => trust.trusted.remove(&id),
         };
+        if was_contained {
+            trust.contained.insert(id.clone());
+        }
         let _ = trust.save(&trust_path);
     };
 
@@ -242,6 +252,8 @@ pub async fn install(
             .and_then(|_| std::fs::rename(&tmp, &target))
             .map_err(|e| ToolError::failed(format!("writing {}: {e}", target.display())))?;
         trust.trusted.insert(id.clone(), sha.clone());
+        // Installed as trusted on purpose: full rights, not contained.
+        trust.contained.remove(&id);
         trust
             .save(&trust_path)
             .map_err(|e| ToolError::failed(format!("saving trust: {e}")))
@@ -275,6 +287,7 @@ pub async fn install(
     r.trusted = true;
     r.loaded = true;
     r.replaced = !existing.is_empty();
+    r.access = Some(tool.access());
     drop(guard);
     let src = Source {
         dir,
@@ -314,6 +327,7 @@ pub async fn test(engine: &Engine, dir: &Path, id: &str) -> ToolResult<Extension
     r.trusted = trusted;
     r.dev = status.dev;
     r.loaded = status.loaded && loaded.is_some();
+    r.access = Some(parsed.access());
     if sha256_hex(text.as_bytes()) != status.sha256 {
         r.error = Some(format!(
             "{} changed since it was loaded; reload or reinstall it",
@@ -361,13 +375,15 @@ pub fn uninstall(
     let trust_path = dir.join("trusted.toml");
     let mut trust = TrustStore::load(&trust_path);
     let was_trusted = trust.trusted.remove(id).is_some();
+    trust.contained.remove(id);
     // Drop any ownership entry so a later draft with this id starts fresh;
     // a damaged file only blocks removing a draft.
     let mut dev_author = None;
     match dev_authors(dir) {
         Ok(mut authors) => {
             dev_author = authors.authors.remove(id);
-            if dev_author.is_some() {
+            let was_sandboxed = authors.sandboxed.remove(id);
+            if dev_author.is_some() || was_sandboxed {
                 authors
                     .save(dir)
                     .map_err(|e| ToolError::failed(format!("saving dev authors: {e}")))?;
@@ -443,6 +459,10 @@ pub fn load_into(reg: &mut Registry, dir: &Path) -> Vec<ExtensionStatus> {
 fn register(reg: &mut Registry, tools: Vec<Arc<dyn Tool>>, statuses: &mut [ExtensionStatus]) {
     for t in tools {
         let spec = t.spec().clone();
+        if let Err(e) = t.link(reg) {
+            mark_failed(statuses, &spec, e);
+            continue;
+        }
         if let Err(e) = reg.register(t) {
             mark_failed(statuses, &spec, e.to_string());
         }
@@ -547,6 +567,7 @@ pub async fn install_dev(
         .filter_map(|p| Some((p.clone(), std::fs::read_to_string(p).ok()?)))
         .collect();
     let old_author = authors.authors.get(&id).cloned();
+    let was_sandboxed = authors.sandboxed.contains(&id);
     let rollback = |authors: &mut DevAuthors| {
         let _ = std::fs::remove_file(&target);
         for (p, text) in &backups {
@@ -556,6 +577,11 @@ pub async fn install_dev(
             Some(a) => authors.authors.insert(id.clone(), a.clone()),
             None => authors.authors.remove(&id),
         };
+        if was_sandboxed {
+            authors.sandboxed.insert(id.clone());
+        } else {
+            authors.sandboxed.remove(&id);
+        }
         let _ = authors.save(dir);
     };
     let write = (|| -> ToolResult<()> {
@@ -566,6 +592,11 @@ pub async fn install_dev(
             }
         }
         authors.authors.insert(id.clone(), author.to_string());
+        if opts.sandboxed {
+            authors.sandboxed.insert(id.clone());
+        } else {
+            authors.sandboxed.remove(&id);
+        }
         authors
             .save(dir)
             .map_err(|e| ToolError::failed(format!("saving dev authors: {e}")))?;
@@ -596,6 +627,7 @@ pub async fn install_dev(
     r.loaded = true;
     r.dev = true;
     r.replaced = !existing.is_empty();
+    r.access = Some(tool.access());
     drop(guard);
     let src = Source {
         dir,
@@ -644,6 +676,7 @@ pub async fn promote(engine: &Engine, dir: &Path, id: &str) -> ToolResult<Extens
     let trust_path = dir.join("trusted.toml");
     let mut trust = TrustStore::load(&trust_path);
     let old_trust = trust.trusted.get(id).cloned();
+    let was_contained = trust.contained.contains(id);
     let mut authors = dev_authors(dir)?;
     let old_author = authors.authors.remove(id);
     let backups: Vec<(PathBuf, String)> = files
@@ -659,6 +692,9 @@ pub async fn promote(engine: &Engine, dir: &Path, id: &str) -> ToolResult<Extens
             Some(s) => trust.trusted.insert(id.to_string(), s.clone()),
             None => trust.trusted.remove(id),
         };
+        if !was_contained {
+            trust.contained.remove(id);
+        }
         let _ = trust.save(&trust_path);
         if let Some(a) = &old_author {
             authors.authors.insert(id.to_string(), a.clone());
@@ -673,6 +709,7 @@ pub async fn promote(engine: &Engine, dir: &Path, id: &str) -> ToolResult<Extens
             .and_then(|_| std::fs::rename(&tmp, &target))
             .map_err(|e| ToolError::failed(format!("writing {}: {e}", target.display())))?;
         trust.trusted.insert(id.to_string(), sha.clone());
+        trust.contained.insert(id.to_string());
         trust
             .save(&trust_path)
             .map_err(|e| ToolError::failed(format!("saving trust: {e}")))?;
@@ -928,34 +965,41 @@ async fn run_test(
         duration_ms: started.elapsed().as_millis() as u64,
     };
     let recorded = t.http.as_ref().map(|fixture| fixture.response());
-    let tool: Arc<dyn Tool> = if t.http.is_some() || t.settings.is_some() || t.command.is_some() {
-        let own = parse_manifest(src.text, src.file)
-            .map_err(|e| ToolError::invalid("manifest", e))
-            .and_then(|tool| {
-                let tool = tool.with_settings_store(SettingsStore::for_spec(src.dir, spec));
-                let tool = match &recorded {
-                    Some(response) => tool.with_recorded_response(response.clone()),
-                    None => tool,
-                };
-                let tool = match &t.command {
-                    Some(fixture) => tool.with_recorded_command(fixture.clone()),
-                    None => tool,
-                };
-                match &t.settings {
-                    Some(values) => tool.with_setting_values(values),
-                    None => Ok(tool),
-                }
-            });
-        match own {
-            Ok(tool) => Arc::new(tool),
-            Err(e) => return result(TestStatus::Failed, Some(e.to_string())),
-        }
-    } else {
-        match installed {
-            Ok(tool) => tool.clone(),
-            Err(e) => return result(TestStatus::Failed, Some(e.to_string())),
-        }
-    };
+    // A tool held to the sandbox is tested through its own copy, marked as a
+    // test run (see `ExternalTool::as_test_of`).
+    let held = (spec.dev || spec.contained)
+        && parse_manifest(src.text, src.file).is_ok_and(|tool| tool.is_command());
+    let tool: Arc<dyn Tool> =
+        if t.http.is_some() || t.settings.is_some() || t.command.is_some() || held {
+            let own = parse_manifest(src.text, src.file)
+                .map_err(|e| ToolError::invalid("manifest", e))
+                .and_then(|tool| {
+                    let tool = tool
+                        .as_test_of(spec)
+                        .with_settings_store(SettingsStore::for_spec(src.dir, spec));
+                    let tool = match &recorded {
+                        Some(response) => tool.with_recorded_response(response.clone()),
+                        None => tool,
+                    };
+                    let tool = match &t.command {
+                        Some(fixture) => tool.with_recorded_command(fixture.clone()),
+                        None => tool,
+                    };
+                    match &t.settings {
+                        Some(values) => tool.with_setting_values(values),
+                        None => Ok(tool),
+                    }
+                });
+            match own {
+                Ok(tool) => Arc::new(tool),
+                Err(e) => return result(TestStatus::Failed, Some(e.to_string())),
+            }
+        } else {
+            match installed {
+                Ok(tool) => tool.clone(),
+                Err(e) => return result(TestStatus::Failed, Some(e.to_string())),
+            }
+        };
     let mut avail = engine.availability(spec);
     if !tool.runs_programs() {
         avail.missing.clear();
@@ -1387,9 +1431,17 @@ http = { json = {} }
             .unwrap();
         let file = dir.path().join("data.ext_weather.toml");
         std::fs::write(&file, "not [valid").unwrap();
-        let replaced = install(&e, dir.path(), HTTP_M, InstallOptions { replace: true })
-            .await
-            .unwrap();
+        let replaced = install(
+            &e,
+            dir.path(),
+            HTTP_M,
+            InstallOptions {
+                replace: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
         assert!(replaced.loaded && replaced.replaced, "{replaced:?}");
         std::fs::write(&file, "not [valid").unwrap();
         let r = uninstall(&e, dir.path(), "data.ext_weather", false).unwrap();
@@ -1655,9 +1707,17 @@ required = true
             trust
         );
 
-        let r = install(&e, dir.path(), &v2, InstallOptions { replace: true })
-            .await
-            .unwrap();
+        let r = install(
+            &e,
+            dir.path(),
+            &v2,
+            InstallOptions {
+                replace: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
         assert!(r.replaced && r.version == "1.3.0");
         assert_eq!(
             e.registry().get("text.ext_echo").unwrap().spec().version,
@@ -1737,6 +1797,91 @@ required = true
 
     #[cfg(unix)]
     #[tokio::test]
+    async fn a_make_a_tool_draft_never_runs_its_program_outside_the_sandbox() {
+        let sandbox =
+            cfg!(target_os = "linux") && crate::deps::DepRegistry::new(vec![]).available("bwrap");
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let e = engine(dir);
+        // A plain dev install (an agent at work): its tests run either way.
+        let r = install_dev(&e, dir, M, LOCAL_AUTHOR, InstallOptions::default())
+            .await
+            .unwrap();
+        assert!(r.passed, "{r:?}");
+        assert!(!e.registry().get("text.ext_echo").unwrap().spec().contained);
+        // A Make a tool draft: held to the sandbox for its tests too.
+        let opts = InstallOptions {
+            replace: true,
+            sandboxed: true,
+        };
+        let r = install_dev(&e, dir, M, LOCAL_AUTHOR, opts).await.unwrap();
+        assert!(e.registry().get("text.ext_echo").unwrap().spec().contained);
+        assert!(DevAuthors::load(dir)
+            .unwrap()
+            .sandboxed
+            .contains("text.ext_echo"));
+        if sandbox {
+            assert!(r.passed, "{r:?}");
+        } else {
+            assert!(!r.passed, "{r:?}");
+            for t in &r.tests {
+                assert_eq!(t.status, TestStatus::Failed, "{r:?}");
+                assert!(
+                    t.error
+                        .as_deref()
+                        .unwrap_or("")
+                        .contains("only inside a sandbox"),
+                    "{r:?}"
+                );
+            }
+        }
+        // Reinstalled as a plain draft, the mark goes; uninstalling clears it.
+        let opts = InstallOptions {
+            replace: true,
+            sandboxed: false,
+        };
+        install_dev(&e, dir, M, LOCAL_AUTHOR, opts).await.unwrap();
+        assert!(!e.registry().get("text.ext_echo").unwrap().spec().contained);
+        let opts = InstallOptions {
+            replace: true,
+            sandboxed: true,
+        };
+        install_dev(&e, dir, M, LOCAL_AUTHOR, opts).await.unwrap();
+        uninstall(&e, dir, "text.ext_echo", false).unwrap();
+        assert!(DevAuthors::load(dir).unwrap().sandboxed.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_direct_trusted_install_is_not_contained() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let e = engine(dir);
+        install_dev(&e, dir, M, LOCAL_AUTHOR, InstallOptions::default())
+            .await
+            .unwrap();
+        promote(&e, dir, "text.ext_echo").await.unwrap();
+        assert!(e.registry().get("text.ext_echo").unwrap().spec().contained);
+        // Reviewed as a file and installed as trusted on purpose: full rights.
+        install(
+            &e,
+            dir,
+            M,
+            InstallOptions {
+                replace: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(!e.registry().get("text.ext_echo").unwrap().spec().contained);
+        assert!(TrustStore::load(&dir.join("trusted.toml"))
+            .contained
+            .is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
     async fn dev_slot_loads_untrusted_reloads_and_promotes() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
@@ -1768,14 +1913,32 @@ required = true
             .contains("v2"));
 
         // Another author cannot take the id; the same author replaces it.
-        let err = install_dev(&e, dir, M, "token:t2", InstallOptions { replace: true })
-            .await
-            .unwrap_err();
+        let err = install_dev(
+            &e,
+            dir,
+            M,
+            "token:t2",
+            InstallOptions {
+                replace: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
         assert!(err.to_string().contains("another author"), "{err}");
         assert!(install_dev(&e, dir, M, "token:t1", opts).await.is_err());
-        install_dev(&e, dir, M, "token:t1", InstallOptions { replace: true })
-            .await
-            .unwrap();
+        install_dev(
+            &e,
+            dir,
+            M,
+            "token:t1",
+            InstallOptions {
+                replace: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
 
         // Built-ins are never shadowed.
         let err = install_dev(
@@ -1795,6 +1958,11 @@ required = true
         // Promote: moved to the trusted slot and pinned.
         let r = promote(&e, dir, "text.ext_echo").await.unwrap();
         assert!(r.trusted && r.loaded && !r.dev && r.passed, "{r:?}");
+        // ...and stays contained: its program still runs only in the sandbox.
+        assert!(e.registry().get("text.ext_echo").unwrap().spec().contained);
+        assert!(TrustStore::load(&dir.join("trusted.toml"))
+            .contained
+            .contains("text.ext_echo"));
         assert!(dir.join("text.ext_echo.toml").exists());
         assert!(!dir.join("dev/text.ext_echo.toml").exists());
         let trust = TrustStore::load(&dir.join("trusted.toml"));

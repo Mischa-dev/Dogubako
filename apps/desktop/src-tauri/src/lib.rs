@@ -305,7 +305,7 @@ fn configure_extension(state: State<'_, Desktop>, id: String, values: Map<String
 async fn install_extension(app: tauri::AppHandle, state: State<'_, Desktop>, source: String, replace: Option<bool>) -> Result<dogubako_core::extensions::ExtensionReport, String> {
     use dogubako_core::extensions as ext;
     let text = ext::fetch_manifest(&source, &state.engine.config.net).await.map_err(|e| e.to_string())?;
-    let opts = ext::InstallOptions { replace: replace.unwrap_or(false) };
+    let opts = ext::InstallOptions { replace: replace.unwrap_or(false), ..Default::default() };
     let report = ext::install(&state.engine, &state.dirs.extensions, &text, opts).await.map_err(|e| e.to_string())?;
     let _ = app.emit(TOOLS_CHANGED, json!({ "added": [report.id.clone()] }));
     Ok(report)
@@ -325,9 +325,22 @@ fn uninstall_extension(app: tauri::AppHandle, state: State<'_, Desktop>, id: Str
 async fn install_dev_extension(app: tauri::AppHandle, state: State<'_, Desktop>, source: String, replace: Option<bool>) -> Result<dogubako_core::extensions::ExtensionReport, String> {
     use dogubako_core::extensions as ext;
     let text = ext::fetch_manifest(&source, &state.engine.config.net).await.map_err(|e| e.to_string())?;
-    let opts = ext::InstallOptions { replace: replace.unwrap_or(false) };
+    let opts = ext::InstallOptions { replace: replace.unwrap_or(false), ..Default::default() };
     let author = dogubako_core::manifest::LOCAL_AUTHOR;
     let report = ext::install_dev(&state.engine, &state.dirs.extensions, &text, author, opts).await.map_err(|e| e.to_string())?;
+    let _ = app.emit(TOOLS_CHANGED, json!({ "added": [report.id.clone()] }));
+    Ok(report)
+}
+
+/// Install manifest text (from "Make a tool") into the dev slot: untrusted,
+/// visible only here, and run inside the sandbox if it runs a program.
+#[tauri::command]
+async fn install_dev_manifest(app: tauri::AppHandle, state: State<'_, Desktop>, manifest: String, replace: Option<bool>) -> Result<dogubako_core::extensions::ExtensionReport, String> {
+    use dogubako_core::extensions as ext;
+    // Nobody has seen this tool yet: not even its tests run outside the sandbox.
+    let opts = ext::InstallOptions { replace: replace.unwrap_or(false), sandboxed: true };
+    let author = dogubako_core::manifest::LOCAL_AUTHOR;
+    let report = ext::install_dev(&state.engine, &state.dirs.extensions, &manifest, author, opts).await.map_err(|e| e.to_string())?;
     let _ = app.emit(TOOLS_CHANGED, json!({ "added": [report.id.clone()] }));
     Ok(report)
 }
@@ -724,6 +737,7 @@ pub fn run() {
             uninstall_extension,
             test_extension,
             install_dev_extension,
+            install_dev_manifest,
             promote_extension,
             discard_run_outputs,
             reload_tools

@@ -2535,7 +2535,14 @@ async fn mcp_authoring_tools_need_extensions_author_and_never_promote() {
         json!({"name": "text_wip_echo", "arguments": {"word": "hello"}}),
     )
     .await;
-    assert_eq!(r["isError"], false, "{r}");
+    // An agent's unreviewed program runs only inside the sandbox; where there
+    // is none (macOS, Windows) the run is refused, while its tests still ran.
+    if sandbox_here() {
+        assert_eq!(r["isError"], false, "{r}");
+    } else {
+        assert_eq!(r["isError"], true, "{r}");
+        assert!(r.to_string().contains("only inside a sandbox"), "{r}");
+    }
     assert!(!names(&rpc(&p, "tools/list", json!({})).await).contains(&"text_wip_echo".to_string()));
 
     let r = rpc(
@@ -2758,6 +2765,11 @@ expect = { text = "t" }
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     assert_eq!(r.body["settings"][0]["value"], "lab");
     let r = run(as_mine()).await;
+    if !sandbox_here() {
+        // No sandbox here (macOS, Windows): an unreviewed program can't run.
+        assert_eq!(r.body["error"]["code"], "permission_denied", "{:?}", r.body);
+        return;
+    }
     assert_eq!(r.body["status"], "succeeded", "{:?}", r.body);
     assert_eq!(r.body["result"]["text"], "lab\n");
 
@@ -2779,4 +2791,10 @@ expect = { text = "t" }
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{:?}", r.body);
     let r = run(as_owner()).await;
     assert_eq!(r.body["result"]["text"], "lab\n", "{:?}", r.body);
+}
+
+/// Whether this system has the sandbox that agent-written program tools
+/// must run in (bubblewrap on Linux).
+fn sandbox_here() -> bool {
+    cfg!(target_os = "linux") && dogubako_core::deps::DepRegistry::new(vec![]).available("bwrap")
 }

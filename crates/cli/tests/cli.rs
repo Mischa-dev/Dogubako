@@ -631,7 +631,7 @@ fn agent_skill_matches_this_build() {
         .skip(1)
         .map(|b| b.split("```").next().unwrap())
         .collect();
-    assert_eq!(examples.len(), 2);
+    assert_eq!(examples.len(), 3);
     for (i, manifest) in examples.iter().enumerate() {
         let file = h.path().join(format!("example{i}.toml"));
         std::fs::write(&file, manifest).unwrap();
@@ -652,4 +652,89 @@ fn agent_skill_matches_this_build() {
             "{report}"
         );
     }
+}
+
+/// A `[preset]` manifest runs Batch Rename with a fixed template: "rename my
+/// scans by date and shop" as a tool someone can make, test and add.
+#[test]
+fn preset_manifest_renames_scans_by_date_and_shop() {
+    let h = tempfile::tempdir().unwrap();
+    let manifest = r#"
+[tool]
+id = "files.rename_scans_made"
+name = "Rename Scans"
+category = "files"
+description = "Rename receipts in a folder to date_shop, from what each one says"
+version = "1.0.0"
+permissions = ["host_fs_read", "host_fs_write"]
+destructive = true
+
+[preset]
+tool = "files.batch_rename"
+set = { template = "{doc_date}_{first_line}{ext}" }
+
+[[params]]
+name = "path"
+type = "path"
+kind = "dir"
+label = "Folder of scans"
+required = true
+primary = true
+
+[[params]]
+name = "apply"
+type = "boolean"
+label = "Rename now"
+
+[[tests]]
+params = { path = "scans" }
+dirs = { path = { "a.txt" = "SAFEWAY\n12/30/2026\n", "b.txt" = "King Soopers\nDec 31, 2026\n" } }
+expect = { json = { "$.changes" = 2, "$.applied" = false, "$.table.rows[0][1]" = "2026-12-30_SAFEWAY.txt" } }
+"#;
+    let file = h.path().join("rename.toml");
+    std::fs::write(&file, manifest).unwrap();
+    let out = cmd(&h)
+        .args(["--json", "extensions", "install", "--dev"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    let report: Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)));
+    assert_eq!(report["passed"], true, "{report}");
+    assert_eq!(report["tests"][0]["status"], "passed", "{report}");
+    assert_eq!(
+        report["access"]["preset_of"], "files.batch_rename",
+        "{report}"
+    );
+    assert_eq!(report["access"]["folders"][0], "path", "{report}");
+    assert_eq!(report["access"]["destructive"], true, "{report}");
+
+    // A real folder: preview, then rename.
+    let scans = h.path().join("my-scans");
+    std::fs::create_dir_all(&scans).unwrap();
+    std::fs::write(scans.join("scan1.txt"), "Trader Joe's\n2026-12-28\n").unwrap();
+    let preview = cmd(&h)
+        .args(["--json", "run", "files.rename_scans_made", "-s"])
+        .arg(format!("path={}", scans.display()))
+        .output()
+        .unwrap();
+    let v: Value = serde_json::from_slice(&preview.stdout)
+        .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&preview.stderr)));
+    let text = v.to_string();
+    assert!(text.contains("2026-12-28_Trader Joe's.txt"), "{text}");
+    assert!(scans.join("scan1.txt").exists());
+
+    // Without the permissions it needs, it doesn't load, and says why.
+    let weak = manifest
+        .replace("files.rename_scans_made", "files.rename_weak_made")
+        .replace("permissions = [\"host_fs_read\", \"host_fs_write\"]\n", "");
+    std::fs::write(&file, weak).unwrap();
+    let out = cmd(&h)
+        .args(["--json", "extensions", "install", "--dev"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    let all =
+        String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    assert!(all.contains("host_fs_write"), "{all}");
 }

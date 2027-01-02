@@ -20,6 +20,8 @@ export default defineConfig(({ mode }) => ({
   },
   server: {
     port: 5173,
+    // "Make a tool" imports the agent skill from the CLI crate (one copy).
+    fs: { allow: ['.', '../crates/cli/skills'] },
     proxy: {
       '/api': { target, changeOrigin: false },
       '/mcp': { target, changeOrigin: false },
