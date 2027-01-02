@@ -30,6 +30,13 @@ oxipng = { version = "10.2.1", default-features = false }
 rustface = { version = "0.1.7", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "ico", "tga", "pnm", "qoi"] }
 
+# The shared model runner (ONNX Runtime, linked statically). It needs glibc
+# 2.32 and GCC 13's libstdc++ on Linux, so the builds for older distros
+# (glibc 2.28 CLI, Ubuntu 22.04 app) set RUSTFLAGS=--cfg=dogubako_no_model_runner
+# and keep rembg as the engine for Remove Background.
+[target.'cfg(all(not(target_os = "wasi"), not(dogubako_no_model_runner)))'.dependencies]
+dogubako-infer = { workspace = true }
+
 # Memory size for the batch budget; the browser build runs batches serially.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 sysinfo = "0.40"
@@ -37,3 +44,6 @@ sysinfo = "0.40"
 [dev-dependencies]
 tokio = { version = "1", features = ["full", "test-util"] }
 tempfile = "3"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(dogubako_no_model_runner)"] }

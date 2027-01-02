@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build the Linux x86-64 desktop app (.deb) inside an Ubuntu
-# 22.04 container. The app links against the glibc and WebKitGTK of the
+# 22.04 container, without the shared model runner (ONNX Runtime needs a
+# newer glibc and libstdc++; Remove Background uses rembg there). The app links against the glibc and WebKitGTK of the
 # machine that built it, so building on the oldest supported distro is what
 # lets it run on Debian 12+, Ubuntu 22.04+ and other current distros.
 #
@@ -41,6 +42,7 @@ deb="$out/$target/$profile/bundle/deb/Dogubako_${version}_amd64.deb"
 
 docker run --rm -v "$root:/src" -w /src -e HOME=/tmp/home -e CARGO_TERM_COLOR \
   -e CARGO_TARGET_DIR="/src/$out" -e DEBIAN_FRONTEND=noninteractive \
+  -e RUSTFLAGS=--cfg=dogubako_no_model_runner \
   "$image" sh -euc "
     apt-get update -qq
     apt-get install -y -qq --no-install-recommends build-essential ca-certificates curl file xz-utils \

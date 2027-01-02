@@ -1,0 +1,17 @@
+[package]
+name = "dogubako-infer"
+description = "Dogubako's one shared model runner: ONNX models on ONNX Runtime, for every AI tool"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+dogubako-core = { workspace = true }
+
+# ONNX Runtime, linked statically from ort's pinned prebuilt binaries.
+[target.'cfg(all(not(target_family = "wasm"), not(target_os = "macos")))'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls", "api-24"] }
+
+# Core ML runs models on the Apple GPU and Neural Engine.
+[target.'cfg(target_os = "macos")'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls", "api-24", "coreml"] }

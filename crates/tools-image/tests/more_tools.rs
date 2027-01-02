@@ -852,12 +852,69 @@ async fn ocr_with_tesseract() {
 async fn optional_engines_report_missing_dependencies() {
     let h = harness();
     let a = save(&h, "a.png", &pattern(8, 8, false));
-    for id in ["image.remove_background", "image.upscale"] {
-        if !h.available(id) {
-            let err = h.run(id, json!({"input": [s(&a)]})).await.unwrap_err();
-            assert_eq!(err.code(), "missing_dependency", "{id}");
+    if !h.available("image.upscale") {
+        let err = h
+            .run("image.upscale", json!({"input": [s(&a)]}))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "missing_dependency");
+    }
+}
+
+/// Remove Background runs rembg's models on the shared model runner. With no
+/// model downloaded and no rembg installed, it asks for the model.
+#[tokio::test]
+async fn remove_background_asks_for_its_model() {
+    let h = harness();
+    let a = save(&h, "a.png", &pattern(8, 8, false));
+    let r = h
+        .run(
+            "image.remove_background",
+            json!({"input": [s(&a)], "model": "isnet-anime"}),
+        )
+        .await;
+    if let Err(e) = r {
+        let on_path = std::env::var_os("PATH")
+            .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("rembg").is_file()));
+        if !on_path {
+            assert_eq!(e.code(), "missing_model", "{e}");
+            assert!(e.to_string().contains("Settings"), "{e}");
         }
     }
+}
+
+/// With `DOGUBAKO_TEST_MODELS` pointing at a folder holding rembg's
+/// `u2netp.onnx`, the cutout runs in-process: a bright square on a dark
+/// background keeps the square and drops the background.
+#[tokio::test]
+async fn remove_background_runs_on_the_model_runner() {
+    let Some(dir) = std::env::var_os("DOGUBAKO_TEST_MODELS") else {
+        return;
+    };
+    if !std::path::Path::new(&dir).join("u2netp.onnx").is_file() {
+        return;
+    }
+    let h = harness();
+    let img = RgbaImage::from_fn(96, 96, |x, y| {
+        if (28..68).contains(&x) && (28..68).contains(&y) {
+            Rgba([250, 200, 40, 255])
+        } else {
+            Rgba([20, 30, 60, 255])
+        }
+    });
+    let a = save(&h, "square.png", &img);
+    let out = h
+        .run(
+            "image.remove_background",
+            json!({"input": [s(&a)], "model": "u2netp"}),
+        )
+        .await
+        .unwrap();
+    let cut = open(&out.artifacts[0].path).to_rgba8();
+    assert_eq!(cut.dimensions(), (96, 96));
+    assert!(cut.get_pixel(48, 48)[3] > 200, "subject kept");
+    assert!(cut.get_pixel(3, 3)[3] < 60, "background removed");
+    assert!(out.artifacts[0].name.ends_with("-nobg.png"));
 }
 
 #[test]

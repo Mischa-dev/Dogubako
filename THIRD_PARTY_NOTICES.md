@@ -292,7 +292,7 @@ also attaches the source tarballs of these components.
 
 ## Rust crates compiled into Dogubako
 
-908 crates. All permit redistribution under AGPL-3.0-or-later.
+910 crates. All permit redistribution under AGPL-3.0-or-later.
 
 | Crate | Version | License |
 |---|---|---|
@@ -789,6 +789,8 @@ also attaches the source tarballs of these components.
 | openssl-probe | 0.2.2 | MIT OR Apache-2.0 |
 | option-ext | 0.2.0 | MPL-2.0 |
 | ordered-stream | 0.2.0 | MIT OR Apache-2.0 |
+| ort | 2.0.0-rc.15 | MIT OR Apache-2.0 |
+| ort-sys | 2.0.0-rc.15 | MIT OR Apache-2.0 |
 | outref | 0.5.2 | MIT |
 | owned_ttf_parser | 0.25.1 | Apache-2.0 |
 | oxipng | 10.2.1 | MIT |
@@ -911,7 +913,7 @@ also attaches the source tarballs of these components.
 | rustface | 0.1.7 | BSD-2-Clause |
 | rusticata-macros | 4.1.0 | MIT/Apache-2.0 |
 | rustix | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
-| rustls | 0.23.46 | Apache-2.0 OR ISC OR MIT |
+| rustls | 0.23.49 | Apache-2.0 OR ISC OR MIT |
 | rustls-native-certs | 0.8.5 | Apache-2.0 OR ISC OR MIT |
 | rustls-pki-types | 1.15.1 | MIT OR Apache-2.0 |
 | rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 |
@@ -1204,6 +1206,12 @@ also attaches the source tarballs of these components.
 | zvariant | 5.15.1 | MIT |
 | zvariant_derive | 5.15.1 | MIT |
 | zvariant_utils | 4.2.0 | MIT |
+
+## Native libraries linked into Dogubako
+
+| Library | Via | License | Source |
+|---|---|---|---|
+| ONNX Runtime (shared model runner for AI tools) | ort-sys 2.0.0-rc.15 prebuilt static library | MIT | https://github.com/microsoft/onnxruntime |
 
 ## Fonts and data compiled into Dogubako
 

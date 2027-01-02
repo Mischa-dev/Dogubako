@@ -1,5 +1,6 @@
-//! Tools backed by external engines: OCR (Tesseract), background removal
-//! (rembg) and AI upscaling (Real-ESRGAN ncnn).
+//! AI and OCR tools: OCR (Tesseract), background removal (rembg's models on
+//! the shared model runner, rembg itself as a fallback) and AI upscaling
+//! (Real-ESRGAN ncnn).
 
 use crate::meta::arg_path;
 use crate::util::*;
@@ -218,9 +219,10 @@ fn ocr() -> Arc<dyn Tool> {
 #[cfg(not(target_os = "wasi"))]
 fn remove_background() -> Arc<dyn Tool> {
     let spec = ToolSpec::new("image.remove_background", "Remove Background", Category::Image)
-        .optional_requires(&["imagemagick"])
+        .optional_requires(&["imagemagick", "rembg"])
         .optional_model("rembg")
-        .describe("Cut out the subject and make the background transparent using local rembg (U²-Net / IS-Net models)")
+        .execution(Execution::Model)
+        .describe("Cut out the subject and make the background transparent with U²-Net / IS-Net models, run locally on Dogubako's model runner")
         .keywords(&["remove background", "background eraser", "cutout", "transparent", "rembg", "remove bg", "segmentation"])
         .param(images_param())
         .param(ParamSpec::choice("model", &[
@@ -231,9 +233,8 @@ fn remove_background() -> Arc<dyn Tool> {
             ("isnet-anime", "IS-Net anime"),
             ("silueta", "Silueta (small)"),
         ]).default_str("u2net"))
-        .param(ParamSpec::boolean("alpha_matting").describe("Refine soft edges such as hair (slower)").default_bool(false).advanced())
+        .param(ParamSpec::boolean("alpha_matting").describe("Refine soft edges such as hair (slower; needs rembg)").default_bool(false).advanced())
         .param(ParamSpec::boolean("mask_only").describe("Output the black/white mask instead of the cutout").default_bool(false).advanced())
-        .requires(&["rembg"])
         .output(OutputKind::Files)
         .progress()
         .timeout(1800);
@@ -246,6 +247,32 @@ fn remove_background() -> Arc<dyn Tool> {
             ));
         }
         let model = p.str_or("model", "u2net").to_string();
+        let model_id = format!("rembg-{model}");
+        let mask_only = p.bool("mask_only");
+        let matting = p.bool("alpha_matting");
+        let has_rembg = ctx.deps().path("rembg").is_some();
+        // Our own runner whenever the model is downloaded, unless soft-edge
+        // matting is asked for and rembg is there to do it.
+        // DOGUBAKO_REMBG=1 keeps using rembg for one release.
+        let forced_rembg = std::env::var("DOGUBAKO_REMBG").is_ok_and(|v| v == "1")
+            || cfg!(dogubako_no_model_runner);
+        let model_file = ctx.models().path(&model_id).filter(|_| !forced_rembg);
+        let own = model_file.is_some() && !(matting && has_rembg);
+        if !own && !has_rembg {
+            return Err(ToolError::MissingModel {
+                message: format!(
+                    "Remove Background needs the {model} model: download it in Settings → Models"
+                ),
+                model: Some(model_id),
+            });
+        }
+        let mut warnings = vec![];
+        if own && matting {
+            warnings.push(
+                "Soft-edge refinement (alpha matting) still needs rembg; the plain mask was used"
+                    .to_string(),
+            );
+        }
         let mut arts = vec![];
         for (i, f) in files.iter().enumerate() {
             ctx.check_cancelled()?;
@@ -253,32 +280,55 @@ fn remove_background() -> Arc<dyn Tool> {
                 i as f32 / files.len() as f32,
                 format!("Processing {}", f.name),
             );
-            let (png, _, _) = temp_png(&ctx, f).await?;
-            let out = ctx.output_path(&suffixed(
+            let out_name = suffixed(
                 &f.name,
-                if p.bool("mask_only") { "mask" } else { "nobg" },
+                if mask_only { "mask" } else { "nobg" },
                 Some("png"),
-            ));
+            );
+            #[cfg(not(dogubako_no_model_runner))]
+            if let (true, Some(file)) = (own, model_file.clone()) {
+                let (c, f, m) = (ctx.clone(), f.clone(), model.clone());
+                let art = ctx
+                    .blocking(move || {
+                        let img = load_image(&c, &f)?;
+                        let mask = crate::segment::mask(&m, &file, &img)?;
+                        let out = if mask_only {
+                            DynamicImage::ImageLuma8(mask)
+                        } else {
+                            DynamicImage::ImageRgba8(crate::segment::cutout(&img, &mask))
+                        };
+                        save_output(&c, &out, &out_name, OutFmt::Png, &SaveOpts::default())
+                    })
+                    .await?;
+                arts.push(art);
+                continue;
+            }
+            let (png, _, _) = temp_png(&ctx, f).await?;
+            let out = ctx.output_path(&out_name);
             let mut cmd = ctx.command("rembg")?.arg("i").arg("-m").arg(&model);
             // A model downloaded in Settings → Models is read from there (rembg
             // finds <model>.onnx in U2NET_HOME). Otherwise rembg downloads it,
             // into this job's temporary home, on every run.
-            cmd = if ctx.models().is_installed(&format!("rembg-{model}")) {
+            cmd = if ctx.models().is_installed(&model_id) {
                 cmd.env("U2NET_HOME", ctx.models_dir())
             } else {
                 cmd.allow_network()
             };
-            if p.bool("alpha_matting") {
+            if matting {
                 cmd = cmd.arg("-a");
             }
-            if p.bool("mask_only") {
+            if mask_only {
                 cmd = cmd.arg("-om");
             }
             cmd.arg(arg_path(&png)).arg(arg_path(&out)).run().await?;
             arts.push(ctx.artifact(&out)?);
         }
         ctx.progress(1.0, "done");
-        Ok(ToolOutput::files(arts))
+        let mut out = ToolOutput::files(arts);
+        for w in warnings {
+            out = out.warn(w);
+        }
+        Ok(out)
     })
 }
 

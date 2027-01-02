@@ -13,6 +13,7 @@ rust-version = "1.95"
 
 [workspace.dependencies]
 dogubako-core = { path = "crates/core" }
+dogubako-infer = { path = "crates/infer" }
 dogubako-tools-image = { path = "crates/tools-image" }
 dogubako-tools-media = { path = "crates/tools-media" }
 dogubako-pdf-text = { path = "crates/pdf-text" }

@@ -42,7 +42,7 @@ Sizes are real numbers from the current lock (macOS, Apple silicon).
 | LibreOffice | system | | | ~700 MB | Too big for now; detected if installed |
 | Piper | system | | | | Last native release's macOS build is broken (below) |
 | yt-dlp | system | | | | Video sites change often; users keep it current with their package manager or `yt-dlp -U` |
-| rembg | system | | | | Python app, not relocatable; better replaced by an in-process model |
+| rembg | system, optional | | | | Only for soft-edge matting or `DOGUBAKO_REMBG=1`: Remove Background runs rembg's models on Dogubako's own model runner |
 | libvips | dropped | | | | No tool uses it |
 
 Everything Dogubako implements natively (most image, text, data, network and
@@ -86,6 +86,16 @@ Dependencies page shows a **Download (size)** button. Downloads are verified
 against the SHA-256 in the manifest, unpacked with path and link checks, and
 stored per version. Dependencies the manifest doesn't cover (LibreOffice,
 Piper, rembg) are still found on the system as before.
+
+`image.remove_background` runs rembg's U²-Net and IS-Net models in
+Dogubako's own process on the shared model runner (`crates/infer`, ONNX
+Runtime linked statically, Core ML on the Mac), with rembg's pre- and
+post-processing, once the model is downloaded in **Settings → Models**. rembg
+itself is used only for soft-edge matting, when no model is downloaded, or
+with `DOGUBAKO_REMBG=1` (one release). The Linux builds for older distros
+(the glibc 2.28 CLI and the Ubuntu 22.04 app) are built with
+`--cfg dogubako_no_model_runner`, because ONNX Runtime needs glibc 2.32 and
+GCC 13's libstdc++; they keep using rembg.
 
 PDF page rendering (`pdf.to_images`), image extraction
 (`pdf.extract_images`) and text extraction (`pdf.extract_text`,

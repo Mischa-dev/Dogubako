@@ -66,6 +66,12 @@ downloadable in Settings → Models, so the Python rembg install goes away),
 then Real-ESRGAN, Piper voices, OCR and speech. Each tool keeps its old
 engine as a fallback for one release, like the PDF work.
 
+Status: the runner is `crates/infer`, and `image.remove_background` runs on
+it (masks match rembg's within 0.1/255 on average). ONNX Runtime's prebuilt
+library needs glibc 2.32 and GCC 13's libstdc++ on Linux, so the builds for
+older distros leave the runner out and keep rembg. Loading ONNX Runtime as
+an on-demand download instead of linking it would remove that exception.
+
 ## 3. FFmpeg stays on servers
 
 Linux servers have no VideoToolbox and no WebCodecs, so FFmpeg remains the

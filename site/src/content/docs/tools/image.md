@@ -38,7 +38,7 @@ Convert, resize, compress, inspect and edit images. 28 tools. Run any of them fr
 | [Detect Faces](#detect-faces) | `image.face_detect` | the SeetaFace face detector |
 | [Blur Faces](#blur-faces) | `image.face_blur` | the SeetaFace face detector |
 | [Extract Text (OCR)](#extract-text-ocr) | `image.ocr` | Tesseract OCR |
-| [Remove Background](#remove-background) | `image.remove_background` | rembg |
+| [Remove Background](#remove-background) | `image.remove_background` | — |
 | [AI Upscale](#ai-upscale) | `image.upscale` | Real-ESRGAN (ncnn) |
 
 ## Convert Images
@@ -58,8 +58,8 @@ Also found by: convert, format, png to jpg, jpg to png, webp, avif, heic, batch,
 | Option | CLI | Type | Default | Description |
 |---|---|---|---|---|
 | `input` *(required)* | positional | files |  | Images. Accepts image/\*, .png .jpg .jpeg .webp .gif .bmp +31 more. |
-| `format` | `--format` | choice | `png` | Output format. One of: `png`, `jpg` (JPEG), `webp`, `avif`, `gif`, `bmp`, `tiff`, `ico` (ICO (max 256px)), `tga`, `qoi`, `ppm` (PPM/PNM), `heic` (HEIC (ImageMagick)), `jxl` (JPEG XL (ImageMagick)), `jp2` (JPEG 2000 (ImageMagick)), `psd` (PSD (ImageMagick)). |
-| `quality` | `--quality` | integer 1–100 | `85` | Quality for lossy formats (JPEG, WebP, AVIF), 1–100. Only used when `format` is one of `jpg`, `webp`, `avif`, `heic`, `jxl`, `jp2`. |
+| `format` | `--format` | choice | `png` | Output format. One of: `png`, `jpg` (JPEG), `webp`, `avif`, `gif`, `bmp`, `tiff`, `ico` (ICO (max 256px)), `tga`, `qoi`, `ppm` (PPM/PNM), `jxl` (JPEG XL (ImageMagick)), `jp2` (JPEG 2000 (ImageMagick)), `psd` (PSD (ImageMagick)). |
+| `quality` | `--quality` | integer 1–100 | `85` | Quality for lossy formats (JPEG, WebP, AVIF), 1–100. Only used when `format` is one of `jpg`, `webp`, `avif`, `jxl`, `jp2`. |
 | `lossless` | `--lossless` | boolean | `false` | Lossless WebP encoding. Only used when `format` is `webp`. |
 | `background` | `--background` | color | `#ffffff` | Background used when flattening transparency (e.g. PNG → JPEG). *Advanced.* |
 
@@ -86,7 +86,7 @@ Also found by: resize, scale, shrink, enlarge, dimensions, batch, downscale, thu
 | `fit` | `--fit` | choice | `contain` | How to fit when both width and height are given. One of: `contain` (Contain (fit inside, keep aspect)), `cover` (Cover (fill box, crop overflow)), `fill` (Fill (fit inside, pad to exact size)), `exact` (Exact (stretch to size)). |
 | `filter` | `--filter` | choice | `lanczos` | One of: `lanczos` (Lanczos (sharpest)), `bicubic`, `bilinear`, `gaussian`, `nearest` (Nearest neighbor (pixel art)). *Advanced.* |
 | `no_upscale` | `--no-upscale` | boolean | `false` | Never make images larger than the original. |
-| `format` | `--format` | choice | `same` | Output format. One of: `same` (Same as input), `png`, `jpg` (JPEG), `webp`, `avif`, `gif`, `bmp`, `tiff`, `ico` (ICO (max 256px)), `tga`, `qoi`, `ppm` (PPM/PNM), `heic` (HEIC (ImageMagick)), `jxl` (JPEG XL (ImageMagick)), `jp2` (JPEG 2000 (ImageMagick)), `psd` (PSD (ImageMagick)). *Advanced.* |
+| `format` | `--format` | choice | `same` | Output format. One of: `same` (Same as input), `png`, `jpg` (JPEG), `webp`, `avif`, `gif`, `bmp`, `tiff`, `ico` (ICO (max 256px)), `tga`, `qoi`, `ppm` (PPM/PNM), `jxl` (JPEG XL (ImageMagick)), `jp2` (JPEG 2000 (ImageMagick)), `psd` (PSD (ImageMagick)). *Advanced.* |
 | `quality` | `--quality` | integer 1–100 | `85` | Quality for lossy formats (JPEG, WebP, AVIF), 1–100. *Advanced.* |
 | `background` | `--background` | color | `#ffffff` | Padding color for 'fill' and flattening for JPEG. *Advanced.* |
 
@@ -658,9 +658,9 @@ Also found by: ocr, text recognition, extract text, scan, tesseract, image to te
 
 ## Remove Background
 
-<div class="tool-meta"><span class="engine-external">external engine</span><span>rembg</span><span>progress</span></div>
+<div class="tool-meta"><span class="engine-model">local model</span><span>progress</span></div>
 
-Cut out the subject and make the background transparent using local rembg (U²-Net / IS-Net models).
+Cut out the subject and make the background transparent with U²-Net / IS-Net models, run locally on Dogubako's model runner.
 
 ```sh
 dogubako image remove-background <files…> [options]
@@ -674,7 +674,7 @@ Also found by: remove background, background eraser, cutout, transparent, rembg,
 |---|---|---|---|---|
 | `input` *(required)* | positional | files |  | Images. Accepts image/\*, .png .jpg .jpeg .webp .gif .bmp +31 more. |
 | `model` | `--model` | choice | `u2net` | One of: `u2net` (U²-Net (general)), `u2netp` (U²-Net lite (fast)), `u2net_human_seg` (Human segmentation), `isnet-general-use` (IS-Net (general, sharper)), `isnet-anime` (IS-Net anime), `silueta` (Silueta (small)). |
-| `alpha_matting` | `--alpha-matting` | boolean | `false` | Refine soft edges such as hair (slower). *Advanced.* |
+| `alpha_matting` | `--alpha-matting` | boolean | `false` | Refine soft edges such as hair (slower; needs rembg). *Advanced.* |
 | `mask_only` | `--mask-only` | boolean | `false` | Output the black/white mask instead of the cutout. *Advanced.* |
 
 ## AI Upscale
