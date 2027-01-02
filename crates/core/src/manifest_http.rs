@@ -843,7 +843,7 @@ json = { temp = "$.current.temperature_2m", unit = "$.current_units.temperature_
         assert!(parse_manifest(neither, "x")
             .map(|_| ())
             .unwrap_err()
-            .contains("[command] or an [http]"));
+            .contains("an [http] or a [preset]"));
         let cases = [
             ("url = \"https://{q}.example.com/\"", "", "scheme and host"),
             ("url = \"{q}://example.com/\"", "", "https://"),
