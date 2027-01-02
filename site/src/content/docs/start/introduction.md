@@ -18,6 +18,13 @@ desktop use, no telemetry and no paywalls.
 
 Dogubako ships 167 tools in twelve categories:
 
+:::note[Coming in the next version]
+These docs follow the next version, where 167 tools became tasks of other
+tools. The 0.1.0-alpha.3 app you can download today still has them as separate
+tools (225 in all). Their ids and commands work in both. See the
+[tool catalog](/tools/).
+:::
+
 | Category | Tools | Highlights |
 |---|---:|---|
 | [Images](/tools/image/) | 25 | Convert (HEIC, AVIF, WebP…), batch resize and compress, crop, watermark, metadata, compare, icons and favicons, face blur with manual correction, redaction, OCR, background removal, upscaling |
